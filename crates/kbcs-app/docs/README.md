@@ -70,3 +70,7 @@ GET /api/formations?current=ID&direction=-1|0|1 は前/現在/次、POSTは{id,r
 
 
 Windows・Apple Silicon Mac・Intel Macのビルドと配布は[ビルド設計](build.md)を参照。
+
+## キャラ詳細の計算API
+
+`POST /api/unit-detail-calculation` は表示中DBのbuildId・キャラID・形態・合計Lvと計算条件を受ける。`battle_unit::unit_profile` が、所有戦闘と詳細の両方で原本・本能・本能玉を戦闘用プロフィールに解決する。`unit_combos` / `unit_treasures` / `unit_hit_settings` が編成、お宝、土台・装飾を解決し、C++へ渡す。詳細は形態別の現在値、成長グラフ用の全Lv、または命中結果を返す。章・区分・生産回数は明示した閲覧用の条件を使う。

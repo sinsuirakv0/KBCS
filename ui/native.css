@@ -243,3 +243,22 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .formation-native{touch-action:none;user-select:none}
 .formation-drag-preview{position:fixed;z-index:10001;pointer-events:none;user-select:none}
 .formation-drag-preview>.formation-native{display:block;width:100%;height:100%}
+
+#unit-detail-orbs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: .75rem;
+}
+#unit-detail-orbs .formation-orb {
+  min-width: 0;
+  border: 1px solid var(--line, currentColor);
+}
+#unit-detail-orbs .formation-orb-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .5rem;
+}
+#unit-detail-orbs label { display: grid; gap: .2rem; min-width: 0; }
+#unit-detail-orbs select { max-width: 100%; }
+#unit-detail-orbs p { margin: .5rem 0 0; }

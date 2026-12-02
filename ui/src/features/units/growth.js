@@ -7,6 +7,7 @@ export function createUnitGrowth(readCurrent) {
   const levelControl=createLevelControl(element('unit-growth-level'),'成長グラフの確認Lv');
   let rows=[],key='',sourceLevel=0,current;
   function draw() {
+    if(!rows.length)return;
     levelControl.sync();
     const selected=Math.max(1,Math.min(rows.length,Number(element('unit-growth-level').value)||1));
     const row=rows[selected-1],previous=rows[selected-2],last=rows.at(-1);
@@ -27,21 +28,33 @@ export function createUnitGrowth(readCurrent) {
     const checkpoints=[...new Set([1,10,20,30,40,50,60,80,100,120,140,160,180,200,current.level,selected,last.level])].filter(level=>level<=last.level).sort((a,b)=>a-b);
     element('unit-growth-values').innerHTML='<table class="db-table"><thead><tr><th>Lv</th><th>体力</th><th>前Lvから</th><th>攻撃力</th><th>前Lvから</th></tr></thead><tbody>'+checkpoints.map(level=>{const row=rows[level-1],previous=rows[level-2];return '<tr'+(level===selected?' class="is-selected"':'')+'><th scope="row">'+level+'</th><td>'+formatNumber(row.hp)+'</td><td>'+(previous?'+'+formatNumber(row.hp-previous.hp):'—')+'</td><td>'+formatNumber(row.attack)+'</td><td>'+(previous?'+'+formatNumber(row.attack-previous.attack):'—')+'</td></tr>';}).join('')+'</tbody></table>';
   }
-  function update() {
+  let revision=0;
+  async function update() {
     if(!element('unit-growth-panel').open)return;
-    current=readCurrent();
-    const next=JSON.stringify([current.unit.id,current.form.code,current.settings.healthTreasure,current.settings.attackTreasure,current.settings.healthTreasureBonus,current.settings.attackTreasureBonus,current.options.combos,current.options.talents,current.options.talentLevels]);
-    if(key!==next){rows=current.buildRows();key=next;}
+    const source=readCurrent();
+    if(!source)return;
+    const version=++revision,next=source.key+':'+source.form.code;
+    if(key!==next){
+      try{
+        const loaded=await source.buildRows();
+        if(version!==revision)return;
+        rows=loaded;key=next;
+      }catch(error){
+        if(version===revision)element('unit-growth-note').textContent=error.message;
+        return;
+      }
+    }
+    current=source;
     element('unit-growth-level').max=rows.length;
     if(sourceLevel!==current.level||element('unit-growth-name').dataset.form!==current.form.code)element('unit-growth-level').value=current.level;
     sourceLevel=current.level;element('unit-growth-name').dataset.form=current.form.code;
     element('unit-growth-name').textContent=current.form.name+' / Lv1〜'+rows.length+' / 表のLv'+current.level;
-    element('unit-growth-note').textContent='表と同じお宝・本能Lvで計算。発動中の体力・攻撃力コンボを含みます。属性倍率・本能玉は含みません。進化条件より低いLvも成長の比較用に表示します。'+(current.superTalents?'選択中の超本能はLv60から反映。':'');
+    element('unit-growth-note').textContent='表と同じお宝・にゃんコンボ・本能・本能玉で、各Lvの出撃時の体力と攻撃力を計算します。';
     draw();
   }
   element('unit-growth-panel').addEventListener('toggle',update);
   element('unit-growth-level').addEventListener('input',draw);
-  element('unit-growth-current').addEventListener('click',()=>{element('unit-growth-level').value=current.level;draw();});
+  element('unit-growth-current').addEventListener('click',()=>{if(current)element('unit-growth-level').value=current.level;draw();});
   let lastWidth=0;
   new ResizeObserver(entries=>{const width=entries[0].contentRect.width;if(width!==lastWidth){lastWidth=width;if(rows.length&&element('unit-growth-panel').open)draw();}}).observe(element('unit-growth-chart'));
   update();return {update};

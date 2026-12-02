@@ -7,6 +7,14 @@ use std::collections::{BTreeMap, BTreeSet};
 #[path = "battle_inspector.rs"]
 mod inspector;
 
+#[path = "battle_unit.rs"]
+mod unit;
+use unit::{
+    UnitCombos, UnitProfile, recharge_input, spawn_request, unit_combos, unit_hit_settings,
+    unit_price, unit_profile, unit_treasures,
+};
+pub(crate) use unit::detail;
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Start {
@@ -356,25 +364,7 @@ impl Session {
             ..Default::default()
         };
         let mut hit = actor::HitContext::default();
-        for item in settings["treasures"].as_array().context("お宝定義なし")? {
-            let id = item["id"].as_str().context("お宝IDなし")?;
-            let effect = integer(&item["effectType"])? as usize;
-            ensure!(effect < 32, "お宝種別範囲外");
-            if integer(&item["effectFlag"])? != 0
-                && integer(&item["chapter"])? - 1 + [0, 4, 7][integer(&item["campaign"])? as usize]
-                    != kind
-            {
-                continue;
-            }
-            let quality = integer(&document.profile["treasures"][id])?;
-            let maximum = integer(&item["maximumEffect"])?;
-            environment.treasures[effect] += if maximum == 0 {
-                quality
-            } else {
-                quality * maximum / 100
-            };
-            hit.fruit_rates[effect] += quality;
-        }
+        unit_treasures(&settings, &document.profile, kind, &mut environment, &mut hit)?;
         environment.crystal = [
             environment.treasures[16],
             environment.treasures[18],
@@ -389,58 +379,14 @@ impl Session {
             if (7..=9).contains(&kind) { 1000 } else { 0 },
             if (7..=9).contains(&kind) { 1000 } else { 0 },
         ];
-        let combo_groups = kbcs_data::combos::target_groups(&database.connection)?;
-        let mut unit_combos: BTreeMap<i32, [i32; 32]> = BTreeMap::new();
-        let mut cost_combos = Vec::new();
-        let mut active_combos = Vec::new();
-        let effects = kbcs_data::combos::effects(&database.connection, region)?;
-        for combo in kbcs_data::combos::read(&database.connection, region)? {
-            if combo.members.iter().all(|m| {
-                document.slots[..5]
-                    .iter()
-                    .flatten()
-                    .any(|p| p.unit_id as i64 == m.id && p.form as i64 >= m.form)
-            }) {
-                if !combo.support.is_supported() {
-                    precision.note("combo", combo.id);
-                    continue;
-                }
-                if !combo.unlocked(|unlock| {
-                    document.slots.iter().flatten().any(|member| {
-                        member.unit_id == unlock.unit_id
-                            && member.total_level() >= unlock.minimum_level
-                            && member
-                                .talents
-                                .get(&(unlock.talent_index as u32))
-                                .is_some_and(|&level| level > 0)
-                    })
-                }) {
-                    continue;
-                }
-                let effect = effects
-                    .iter()
-                    .find(|e| e.index == combo.kind)
-                    .context("コンボ効果なし")?;
-                ensure!((0..32).contains(&combo.kind), "コンボ範囲外");
-                let value = i32::try_from(
-                    *effect
-                        .values
-                        .get(combo.grade as usize)
-                        .context("コンボ等級なし")?,
-                )?;
-                if combo.kind == 27 {
-                    cost_combos.push((combo.group, value));
-                }
-                if combo.group == -1 {
-                    environment.combos[combo.kind as usize] += value;
-                } else if let Some(units) = combo_groups.get(&combo.group) {
-                    for &unit in units {
-                        unit_combos.entry(unit).or_insert([0; 32])[combo.kind as usize] += value;
-                    }
-                }
-                active_combos.push(combo);
-            }
-        }
+        let UnitCombos {
+            groups: combo_groups,
+            global,
+            units: unit_combos,
+            prices: cost_combos,
+            active: mut active_combos,
+        } = unit_combos(&database, region, &document.slots, &mut precision)?;
+        environment.combos = global;
         let parameter = |name: &str| integer(&constants["parameters"][name]);
         // 0088fde0は構成数でstable_sortする。同数ならCSVの順を保つ。
         active_combos.sort_by_key(|combo| combo.members.len());
@@ -448,73 +394,7 @@ impl Session {
             parameter("battle_af_death_volcano_distance")?,
             parameter("battle_af_death_volcano_width")?,
         ];
-        hit.parameters = [
-            parameter("battle_wave_s_st")?,
-            parameter("battle_super_beast_hunter")?,
-            parameter("battle_super_sage_hunter_damage1")?,
-            parameter("battle_super_beast_hunter_df")?,
-            parameter("battle_super_sage_hunter_damage2")?,
-        ];
-        for (i, key) in [
-            "weaken",
-            "freeze",
-            "slow",
-            "curse",
-            "knockback",
-            "weaken",
-            "freeze",
-            "slow",
-            "curse",
-            "knockback",
-            "warp",
-        ]
-        .iter()
-        .enumerate()
-        {
-            hit.effects.sage[i] = parameter(&format!(
-                "battle_super_sage_{}{key}",
-                if i >= 5 { "hunter_" } else { "" }
-            ))?;
-        }
-        // 土台・装飾は選択Lvの率へ解決済み。内部getterの代用キーは1へ統一する。
-        hit.effects.scenario_level = 1;
-        const TARGETS: [&str; 12] = [
-            "red", "floating", "black", "metal", "alien", "angel", "zombie", "relic", "white",
-            "witch", "eva", "aku",
-        ];
-        for part in ["base", "decoration"] {
-            let selected = &document.profile["cannon"][part];
-            let id = integer(&selected["id"])?;
-            let level = integer(&selected["level"])? as usize;
-            if id == 0 {
-                continue;
-            }
-            let definition = settings["cannonParts"][part]
-                .as_array()
-                .context("城パーツ定義なし")?
-                .iter()
-                .find(|v| v["id"] == id)
-                .context("城パーツなし")?;
-            let rate = integer(&definition["rates"][level])?;
-            let name = definition["effect"].as_str().context("パーツ種別なし")?;
-            if part == "base" {
-                hit.base_reductions[TARGETS
-                    .iter()
-                    .position(|v| *v == name)
-                    .context("土台属性なし")?] = rate;
-            } else {
-                match name {
-                    "slow" => hit.effects.base_reductions[0] = rate,
-                    "stop" => hit.effects.base_reductions[1] = rate,
-                    "weaken" => hit.effects.base_reductions[2] = rate,
-                    "curse" => hit.effects.base_reductions[3] = rate,
-                    "wave" => hit.decoration_reductions[0] = rate,
-                    "surge" => hit.decoration_reductions[1] = rate,
-                    "toxic" => hit.decoration_reductions[2] = rate,
-                    _ => anyhow::bail!("装飾種別なし"),
-                }
-            }
-        }
+        unit_hit_settings(&settings, &constants, &document.profile, &mut hit)?;
         let facility = |id: &str| -> Result<i32> {
             let v = &document.profile["facilities"][id];
             Ok(integer(&v["level"])? + integer(&v["plus"])? - 1)
@@ -822,83 +702,19 @@ impl Session {
                 member.level as i64 <= form.max_level && member.plus as i64 <= form.plus_level,
                 "キャラレベル範囲外"
             );
-            for (column, _) in kbcs_data::support::extension_cells(&form.raw, 119) {
-                precision.note("unitColumn", column as i64);
-            }
-            let mut definition = native(actor::Definition::from_raw(
-                &cells(&form.raw_cells[..form.raw_cells.len().min(119)])?,
-                true,
-            ))?;
-            for (target, rate) in definition.growth.iter_mut().zip(form.growth.iter()) {
-                *target = i32::try_from(rate.context("成長値なし")?)?;
-            }
             let talents = kbcs_data::talents::read(&database.connection, region, member.unit_id)?;
-            for talent in &talents {
-                if !talent.support.is_supported()
-                    && form.index >= 2
-                    && member
-                        .talents
-                        .get(&(talent.index as u32))
-                        .is_some_and(|&level| level > 0)
-                {
-                    precision.note("talent", talent.id);
-                }
-                let level = member.active_talent_level(&form, talent);
-                if level == 0 {
-                    continue;
-                }
-                ensure!(
-                    level <= talent.max_level && (0..73).contains(&talent.id),
-                    "本能レベル範囲外"
-                );
-                let id = talent.id as usize;
-                definition.talent_active[id] = 1;
-                for i in 0..4 {
-                    definition.talents[id][i] = i32::try_from(talent.values[level - 1][i])?;
-                }
-                definition.added_targets |= equipment::target_mask(talent) as i32;
+            let UnitProfile {
+                definition,
+                orbs,
+                orb_count,
+                icons,
+                ..
+            } = unit_profile(
+                member, &form, &talents, &equipment, !fixed_formation, &mut precision,
+            )?;
+            if let Some(out) = orb_icons.get_mut(slot) {
+                *out = icons;
             }
-            let mut orbs = [battle::Orb::default(); 8];
-            let mut grades = [0; 8];
-            let mut orb_count = 0;
-            if !fixed_formation && member.orbs.iter().any(Option::is_some) {
-                let eligible = equipment.eligibility(member, &form, &talents)?;
-                for (index, id) in member.orbs.iter().enumerate() {
-                    let Some(id) = id else { continue };
-                    let orb = equipment.get(*id)?;
-                    if form.index >= 2
-                        && let Some(condition) = eligible
-                            .slots
-                            .get(index)
-                            .and_then(|slot| slot.unsupported_condition)
-                    {
-                        precision.note("equipmentSlot", condition);
-                    }
-                    if !orb.supported()
-                        && eligible.slots.get(index).is_some_and(|slot| slot.unlocked)
-                    {
-                        precision.note("equipment", i64::from(orb.content));
-                    }
-                    let mask = equipment.mask(orb);
-                    if !eligible.active(index, orb, mask) {
-                        continue;
-                    }
-                    let mut values = [0; 4];
-                    values[..orb.value.len()].copy_from_slice(&orb.value);
-                    orbs[orb_count] = battle::Orb {
-                        effect: i32::try_from(orb.content)?,
-                        mask: mask as i32,
-                        values,
-                    };
-                    grades[orb_count] = i32::try_from(orb.grade)?;
-                    orb_count += 1;
-                }
-            }
-            native(battle::equipment(
-                &orbs[..orb_count],
-                &grades[..orb_count],
-                &mut definition,
-            ))?;
             let (motion, boundary, death_body_frames, model) = motion(
                 &database,
                 &mut scene,
@@ -908,78 +724,28 @@ impl Session {
                 member.form as usize,
                 definition.cells[66],
             )?;
-            let spawn = production::SpawnRequest {
-                side: 0,
-                raw: member.unit_id as i32 + 2,
-                level_index: i32::from(member.level) + i32::from(member.plus) - 1,
-                layer_min: definition.cells[14],
-                layer_max: definition.cells[15],
-                form: i32::from(member.form),
-                row: 0,
-            };
-            let mut recharge_input = production::RechargeInput {
-                base: definition.cells[7],
-                talent: if member.form >= 2 {
-                    definition.talents[26][0]
-                } else {
-                    0
-                },
-                research_level: facility("research")?,
-                treasure: environment.treasures[11],
-                combo: environment.combos[11]
-                    + unit_combos
-                        .get(&(member.unit_id as i32))
-                        .map_or(0, |v| v[11]),
-                stage_percent: rule(6)
+            let spawn = spawn_request(member, &definition);
+            let mut recharge_input = recharge_input(
+                &definition, member, facility("research")?, &environment,
+                unit_combos.get(&(member.unit_id as i32)).map_or(0, |v| v[11]),
+            );
+            recharge_input.stage_percent = rule(6)
                     .map(|v| integer(&v[form.rarity as usize]))
                     .transpose()?
-                    .unwrap_or(100),
-                override_frames: rule(1).map(|v| integer(&v[0])).transpose()?.unwrap_or(-1),
-            };
+                    .unwrap_or(100);
+            recharge_input.override_frames = rule(1).map(|v| integer(&v[0])).transpose()?.unwrap_or(-1);
             let recharge = native(production::recharge(&recharge_input))?;
             recharge_input.stage_percent = 100;
             recharge_input.override_frames = -1;
             let recharge_plain = native(production::recharge(&recharge_input))?;
-            let raw_attack = [
-                definition.cells[3],
-                definition.cells[59],
-                definition.cells[60],
-            ];
-            let mut price = production::Cost {
-                enabled: 1,
-                raw: definition.cells[6],
-                talent: if member.form >= 2
-                    && i32::from(member.level) + i32::from(member.plus)
-                        >= definition.talent_min_level[25]
-                {
-                    definition.talents[25][0]
-                } else {
-                    0
-                },
-                chapter: rules.cost_chapter,
-                fixed: rule(4).map(|v| integer(&v[0])).transpose()?.unwrap_or(-1),
-                rarity_rate: rule(5)
+            let raw_attack = unit::raw_attack(&definition);
+            let mut price = unit_price(&definition, member, rules.cost_chapter);
+            price.fixed = rule(4).map(|v| integer(&v[0])).transpose()?.unwrap_or(-1);
+            price.rarity_rate = rule(5)
                     .map(|v| integer(&v[form.rarity as usize]))
                     .transpose()?
-                    .unwrap_or(100),
-                orb_rate: definition.orbs[22][0],
-                ..Default::default()
-            };
-            for &(group, value) in &cost_combos {
-                if group != -1
-                    && !combo_groups
-                        .get(&group)
-                        .is_some_and(|units| units.contains(&(member.unit_id as i32)))
-                {
-                    continue;
-                }
-                ensure!(
-                    (price.combo_count as usize) < price.combos.len(),
-                    "生産コストコンボが多すぎます"
-                );
-                price.combos[price.combo_count as usize] = value;
-                price.combo_count += 1;
-            }
+                    .unwrap_or(100);
+            unit::apply_price_combos(&mut price, member.unit_id as i32, &combo_groups, &cost_combos)?;
             profiles.push(battle::Profile {
                 price,
                 definition,

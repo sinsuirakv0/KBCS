@@ -785,6 +785,13 @@ impl Service {
                 &database,
             )?));
         }
+        if path == "/api/unit-detail-calculation" {
+            ensure!(method == "POST" && body.len() <= 32768, "キャラ詳細の計算入力が不正です");
+            let database = Database::open(&self.root, &self.region)?;
+            return Ok(Reply::json(crate::battle::detail(
+                &database, &self.region, serde_json::from_slice(body)?,
+            )?));
+        }
         if path == "/api/calculate" {
             ensure!(method == "POST", "POSTが必要です");
             ensure!(body.len() <= 1_000_000, "計算入力が大きすぎます");

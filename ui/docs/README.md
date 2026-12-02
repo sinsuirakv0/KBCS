@@ -8,7 +8,7 @@
 - `src/features/units/search.js` / model.js / view.js / filters.js: 元Webの検索、絞込、ソート、比較、CSV、アイコン。通常の変更は上流と同期規則を確認してから行う。
 - `src/shared/game/units.js`: Rustの/api/catalogへ接続する小アダプタ。
 - `src/shared/game/unit-view.js`: 元Webの切り抜きを維持し、アイコンは/api/assetからオフライン取得。
-- `detail.js`: 元Webの表構造・共通描画/計算関数を使う詳細画面。最終形態の表に本能Lv、ON/OFF、一括操作、NP内訳を表示する。
+- `detail.js`: [キャラ詳細](unit-detail.md)の表示・条件編集。表・成長・ダメージを戦闘コアに接続する。
 - `talent-effects.js`: lab/unit-db/battle.mjsからapplyUnitTalentsと必要なヘルパーだけを同期する。手で編集せず、同期元のSHAをupstream.jsonで追跡する。
 - `talents.js`: 共通成長計算→本能による形態補正→HP/攻撃補正→DPSの表示用アダプタ。検索と詳細で共有する。
 - `home.js` / native.css: 小さい機能ボタン、データ管理、更新進捗。
