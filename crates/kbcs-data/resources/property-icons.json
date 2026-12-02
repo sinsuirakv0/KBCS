@@ -72,5 +72,18 @@
   "toxic-resist": 235,
   "surge-resist": 241,
   "blast-resist": 386,
+  "orb-label": 290,
+  "talent-cost": 92,
+  "talent-respawn": 94,
+  "talent-speed": 96,
+  "talent-knockbacks": 98,
+  "talent-attack": 118,
+  "talent-health": 120,
+  "talent-interval": 305,
+  "talent-attack-plus": 392,
+  "talent-health-plus": 393,
+  "talent-combo": 415,
+  "witch": 327,
+  "eva": 328,
   "orb-slot": 291
 }

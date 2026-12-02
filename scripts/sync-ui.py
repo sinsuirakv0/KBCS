@@ -65,8 +65,8 @@ def relative_dependencies(text):
     return (dependency for dependency in dependencies if dependency.startswith('.'))
 
 while queue:
-    if queue[0] == 'src/features/units/growth.js':
-        # キャラ詳細の成長グラフは戦闘APIの非同期取得と組み合わせている。
+    if queue[0] in ('src/features/units/growth.js','src/shared/browser/level-control.js'):
+        # キャラ詳細の成長グラフとレベル操作はKBCSで保守する。
         queue.pop(0)
         continue
     name=queue.pop()

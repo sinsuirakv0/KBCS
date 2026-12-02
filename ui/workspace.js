@@ -7,7 +7,6 @@ const move=(selector,target)=>{const node=typeof selector==='string'?document.qu
 
 import {createSimulationSettings} from './simulation-settings.js';
 import {openSiteSettings} from './src/shared/browser/game-settings.js';
-import {createLevelControl} from './src/shared/browser/level-control.js';
 
 export function initializeWorkspace(){
   const shell=document.querySelector('.site-shell'),main=element('main');
@@ -136,15 +135,6 @@ export function initializeWorkspace(){
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','キャラ詳細の項目');left.content.append(outline);
     for(const [id,label] of [['unit-growth-panel','成長'],['unit-form-comparison-panel','形態比較'],['unit-combo-section','にゃんコンボ'],['unit-team-builder','コンボ編成'],['unit-source-panel','元データ']])addOutline(outline,id,label);
     move('#unit-detail-settings',settingsGroup);
-    const level=element('detail-level'),label=level.closest('label');
-    const levelbar=create('div','workspace-levelbar','<span>Lv</span>');
-    level.setAttribute('form','unit-detail-settings');levelbar.append(level);label.remove();
-    viewbar.append(levelbar);
-    const control=createLevelControl(level,'キャラLv');
-    for(const [index,button] of [...level.closest('.db-level-control').querySelectorAll('button')].entries())button.textContent=['−10','−1','＋1','＋10'][index];
-    levelbar.append(element('unit-summary'));
-    level.addEventListener('kbcs:level-sync',()=>control.sync());
-    new MutationObserver(()=>control.sync()).observe(level,{attributes:true,attributeFilter:['max','min','disabled']});
     move('#unit-capture-status',information);
   }else if(page==='tunit-detail'){
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','敵詳細の項目');left.content.append(outline);

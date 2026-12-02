@@ -4,7 +4,8 @@ import {loadUnitDatabase} from './src/shared/game/units.js';
 import {readUnitSettings,unitDetailUrl} from './src/shared/game/unit-stats.js';
 import {createUnitDetailCalculation} from './unit-detail-calculation.js';
 import {readSimulationProfile} from './simulation-store.js';
-import {chooseEquipment,equipmentKind,equipmentKinds,equipmentRows,setEquipment} from './formation-equipment.js';
+import {createUnitDetailEquipment} from './unit-detail-equipment.js';
+import {createLevelControl} from './src/shared/browser/level-control.js';
 import {createDamageCalculator} from './damage-calculator.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
 import {comparisonHtml} from './src/features/units/view.js';
@@ -17,12 +18,14 @@ import {escapeHtml,formatNumber,formatTime,propertyIconHtml,handleUnitImages,ima
 
 const element=id=>document.getElementById(id),params=readPageParams('unit-detail');
 const settings=readUnitSettings(params,readGameSettings());
+const levelInput=element('detail-level');
+const levelControl=createLevelControl(levelInput,'キャラLv',{symbols:['▼','▽','△','▲'],editableIn:element('unit-detail-level-readout')});
 let database,unit,calculator,prepared;
 let renderVersion=0;
 let damageCalculator;
 
 let talentLevels={};
-let growthPanel,growthForm,comboBuilder,equipment,orbKinds;
+let growthPanel,growthForm,comboBuilder,equipmentPicker;
 const restore=key=>{try{const value=JSON.parse(params.get(key)||'{}');return value&&typeof value==='object'?value:{};}catch{return {};}};
 const restored={...restore('calc'),...restore('display')};
 const orbs={orbs:[]};
@@ -49,13 +52,21 @@ function sheet(form){
     (form.index===0?information('入手条件',progressionHtml(unit.acquisition),true):'')+
     (evolution?information('進化条件',progressionHtml(evolution),true):'')+
     information('表示','<a href="/pages/unit-motion/?id='+unit.id+'&form='+form.code+'">モーション</a> <button type="button" data-capture="unit-sheet-'+form.code+'">画像保存</button>')+
-    (form.index===unit.forms.at(-1).index&&unit.talents.length?information('本能','<div id="unit-talent-host"></div>'):'') );
+    (form.index===unit.forms.at(-1).index&&(unit.talents.length||unit.orbSlots)?
+      information('本能','<div id="unit-talent-host"></div>'):''),{detail:true});
 }
+
+// ステータス本能は、img015の能力別アイコンを参照する。
+const talentIcons={25:'talent-cost',26:'talent-respawn',27:'talent-speed',28:'talent-knockbacks',
+  31:'talent-attack',32:'talent-health',61:'talent-interval',70:'talent-attack-plus',
+  71:'talent-health-plus',72:'alternate-respawn',73:'talent-combo'};
 
 function talentFields(){
   element('unit-calc-talents').innerHTML=unit.talents.map(talent=>{
     if(isUnsupported(talent))return unsupportedTalentHtml(talent);
-    const icon=database.propertyAtlas.icons[talent.effect.key]?propertyIconHtml(database,talent.effect.key,talent.name,18,false):'';
+    const {key,fields}=talent.effect;
+    const iconKey=talentIcons[talent.id]??(fields?.includes('resistance')?key.replace(/-immune$/,'-resist'):key);
+    const icon=database.propertyAtlas.icons[iconKey]?propertyIconHtml(database,iconKey,talent.name,18,false):'';
     return '<div class="unit-talent-entry"><div class="unit-talent-heading"><label>'+icon+'<strong>'+(talent.limit?'超本能：':'')+escapeHtml(talent.name)+'</strong><select data-talent="'+talent.index+'" aria-label="'+escapeHtml((talent.limit?'超本能：':'')+talent.name)+'のレベル">'+Array.from({length:talentMaximum(talent)+1},(_,level)=>'<option value="'+level+'"'+(level===talentLevels[talent.index]?' selected':'')+'>'+(Number.isInteger(talent.comboUnlock)?(level?'解放':'未解放'):(level?'Lv'+level:'なし'))+'</option>').join('')+'</select></label><span class="db-meta" data-talent-status="'+talent.index+'"></span></div><small data-talent-detail>'+escapeHtml(talent.description)+'</small>'+(Number.isInteger(talent.comboUnlock)?'':'<small data-np-cost>NP ('+talent.costs.join(',')+') / 最大 '+talent.costs.reduce((total,value)=>total+value,0)+' / 設定 <span data-talent-np="'+talent.index+'">0</span></small>')+'</div>';
   }).join('');
 }
@@ -79,26 +90,10 @@ function updateTalents(){
   element('unit-talent-total').textContent='設定Lvの合計NP：'+selectedNp+'（表に適用中：'+appliedNp+'）';
 }
 
-function renderEquipment(){
-  if(!equipment||!prepared)return;
-  const selection=prepared.calculate(growthForm).equipment;
-  orbKinds=equipmentKinds(equipment,selection.allowed);
-  element('unit-detail-orbs').innerHTML=equipmentRows(orbs,equipment,selection,orbKinds);
-}
-
-async function loadEquipment(){
-  const response=await fetch('/api/formation-equipment');
-  const data=await response.json();
-  if(!response.ok)throw Error(data.error||'本能玉を取得できませんでした。');
-  equipment=new Map(data.items.map(item=>[item.id,item]));
-  renderEquipment();
-}
-
 async function render(){
   const version=++renderVersion;
-  settings.level=Math.max(1,Math.min(200,unit.maxLevel+unit.plusLevel||1,Math.trunc(Number(element('detail-level').value)||1)));
-  element('detail-level').value=settings.level;
-  element('detail-level').dispatchEvent(new Event('kbcs:level-sync'));
+  settings.level=levelInput.valueAsNumber;
+  levelControl.sync();
   settings.seconds=element('detail-time').value==='seconds';
   try {
     const production=element('detail-production');
@@ -124,7 +119,7 @@ async function render(){
   element('unit-talent-host')?.append(element('unit-talent-controls'));
   element('unit-form-sheets').classList.toggle('is-expanded',element('detail-expanded').checked);
   updateTalents();
-  renderEquipment();
+  equipmentPicker?.update(prepared.forms.at(-1).equipment);
   element('unit-form-comparison').innerHTML=comparisonHtml(database,unit.forms.map(form=>({unit,form,stats:prepared.calculate(form).stats})),settings);
   growthPanel?.update();
   damageCalculator?.update();
@@ -135,7 +130,7 @@ async function render(){
 }
 
 function raiseTalentLevel(){
-  if(unit.talents.some(talent=>talent.limit&&talentLevels[talent.index]>0))element('detail-level').value=Math.max(60,Number(element('detail-level').value));
+  if(unit.talents.some(talent=>talent.limit&&talentLevels[talent.index]>0))levelInput.value=Math.max(60,levelInput.valueAsNumber);
 }
 
 try{
@@ -147,33 +142,26 @@ try{
   element('detail-chapter').value=Math.trunc(settings.chapter);
   if(['0','9','16'].includes(restored.orbStage))element('detail-orb-stage').value=restored.orbStage;
   if(Number.isInteger(Number(restored.production))&&Number(restored.production)>=1&&Number(restored.production)<=1000000)element('detail-production').value=restored.production;
-  const equipmentPanel=element('unit-detail-equipment');
-  equipmentPanel.hidden=!unit.orbSlots;
-  equipmentPanel.addEventListener('toggle',()=>{
-    if(equipmentPanel.open&&!equipment)loadEquipment().catch(error=>{element('unit-detail-orbs').textContent=error.message;});
-  });
-  element('unit-detail-orbs').addEventListener('change',event=>{
-    const field=event.target,slot=Number(field.dataset.orbKind??field.dataset.orbGrade);
-    if(!Number.isInteger(slot)||!orbKinds)return;
-    const previous=equipment.get(orbs.orbs[slot]),grades=orbKinds.get(field.dataset.orbKind!=null?field.value:previous&&equipmentKind(previous));
-    const next=field.dataset.orbKind!=null?chooseEquipment(grades,previous?.equipment.gradeID):grades?.find(item=>item.equipment.gradeID===Number(field.value));
-    setEquipment(orbs,slot,next?.id??null);render();
-  });
-  element('unit-detail-orbs').addEventListener('click',event=>{
-    const slot=event.target.closest('[data-orb-remove]')?.dataset.orbRemove;
-    if(slot!=null){setEquipment(orbs,Number(slot),null);render();}
-  });
+  const orbHost=element('unit-detail-orbs');
+  if(unit.orbSlots){
+    orbHost.hidden=false;
+    equipmentPicker=createUnitDetailEquipment(database,orbHost,orbs,render);
+  }
+  element('unit-talent-options').hidden=!unit.talents.length;
   element('unit-title').textContent=selected.name;document.title=selected.name+' | KBCS';
   element('unit-detail-version').textContent='JP データv'+database.gameVersion;
-  element('detail-level').max=unit.maxLevel+unit.plusLevel||1;element('detail-level').value=settings.level;
+  const maxLevel=unit.maxLevel+unit.plusLevel||1;
+  levelInput.max=Math.min(200,maxLevel);
+  levelInput.value=settings.level;
+  element('unit-detail-levelbar').hidden=false;
   element('detail-time').value=settings.seconds?'seconds':'frames';
   element('table-treasure').checked=restored.treasureEnabled!==false;
   element('detail-apply-talents').checked=restored.talents!==false;
   talentLevels=Object.fromEntries(unit.talents.map(talent=>[talent.index,Math.max(0,Math.min(talentMaximum(talent),Math.trunc(Number(restored.talentLevels?.[talent.index]??talent.maxLevel)||0)))]));
   talentFields();
-  element('unit-summary').textContent='上限Lv'+unit.maxLevel+'+'+unit.plusLevel;
+  element('unit-summary').textContent='上限'+unit.maxLevel+'+'+unit.plusLevel+' ('+maxLevel+')';
   element('unit-form-tabs').innerHTML=unit.forms.map(form=>'<a href="#unit-sheet-'+form.code+'" data-form="'+form.index+'"'+(form.index===selected.index?' aria-current="true"':'')+'>'+imageHtml(database,form,32,25)+'<span>'+escapeHtml(form.name)+'<small>第'+(form.index+1)+'形態</small></span></a>').join('');
-  element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link){for(const item of element('unit-form-tabs').children)item.removeAttribute('aria-current');link.setAttribute('aria-current','true');growthForm=unit.forms.find(form=>form.index===Number(link.dataset.form));growthPanel?.update();renderEquipment();}});
+  element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link){for(const item of element('unit-form-tabs').children)item.removeAttribute('aria-current');link.setAttribute('aria-current','true');growthForm=unit.forms.find(form=>form.index===Number(link.dataset.form));growthPanel?.update();}});
   const combos=unit.combos.map(id=>database.combos.find(combo=>combo.id===id)).filter(Boolean);
   element('unit-combo-section').hidden=!combos.length;
   element('unit-combo-summary').textContent='にゃんコンボ（'+combos.length+'）';
@@ -197,11 +185,6 @@ try{
     if(event.target.id==='detail-apply-talents'&&event.target.checked)raiseTalentLevel();
     const focused=document.activeElement;
     render();focused?.focus({preventScroll:true});
-  });
-  for(const [id,maximum] of [['unit-calc-talents-max',true],['unit-calc-talents-zero',false]])element(id).addEventListener('click',()=>{
-    element('detail-apply-talents').checked=true;
-    for(const talent of unit.talents){if(isUnsupported(talent))continue;talentLevels[talent.index]=maximum?talentMaximum(talent):0;element('unit-calc-talents').querySelector('[data-talent="'+talent.index+'"]').value=talentLevels[talent.index];}
-    if(maximum)raiseTalentLevel();render();
   });
   element('unit-source-panel').addEventListener('toggle',async()=>{
     if(!element('unit-source-panel').open||element('source-text').textContent)return;

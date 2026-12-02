@@ -3,14 +3,18 @@ const cells=(label,value)=>'<th scope="row">'+label+'</th><td class="unit-value"
 export const unitInformationRow=(label,html,extra=false)=>'<tr'+(extra?' class="unit-extra"':'')+'><th scope="row">'+label+'</th><td colspan="5" class="unit-information">'+html+'</td></tr>';
 const information=unitInformationRow;
 // 表の構造・画像・特性の描画は詳細ページと編成で共用する。
-export function unitSheetHtml(database,unit,profile,settings,extraRows=''){
+export function unitSheetHtml(database,unit,profile,settings,extraRows='',{detail=false}={}){
   const form=profile.form;
   const stats=profile.stats,time=value=>formatTime(value,settings.seconds);
   const traits=new Set(['omni','long-range','multi-hit']);
   const abilities=abilitiesHtml(database,form.abilities.filter(ability=>!traits.has(ability.key)),settings.seconds);
+  const rarity=rarityIconHtml(database,unit)+(unit.isSpirit?'・精霊':'');
+  const portrait=imageHtml(database,form,56,43);
   return '<table class="unit-sheet" id="unit-sheet-'+form.code+'"><colgroup><col><col><col><col><col><col></colgroup><tbody>'+
-    '<tr><th class="unit-id">'+String(unit.id).padStart(3,'0')+'-'+(form.index+1)+'</th><th colspan="3" class="unit-form-name"><h2>'+escapeHtml(form.name)+'</h2></th><td colspan="2">'+rarityIconHtml(database,unit)+(unit.isSpirit?'・精霊':'')+'</td></tr>'+
-    '<tr><td colspan="2" rowspan="3" class="unit-portrait">'+imageHtml(database,form,56,43)+'</td>'+cells('体力',formatNumber(stats.hp))+cells('KB',formatNumber(stats.knockbacks))+'</tr>'+
+    '<tr><th class="unit-id">'+String(unit.id).padStart(3,'0')+'-'+(form.index+1)+'</th><th colspan="3" class="unit-form-name"><h2>'+escapeHtml(form.name)+'</h2></th>'+
+    (detail?'<td colspan="2"><span class="unit-rarity-label">レアリティ</span> '+rarity+'</td>':'<td colspan="2">'+rarity+'</td>')+'</tr>'+
+    '<tr><td '+(detail?'':'colspan="2" ')+'rowspan="3" class="unit-portrait">'+portrait+'</td>'+
+    (detail?'<td rowspan="3" aria-hidden="true"></td>':'')+cells('体力',formatNumber(stats.hp))+cells('KB',formatNumber(stats.knockbacks))+'</tr>'+
     '<tr>'+cells('攻撃力',formatNumber(stats.attack))+cells('速度',formatNumber(stats.speed))+'</tr>'+
     '<tr>'+cells('DPS',formatNumber(stats.dps))+cells('射程',formatNumber(stats.range))+'</tr>'+
     '<tr>'+cells('コスト',formatNumber(stats.cost))+cells('攻撃頻度',time(stats.attackCycle))+cells('攻撃発生',time(stats.foreswing))+'</tr>'+
