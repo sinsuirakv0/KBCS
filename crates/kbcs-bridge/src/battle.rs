@@ -1,5 +1,6 @@
 ﻿use crate::{actor, battle_screen, production, render, stage};
 use std::ptr::NonNull;
+pub mod detail;
 #[cfg(test)]
 mod tests;
 #[repr(C)]

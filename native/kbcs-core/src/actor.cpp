@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "kbcs_battle.h"
 #include <array>
+#include <bit>
 #include <climits>
 #include <cmath>
 #include <cstdint>
@@ -882,6 +883,7 @@ extern "C" uint32_t kbcs_core_battle_equipment(const KbcsBattleOrb *orbs,const i
 }
 
 #include "actor_battle.inc"
+#include "actor_detail.inc"
 #include "actor_sniper.inc"
 
 #include "actor_cannon_draw.inc"

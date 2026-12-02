@@ -49,6 +49,21 @@ typedef struct {
  int32_t raw_attack[3],orb_count;KbcsBattleOrb orbs[8];
  KbcsProductionCost price;
 } KbcsBattleProfile;
+/* 図鑑の標準出撃条件。producedは生成前、killsは生成後の撃破数。 */
+typedef struct {
+ int32_t produced,production_kind,production_period,kill_threshold;
+} KbcsUnitDetailConditions;
+typedef struct {
+ int32_t hp,attacks[3],knockbacks,speed,range,cycle,animation,foreswings[3],ability_hits[3],hit_count,cost,recharge,targets,abilities[30][4];
+} KbcsUnitDetailStats;
+typedef struct {
+ int32_t traits,special,castle,cursed,strengthen,critical,savage,weaken,kills,enemy_hp,incoming,incoming_type,incoming_critical,poison;
+} KbcsUnitDetailHit;
+typedef struct {
+ int32_t normal[3],selected[3],metal[3],received;double expected[3];
+} KbcsUnitDetailDamage;
+uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t,KbcsUnitDetailStats*);
+uint32_t kbcs_core_unit_detail_damage(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*);
 typedef struct {
  KbcsActorEnvironment environment;
  KbcsBattleScreenConfig screen;
