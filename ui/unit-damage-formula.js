@@ -9,6 +9,7 @@ const effects=[
   ['攻撃力アップ本能玉','orb-label'],['メタル','metal-body'],['攻撃種別の耐性'],['ダメージ軽減本能玉','orb-label'],['砲の土台'],['砲の装飾'],
   ['打たれ強い','resistant'],['超打たれ強い','super-resistant'],['特性のにゃんコンボ'],['特性の本能玉','orb-label'],
   ['ダメージ無効'],['対象外・回避'],['毒撃'],['毒撃耐性','toxic-immune'],['毒撃の装飾軽減'],['ダメージの上限・下限'],
+  ['二次攻撃の威力'],
 ];
 const decimal=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:4});
 const integer=new Intl.NumberFormat('ja-JP');
@@ -16,35 +17,35 @@ const value=num=>'<strong>'+formatNumber(num)+'</strong>';
 const operand=(numerator,denominator)=>numerator*10000%denominator===0?
   decimal.format(numerator/denominator):integer.format(numerator)+'/'+integer.format(denominator);
 
-function effectHtml(database,step,suffix){
+function effectHtml(database,step,suffix,orbIcon){
   const [label,key]=effects[step.effect]??['補正'];
   const icon=key&&(database.propertyAtlas.icons[key]||database.propertyImages?.[key])?propertyIconHtml(database,key,label,17,false):'';
-  return '<span class="unit-formula-effect" title="'+escapeHtml(label)+'">'+(icon||escapeHtml(label))+suffix+'</span>';
+  return '<span class="unit-formula-effect" title="'+escapeHtml(label)+'">'+(orbIcon?.(step)||icon||escapeHtml(label))+suffix+'</span>';
 }
 
 const rateText=step=>operand(step.numerator,step.denominator);
-const factor=(database,step)=>effectHtml(database,step,'('+rateText(step)+'倍)');
+const factor=(database,step,orbIcon)=>effectHtml(database,step,'('+rateText(step)+'倍)',orbIcon);
 const scaled=step=>step.numerator!==step.denominator;
 
-export function damageFactorsHtml(database,steps){
+export function damageFactorsHtml(database,steps,orbIcon){
   const factors=new Set();
   for(const step of steps){
     let html='';
-    if(step.operation===0&&scaled(step))html=factor(database,step);
+    if(step.operation===0&&scaled(step))html=factor(database,step,orbIcon);
     if(step.operation===2&&step.effect===22)html=effectHtml(database,step,'(1ダメージ)');
-    if(step.operation===6)html=effectHtml(database,step,'(＋'+formatNumber(Math.trunc(step.subject*step.numerator/step.denominator))+')');
+    if(step.operation===6)html=effectHtml(database,step,'(＋'+formatNumber(Math.trunc(step.subject*step.numerator/step.denominator))+')',orbIcon);
     if(html)factors.add(html);
   }
   return [...factors].join('');
 }
 
-export function damageFormulaHtml(database,label,formula){
+export function damageFormulaHtml(database,label,formula,orbIcon){
   let previous=formula.base;
   const rows=[];
   for(const step of formula.steps){
     const {operation,numerator,denominator,subject,result}=step;
     if(operation===0&&numerator===denominator)continue;
-    const multiplier=factor(database,step),amount=value(previous);
+    const multiplier=factor(database,step,orbIcon),amount=value(previous);
     const expression=['trunc('+amount+' × '+multiplier+')',amount+' ＋ '+effectHtml(database,step,'('+formatNumber(numerator)+')'),
       effectHtml(database,step,'')+' '+amount+' → '+value(result),'round('+amount+' × '+multiplier+')',
       amount+' ＋ trunc('+amount+' × '+multiplier+')','max('+amount+', '+value(numerator)+')',
@@ -56,7 +57,7 @@ export function damageFormulaHtml(database,label,formula){
     (rows.length?'<ol>'+rows.join('')+'</ol>':'<p>'+value(formula.base)+'</p>')+'</section>';
 }
 
-export function defenseFormulaHtml(database,hp,steps,effectiveHp){
-  const expression=steps.length?'round('+value(hp)+steps.map(step=>' ÷ '+factor(database,step)).join('')+') ＝ '+(effectiveHp==null?'∞':value(effectiveHp)):value(hp);
+export function defenseFormulaHtml(database,hp,steps,effectiveHp,orbIcon){
+  const expression=effectiveHp==null?'無効 / 実質体力 ∞':steps.length?'round('+value(hp)+steps.map(step=>' ÷ '+factor(database,step,orbIcon)).join('')+') ＝ '+value(effectiveHp):value(hp);
   return '<section class="unit-formula"><h4>実質体力</h4><p>'+expression+'</p></section>';
 }

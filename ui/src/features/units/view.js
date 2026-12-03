@@ -24,10 +24,28 @@ export function abilitiesHtml(database, abilities, seconds) {
   }).join("");
 }
 
-export function comparisonHtml(database, entries, settings) {
+export function comparisonHtml(database, entries, settings, {formChanges=false}={}) {
   const rows = entries.map(({ unit, form, stats,detailUrl }) => ({ unit, form,detailUrl, stats: stats || calculateUnitStats(unit, form, database.growth[unit.growth], settings) }));
   const labels = [["体力", "hp"], ["攻撃力", "attack"], ["DPS", "dps"], ["射程", "range"], ["コスト", "cost"], ["KB", "knockbacks"], ["速度", "speed"], ["再生産", "respawn"], ["攻撃頻度", "attackCycle"], ["攻撃発生", "foreswing"]];
-  return '<table class="db-table"><thead><tr><th>項目</th>' + rows.map(row => '<th class="db-name"><a href="' + escapeHtml(row.detailUrl||unitDetailUrl(row.unit, row.form, settings)) + '">' + escapeHtml(row.form.name) + '</a><span class="db-meta"> Lv' + row.stats.level + '</span></th>').join("") + '</tr></thead><tbody>' + labels.map(([label, key]) => '<tr><th scope="row">' + label + '</th>' + rows.map(row => '<td>' + (["respawn", "attackCycle", "foreswing"].includes(key) ? formatTime(row.stats[key], settings.seconds) : formatNumber(row.stats[key])) + '</td>').join("") + '</tr>').join("") + '</tbody></table>';
+  if(formChanges)labels.push(['攻撃後','backswing'],['待機時間','wait']);
+  return '<table class="db-table"><thead><tr><th scope="col">項目</th>' + rows.map(row => '<th scope="col" class="db-name"><a href="' + escapeHtml(row.detailUrl||unitDetailUrl(row.unit, row.form, settings)) + '">' + (formChanges?imageHtml(database,row.form,46,35):'') + escapeHtml(row.form.name) + '</a><span class="db-meta"> Lv' + row.stats.level + '</span></th>').join("") + '</tr></thead><tbody>' + labels.map(([label, key]) => '<tr><th scope="row">' + label + '</th>' + rows.map(row => '<td>' + (["respawn", "attackCycle", "foreswing", "backswing", "wait"].includes(key) ? formatTime(row.stats[key], settings.seconds) : formatNumber(row.stats[key])) + '</td>').join("") + '</tr>').join("") + (formChanges?comparisonAbilities(database,rows,settings.seconds):'') + '</tbody></table>';
+}
+
+function comparisonAbilities(database,rows,seconds){
+  const traits=rows.map(({form})=>new Map(form.abilities.map(ability=>[ability.key,ability])));
+  const labels=new Map(traits.flatMap(map=>[...map].map(([key,ability])=>[key,ability.label??key])));
+  const targets=rows.map(({form})=>form.targets.join(','));
+  const tag=(kind,label)=>' <span class="unit-comparison-tag" data-change="'+kind+'">'+label+'</span>';
+  const targetsRow='<tr><th scope="row">対象</th>'+rows.map(({form},index)=>'<td class="unit-comparison-ability">'+
+    (form.targets.map(key=>propertyIconHtml(database,key,database.targets.find(target=>target.key===key)?.label??key,17,false)).join('')||'—')+
+    (index>0&&targets[index]!==targets[index-1]?tag('changed','変更'):'')+'</td>').join('')+'</tr>';
+  return targetsRow+[...labels].map(([key,label])=>'<tr><th scope="row">'+escapeHtml(label)+'</th>'+traits.map((map,index)=>{
+    const ability=map.get(key),prev=traits[index-1]?.get(key);
+    const text=ability&&abilityText(ability,seconds);
+    const change=!index?'':!ability&&prev?tag('removed','削除'):ability&&!prev?tag('added','追加'):
+      (ability&&abilityText(ability,false)!==abilityText(prev,false)?tag('changed','変更'):'');
+    return '<td class="unit-comparison-ability">'+(ability?abilityIconHtml(database,ability,seconds,17)+escapeHtml(text.split('：').slice(1).join('：')):'—')+change+'</td>';
+  }).join('')+'</tr>').join('');
 }
 
 export function rarityName(unit) { return rarityNames[unit.rarity] || "分類未登録"; }

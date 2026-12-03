@@ -1,99 +1,147 @@
 ﻿import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
+import {detailOrbArt} from './unit-detail-equipment.js';
 import {damageFormulaHtml,defenseFormulaHtml,damageFactorsHtml} from './unit-damage-formula.js';
 
-const specialLabels={witch:'魔女',eva:'使徒',colossus:'超生命体',behemoth:'超獣',sage:'超賢者',villain:'怪人'};
+const labels={witch:'魔女',eva:'使徒',colossus:'超生命体',behemoth:'超獣',sage:'超賢者',villain:'怪人',
+  wave:'波動','mini-wave':'小波動',surge:'烈波','mini-surge':'小烈波',blast:'爆波'};
+const orbTraits=['red','floating','black','metal','angel','alien','zombie','relic','white','witch','eva','aku'];
+const ratio=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:4});
 const sum=values=>values.reduce((total,value)=>total+value,0);
-const metric=(label,number)=>'<span class="unit-damage-metric">'+label+' <strong>'+formatNumber(number)+'</strong></span>';
-const estimateKey=(current,profile)=>JSON.stringify([current.growthKey,profile.form.index,profile.stats.level]);
+const metric=(label,number)=>'<span class="unit-damage-metric">'+label+' <strong>'+(number==null?'∞':formatNumber(number))+'</strong></span>';
 
-export function createDamageCalculator(database,readCurrent){
-  const panel=document.createElement('details');panel.id='unit-damage-panel';panel.className='unit-related';
-  panel.innerHTML='<summary>属性別の攻撃力・実質体力</summary><div class="unit-damage-panel">'+
-    '<div class="unit-damage-base"></div><details><summary>Lv1からの計算式</summary><div data-base-formulas></div></details>'+
-    '<div class="unit-damage-results"></div><p class="unit-damage-status db-meta" role="status"></p></div>';
-  document.getElementById('unit-growth-panel').before(panel);
-  const outline=document.querySelector('.workspace-outline[aria-label="キャラ詳細の項目"]');
-  const link=document.createElement('a');link.href='#unit-damage-panel';link.textContent='属性別の攻撃力・体力';
-  link.addEventListener('click',()=>{panel.open=true;});outline?.prepend(link);
-  const base=panel.querySelector('.unit-damage-base'),baseFormulas=panel.querySelector('[data-base-formulas]');
-  const results=panel.querySelector('.unit-damage-results'),status=panel.querySelector('.unit-damage-status');
-  const labels={...Object.fromEntries(database.targets.map(({key,label})=>[key,label])),...specialLabels};
-  let active,rendered,raw;
-
-  function targetIcon(key){
-    const label=labels[key]??key;
-    if(database.propertyAtlas.icons[key]||database.propertyImages?.[key])
-      return '<span class="unit-estimate-icon" title="'+escapeHtml(label)+'">'+propertyIconHtml(database,key,label,18,false)+'</span>';
-    return escapeHtml(label);
+export function createDamageCalculator(database,forms,initial,readCurrent,readOrbItems){
+  const panels=forms.map(form=>createEstimate(database,form,readCurrent,readOrbItems));
+  let selected;
+  function select(form){
+    for(const entry of panels)entry.root.id='unit-damage-panel-'+entry.form.code;
+    selected=panels.find(entry=>entry.form===form);
+    selected.root.id='unit-damage-panel';
   }
+  select(initial);
+  selected.root.open=location.hash==='#unit-damage-panel';
+  const outline=document.querySelector('.workspace-outline[aria-label="キャラ詳細の項目"]');
+  const link=document.createElement('a');
+  link.href='#unit-damage-panel';link.textContent='属性別の攻撃力・体力';
+  link.addEventListener('click',()=>{selected.root.open=true;});
+  outline?.prepend(link);
+  return {select,mount(){
+    for(const entry of panels)document.querySelector('[data-estimate-host="'+entry.form.code+'"]').append(entry.root);
+  },update(){for(const entry of panels)entry.update();},updateHealth(){for(const entry of panels)entry.updateHealth();}};
+}
+
+function createEstimate(database,form,readCurrent,readOrbItems){
+  const root=document.createElement('details');root.className='unit-estimate';
+  root.innerHTML='<summary>属性別の攻撃力・実質体力</summary><div class="unit-damage-panel">'+
+    '<div class="unit-damage-base"></div><div class="unit-estimate-orbs" hidden></div>'+
+    '<details><summary>Lv1からの計算式</summary><div data-base-formulas></div></details>'+
+    '<div class="unit-damage-results"></div><p class="unit-damage-status db-meta" role="status"></p></div>';
+  const base=root.querySelector('.unit-damage-base'),orbs=root.querySelector('.unit-estimate-orbs');
+  const baseFormulas=root.querySelector('[data-base-formulas]');
+  const results=root.querySelector('.unit-damage-results'),status=root.querySelector('.unit-damage-status');
+  const icon=key=>propertyIconHtml(database,key,labels[key]??database.targets.find(target=>target.key===key)?.label??key,18,false);
+  const keyOf=current=>JSON.stringify([current.growthKey,current.calculate(form).stats.level]);
+  let active,rendered,raw;
 
   function showBase(profile){
     const {hp,attack,level}=profile.stats;
     const complete=raw?.form===profile.effective?raw.values:null;
-    base.innerHTML='<p class="unit-damage-form-name">'+escapeHtml(profile.form.name)+' <small>Lv'+level+'</small></p>'+
-      '<div class="unit-damage-metrics">'+(complete?metric('Lv1の体力',complete.hp)+metric('Lv1の攻撃力',complete.attack):'')+
+    base.innerHTML='<div class="unit-damage-metrics"><strong>Lv'+level+'</strong>'+
+      (complete?metric('Lv1体力',complete.hp)+metric('Lv1攻撃力',complete.attack):'')+
       metric('補正後の体力',hp)+metric('補正後の攻撃力',attack)+'</div>';
   }
 
-  function showEstimates(profile,estimates){
-    const {hp,attacks}=profile.stats, hitCount=attacks.length;
-    const {stats,base:ordinary,rows}=estimates;
+  function showEstimates(profile,{stats,base:ordinary,rows,orbStage},items){
+    const {hp,attacks,attack}=profile.stats, hitCount=attacks.length;
     raw={form:profile.effective,values:{hp:stats[0].base,attack:sum(stats.slice(1,1+hitCount).map(trace=>trace.base))}};
     showBase(profile);
+    const art=item=>'<span class="unit-estimate-orb-art" role="img" aria-label="'+escapeHtml(item.name)+'" title="'+escapeHtml(item.name)+'">'+detailOrbArt(database,item,19)+'</span>';
+    const orbIcon=(keys=[],kind)=>step=>{
+      const types={5:[orbStage],8:[18],17:[10],21:[0],24:[1],30:[2,4],23:[{wave:6,surge:23,blast:25}[kind]],37:kind==='death'?[5]:[]}[step.effect];
+      return types?items.filter(({equipment})=>types.includes(equipment.content)&&
+        (equipment.content>4||keys.includes(orbTraits[equipment.attribute]))).map(art).join(''):'';
+    };
+    const stageNames={9:'レジェンド',16:'真レジェンド'};
+    orbs.hidden=!items.length;
+    orbs.innerHTML=items.length?'<strong>本能玉</strong> '+items.map(item=>{
+      const {content,value}=item.equipment, stage=stageNames[content];
+      const rate=(value,base=100)=>ratio.format(value/base);
+      const multiplier=stage?stage+(content===orbStage?'発動':'')+' / 体力＋'+value[0]+'% / 攻撃＋'+value[1]+'%':{
+        0:()=> 'Lv1攻撃力×'+rate(value[0])+'を加算',
+        1:()=> '被ダメージ×'+rate(100-value[0]),
+        2:()=> '攻撃倍率＋'+rate(value[0],1000)+' / 被ダメージ×'+rate(100-value[1]),
+        3:()=> '攻撃倍率＋'+rate(value[0],300),
+        4:()=> '被ダメージ×'+rate(100-value[0]),
+        6:()=> '波動ダメージ×'+rate(100-value[0]),
+        10:()=> '超生命体に攻撃×'+rate(value[0])+' / 被ダメージ×'+rate(value[1]),
+        18:()=> '撃破後に攻撃×'+rate(100+value[0]),
+        23:()=> '烈波ダメージ×'+rate(100-value[0]),
+        25:()=> '爆波ダメージ×'+rate(100-value[0]),
+      }[content]?.();
+      return '<span class="unit-formula-effect">'+art(item)+(multiplier?'（'+multiplier+'）':'')+'</span>';
+    }).join(' '):'';
     const hitLabel=index=>hitCount>1?'第'+(index+1)+'撃':'攻撃力';
-    const formula=(label,trace)=>damageFormulaHtml(database,label,trace);
-    baseFormulas.innerHTML=formula('体力',stats[0])+attacks.map((_,index)=>formula(hitLabel(index),stats[index+1])).join('');
-    const open=new Set([...results.querySelectorAll('details[open]')].map(detail=>detail.dataset.keys));
-    const entries=sum(ordinary.attacks)!==profile.stats.attack||ordinary.defense.length?[{keys:[],...ordinary},...rows]:rows;
+    const attackFormulas=(outgoing,showOrb)=>outgoing.slice(0,hitCount).map((trace,index)=>
+      trace.base||trace.steps.length?damageFormulaHtml(database,hitLabel(index),trace,showOrb):'').join('');
+    baseFormulas.innerHTML=damageFormulaHtml(database,'体力',stats[0],orbIcon())+attackFormulas(stats.slice(1),orbIcon());
+    const open=new Set([...results.querySelectorAll('details[data-keys][open]')].map(detail=>detail.dataset.keys));
+    const entries=sum(ordinary.attacks)!==attack||ordinary.defense.length||ordinary.secondary.length||ordinary.resistance.length?[ordinary,...rows]:rows;
     results.innerHTML=entries.length?'<ul class="unit-estimate-list">'+entries.map(row=>{
-      const key=row.keys.join('+'), target=row.keys.length?row.keys.map(targetIcon).join('<span aria-hidden="true">＋</span>'):'その他';
-      const outgoing=row.outgoing.slice(0,hitCount);
-      const effectiveHp=effectiveHealth(hp,row.defense);
+      const key=row.keys.join('+'),showOrb=orbIcon(row.keys);
+      const target=row.keys.length?row.keys.map(icon).join('<span aria-hidden="true">＋</span>'):'基本';
+      const totalAttack=sum(row.attacks),health=effectiveHealth(hp,row.defense);
+      const attackFactors=damageFactorsHtml(database,row.outgoing.flatMap(trace=>trace.steps),showOrb);
+      const defenseFactors=damageFactorsHtml(database,row.defense,showOrb);
+      const totals=(label,factors,total)=>'<span class="unit-estimate-value">'+label+' '+(factors?factors+' → ':'')+'<strong>'+total+'</strong></span>';
+      const variants=row.secondary.map(effect=>{
+        const extraOrb=orbIcon(row.keys,effect.label==='死亡時'?'death':effect.key);
+        return '<section><h4>'+icon(effect.key)+' '+escapeHtml(effect.label)+' '+metric('追加攻撃力',sum(effect.attacks))+
+          (effect.probability?' <small>発動 '+effect.probability+'%</small>':'')+
+          (effect.hits>1?' <small>1回分 / 最大'+effect.hits+'回</small>':'')+'</h4>'+
+          '<div class="unit-estimate-formulas">'+attackFormulas(effect.outgoing,extraOrb)+'</div></section>';
+      }).join('')+row.resistance.map(effect=>{
+        const resist=effectiveHealth(hp,effect.defense),resistOrb=orbIcon(row.keys,effect.key);
+        return '<section><h4>'+icon(effect.key)+' '+metric('実質体力',resist)+' '+damageFactorsHtml(database,effect.defense,resistOrb)+'</h4>'+
+          defenseFormulaHtml(database,hp,effect.defense,resist,resistOrb)+'</section>';
+      }).join('');
       return '<li><details data-keys="'+key+'"'+(open.has(key)?' open':'')+'><summary><span class="unit-estimate-target">'+target+'</span>'+
-        '<span class="unit-estimate-value">'+metric('攻撃力',sum(row.attacks))+damageFactorsHtml(database,outgoing.flatMap(trace=>trace.steps))+'</span>'+
-        '<span class="unit-estimate-value">'+(effectiveHp==null?'<span class="unit-damage-metric">実質体力 <strong>∞</strong></span>':metric('実質体力',effectiveHp))+
-        damageFactorsHtml(database,row.defense)+'</span></summary>'+
-        '<div class="unit-estimate-formulas">'+outgoing.map((trace,index)=>formula(hitLabel(index),trace)).join('')+
-        defenseFormulaHtml(database,hp,row.defense,effectiveHp)+'</div></details></li>';
-    }).join('')+'</ul><p class="db-meta unit-estimate-note">実質体力は通常の直接攻撃に対する換算値です。確率無効・回避と、相手の残り体力に依存する効果は除きます。</p>':
-      '<p class="db-meta unit-estimate-note">属性による攻撃力・実質体力の補正なし</p>';
+        '<span class="unit-estimate-lines"><span class="unit-estimate-factors">'+
+        totals('攻撃',attackFactors,attack?ratio.format(totalAttack/attack)+'倍':'—')+
+        totals(defenseFactors?'被ダメージ補正':'体力',defenseFactors,'実質 '+(health==null?'∞':hp?ratio.format(health/hp)+'倍':'—'))+'</span>'+
+        '<span class="unit-estimate-results">'+metric('攻撃力',totalAttack)+metric('実質体力',health)+'</span></span></summary>'+
+        '<div class="unit-estimate-formulas">'+attackFormulas(row.outgoing,showOrb)+defenseFormulaHtml(database,hp,row.defense,health,showOrb)+'</div>'+
+        (variants?'<div class="unit-estimate-secondary">'+variants+'</div>':'')+'</details></li>';
+    }).join('')+'</ul>':'<p class="db-meta">属性による攻撃力・実質体力の補正なし</p>';
   }
 
   function updateHealth(){
     const current=readCurrent();
-    if(panel.open&&current)showBase(current.calculate(current.form));
+    if(root.open&&current)showBase(current.calculate(form));
   }
-
   async function update(){
     const current=readCurrent();
-    if(!panel.open||!current)return;
-    const profile=current.calculate(current.form);
-    const key=estimateKey(current,profile);
+    if(!root.open||!current)return;
+    const key=keyOf(current);
     if((active?.key===key&&!active.controller.signal.aborted)||rendered===key)return;
     active?.controller.abort();
     const controller=new AbortController();
     active={key,controller};
-    showBase(profile);
+    updateHealth();
     status.textContent='';
     results.setAttribute('aria-busy','true');
     try{
-      const estimates=await current.estimates(current.form,controller.signal);
-      const latest=readCurrent();
-      if(controller.signal.aborted||!latest||estimateKey(latest,latest.calculate(latest.form))!==key)return;
-      showEstimates(profile,estimates);
+      const estimates=await current.estimates(form,controller.signal);
+      const items=(await readOrbItems(estimates.orbs))??[];
+      if(controller.signal.aborted||keyOf(readCurrent())!==key)return;
+      showEstimates(current.calculate(form),estimates,items);
       rendered=key;
     }catch(error){
       if(!controller.signal.aborted)status.textContent=error.message;
     }finally{
-      if(active?.controller===controller){
-        active=null;
-        results.removeAttribute('aria-busy');
-      }
+      if(active?.controller===controller){active=null;results.removeAttribute('aria-busy');}
     }
   }
-  panel.addEventListener('toggle',()=>{if(panel.open)update();else active?.controller.abort();});
-  panel.open=location.hash==='#unit-damage-panel';
-  return {update,updateHealth};
+  root.addEventListener('toggle',()=>{if(root.open)update();else active?.controller.abort();});
+  return {form,root,update,updateHealth};
 }
 
 function effectiveHealth(hp,steps){

@@ -4,13 +4,15 @@ import {atlasImageHtml,escapeHtml,propertyIconHtml} from './src/shared/game/data
 // Web版KBCと同じ本家の空枠・装着台座を使用する。
 const slotAtlas={path:'Image/img022_ja.png',width:1024,height:971,icons:{empty:[425,714,95,95],equipped:[1,868,89,89]}};
 
+export function detailOrbArt(database,item,size){
+  const backdrop=atlasImageHtml(database,slotAtlas,item?'equipped':'empty',size);
+  return backdrop+(item?.layers??[]).map(layer=>
+    atlasImageHtml(database,{...layer,icons:{layer:layer.rect}},'layer',size)).join('');
+}
+
 export function createUnitDetailEquipment(database,root,member,onChange){
   const title=propertyIconHtml(database,'orb-label','本能玉',42,false);
-  const art=item=>{
-    const backdrop=atlasImageHtml(database,slotAtlas,item?'equipped':'empty',38);
-    return backdrop+(item?.layers??[]).map(layer=>
-      atlasImageHtml(database,{...layer,icons:{layer:layer.rect}},'layer',38)).join('');
-  };
+  const art=item=>detailOrbArt(database,item,38);
   const option=(value,name)=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(name)+'</option>';
   const dialog=document.createElement('dialog');
   dialog.className='db-dialog unit-detail-orb-picker';
@@ -81,21 +83,19 @@ export function createUnitDetailEquipment(database,root,member,onChange){
     onChange();
   }
 
-  async function load(){
-    if(loading)return;
-    loading=true;
+  function load(){
+    if(items)return Promise.resolve();
+    if(loading)return loading;
     root.textContent='本能玉を読み込み中…';
-    try{
-      const response=await fetch('/api/formation-equipment');
+    loading=fetch('/api/formation-equipment').then(async response=>{
       const data=await response.json();
       if(!response.ok)throw Error(data.error||'本能玉を取得できませんでした。');
       items=new Map(data.items.map(item=>[item.id,item]));
       paint();
-    }catch(error){
+    }).catch(error=>{
       root.innerHTML='<span role="status">'+escapeHtml(error.message)+'</span> <button type="button" data-retry>再読み込み</button>';
-    }finally{
-      loading=false;
-    }
+    }).finally(()=>{loading=null;});
+    return loading;
   }
 
   root.addEventListener('click',event=>{
@@ -113,7 +113,11 @@ export function createUnitDetailEquipment(database,root,member,onChange){
     if(item&&selection.slots[index].unlocked&&selection.allowed.includes(item.id))save(item.id);
   });
 
-  return {update(value){
+  return {async readItems(ids){
+    if(!ids.length)return [];
+    await load();
+    return ids.map(id=>items?.get(id)).filter(Boolean);
+  },update(value){
     selection=value;
     if(items)paint();else if(!root.textContent)load();
   }};
