@@ -1,4 +1,4 @@
-﻿use super::{catalog, cells, inputs, integer, native};
+use super::{catalog, cells, inputs, integer, native};
 use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{actor, battle, production};
 use kbcs_data::combos::Combo;
@@ -526,6 +526,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     let mut observed = Vec::new();
     let mut current = Value::Null;
     let mut damage = None;
+    let mut explanation = None;
     let mut samples = Vec::new();
     let mut profiles = Vec::new();
     let levels = if input.growth || input.all_levels {
@@ -598,13 +599,15 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &combos.prices,
         )?;
         if let Some(options) = &input.hit {
-            damage = Some(native(battle::detail::damage(
+            let (result, trace) = native(battle::detail::explain(
                 &profile,
                 &env,
                 &conditions,
                 &hit,
                 options,
-            ))?);
+            ))?;
+            damage = Some(result);
+            explanation = Some(trace);
         } else {
             if full {
                 let animation = i32::try_from(effective.animation_length.unwrap_or(0))?;
@@ -653,7 +656,9 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     if input.all_levels {
         return Ok(json!({"levels":samples,"profiles":profiles}));
     }
-    Ok(json!({"current":current,"growth":observed,"damage":damage,"precision":precision}))
+    Ok(
+        json!({"current":current,"growth":observed,"damage":damage,"explanation":explanation,"precision":precision}),
+    )
 }
 
 // 生成個体から読んだ値を既存の図鑑表示のキー・単位へ変換する。

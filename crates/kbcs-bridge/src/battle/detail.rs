@@ -1,4 +1,5 @@
 use super::{Profile, actor};
+use serde::ser::SerializeStruct;
 use serde::{Deserialize, Serialize};
 
 #[repr(C)]
@@ -58,6 +59,80 @@ pub struct Damage {
     pub metal: [i32; 3],
     pub received: i32,
     pub expected: [f64; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Default, Serialize)]
+struct FormulaStep {
+    result: i64,
+    numerator: i64,
+    denominator: i64,
+    subject: i64,
+    effect: i32,
+    operation: i32,
+}
+
+#[repr(C)]
+struct Formula {
+    base: i64,
+    count: i32,
+    steps: [FormulaStep; 40],
+}
+
+impl Default for Formula {
+    fn default() -> Self {
+        Self {
+            base: 0,
+            count: 0,
+            steps: [FormulaStep::default(); 40],
+        }
+    }
+}
+
+impl Serialize for Formula {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut result = serializer.serialize_struct("Formula", 2)?;
+        result.serialize_field("base", &self.base)?;
+        result.serialize_field("steps", &self.steps[..self.count as usize])?;
+        result.end()
+    }
+}
+
+#[repr(C)]
+#[derive(Default, Serialize)]
+pub struct Breakdown {
+    stats: [Formula; 4],
+    outgoing: [Formula; 3],
+    incoming: Formula,
+    poison: Formula,
+    metal: [Formula; 3],
+}
+
+pub fn explain(
+    profile: &Profile,
+    environment: &actor::Environment,
+    conditions: &Conditions,
+    hit: &actor::HitContext,
+    input: &Hit,
+) -> Result<(Damage, Box<Breakdown>), u32> {
+    let mut damage = Damage::default();
+    let mut trace = Box::<Breakdown>::default();
+    let code = unsafe {
+        kbcs_core_unit_detail_explain(
+            profile,
+            environment,
+            conditions,
+            hit,
+            input,
+            &mut damage,
+            trace.as_mut(),
+        )
+    };
+    if code == 0 {
+        Ok((damage, trace))
+    } else {
+        Err(code)
+    }
 }
 
 pub fn stats(
@@ -148,5 +223,14 @@ unsafe extern "C" {
         context: *const actor::HitContext,
         input: *const Hit,
         out: *mut Damage,
+    ) -> u32;
+    fn kbcs_core_unit_detail_explain(
+        profile: *const Profile,
+        environment: *const actor::Environment,
+        conditions: *const Conditions,
+        context: *const actor::HitContext,
+        input: *const Hit,
+        out: *mut Damage,
+        trace: *mut Breakdown,
     ) -> u32;
 }

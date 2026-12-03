@@ -18,9 +18,23 @@
 struct KbcsActorHits {
  std::map<int32_t,std::vector<int32_t>> metal,credits;
  bool failed=false;
+ KbcsDetailFormula *formula=nullptr;
+ KbcsDetailFormula *poison=nullptr;
 };
 
 namespace {
+enum DetailEffect { Growth, Treasure, StatCombo, Talent, ExtraTalent, TalentOrb,
+ Critical, Strengthen, DefeatOrb, Weaken, Savage, Castle, Strong, Massive, Extreme,
+ Witch, Eva, Colossus, Behemoth, Sage, Villain, AttackOrb, Metal, Resistance,
+ DefenseOrb, Foundation, Decoration, Resistant, SuperResistant, TraitCombo, TraitOrb,
+ Nullify, Miss, Poison, PoisonResist, PoisonDecoration, Clamp };
+enum DetailOp { Scale, Add, Set, Rounded, Bonus, Minimum, AddProduct };
+void detailStep(KbcsDetailFormula *formula,DetailEffect effect,DetailOp operation,int64_t numerator,int64_t denominator,int64_t result,int64_t subject=0){
+ if(!formula)return;
+ if(formula->count>=40)throw std::range_error("detail steps");
+ formula->steps[formula->count++]={result,numerator,denominator,subject,effect,operation};
+}
+
 enum class OrbAggregation { Target, Highest, Sum, Invalid };
 
 constexpr OrbAggregation orbAggregation(int effect) {
@@ -82,6 +96,15 @@ struct Context {
  KbcsActorEffectEvents *events=nullptr;
  const KbcsActorHitContext *hit=nullptr;
  KbcsActorHits *hits=nullptr;
+ KbcsDetailFormula *stat_formulas=nullptr;
+ void damageStep(DetailEffect effect,DetailOp operation,int64_t numerator,int64_t denominator,int64_t result,int64_t subject=0) const {
+  detailStep(hits?hits->formula:nullptr,effect,operation,numerator,denominator,result,subject);
+ }
+ uint64_t damageScale(DetailEffect effect,uint64_t value,int64_t numerator,int64_t denominator) const {
+  const auto result=int64_t(value*numerator)/denominator;
+  damageStep(effect,Scale,numerator,denominator,result);
+  return result;
+ }
  void reserveMetal(int slot,int rate){if(!hits)throw std::out_of_range("hit owner");hits->metal[slot].push_back(rate);if(activeInspector)activeInspector->reserveMetal(slot,activeInspectorSource);}
  void creditHit(int source,int target){
   if(!hits)throw std::out_of_range("hit owner");
@@ -357,10 +380,19 @@ int Context::stat(int index,bool castle) const {
   int64_t growth=100;
   for(int level=1;level<request.level_index+1&&level<200;++level)growth+=definition.growth[level/10];
   int talentBonus=talent(index?31:32,0);
-  if(request.form>=2&&environment.orb_stage)talentBonus+=orbValue(environment.orb_stage,index?1:0);
+  const int orbBonus=request.form>=2&&environment.orb_stage?orbValue(environment.orb_stage,index?1:0):0;
+  talentBonus+=orbBonus;
   KbcsStatInput input{base,int32_t(growth),environment.treasures[index?10:9],combo(index?0:1,request.raw-2),talentBonus,talent(index?70:71,0)};
   KbcsStatOutput output{};
   if(growth>INT32_MAX||kbcs_core_stat(&input,&output))throw std::range_error("unit stat");
+  if(stat_formulas){
+   auto &row=stat_formulas[index];row.base=base;row.count=0;
+   detailStep(&row,Growth,Rounded,input.growth,100,output.stages[0]);
+   if(input.treasure)detailStep(&row,Treasure,Bonus,input.treasure,100,output.stages[1]);
+   if(input.combo)detailStep(&row,StatCombo,Scale,100+input.combo,100,output.stages[2]);
+   if(input.talent)detailStep(&row,orbBonus?TalentOrb:Talent,Scale,100+input.talent,100,output.stages[3]);
+   if(input.extra)detailStep(&row,ExtraTalent,Scale,100+input.extra,100,output.stages[4]);
+  }
   return int(output.stages[5]);
  }
  if(environment.stage_kind<3&&!environment.zombie)return int32_t((int64_t(base)*(environment.chapter_rate+10)+5)/10);
@@ -457,9 +489,9 @@ void Context::write(int64_t address,int width,uint64_t value){
 }
 }
 
-extern "C" uint32_t kbcs_core_actor_initialize(const KbcsActorDefinition *definition,
+static uint32_t actorInitialize(const KbcsActorDefinition *definition,
     KbcsActorEnvironment *environment,KbcsActor actors[2][51],const KbcsSpawnRequest *request,
-    uint32_t *seed,int32_t *slot){
+    uint32_t *seed,int32_t *slot,KbcsDetailFormula *stats){
  if(!definition||!environment||!actors||!request||!seed||!*seed||!slot)return 1;
  if(request->side<0||request->side>1||(request->raw<2&&request->raw!=-1)||request->form<0||request->form>3||request->level_index<0||request->level_index>199||request->row<0||request->row>4095||definition->count<0||definition->count>119||environment->stage_width<2800)return 1;
  if(int64_t(request->layer_max)-request->layer_min>INT32_MAX-1||int64_t(request->layer_max)-request->layer_min<INT32_MIN)return 2;
@@ -469,8 +501,11 @@ extern "C" uint32_t kbcs_core_actor_initialize(const KbcsActorDefinition *defini
  const auto backup=free_slot>0?actorAt(actors,request->side,free_slot):KbcsActor{};
  const auto previous_seed=*seed;const int32_t counts[]={environment->spawned[0],environment->spawned[1]};
  const auto restore=[&]{if(free_slot>0)actorAt(actors,request->side,free_slot)=backup;*seed=previous_seed;std::copy_n(counts,2,environment->spawned);};
- try{Context context{*definition,*environment,actors,*request,*seed};*slot=int32_t(n_009f1e64(context,0,request->side,request->raw,request->level_index,request->layer_min,request->layer_max,request->form,request->row));return 0;}
+ try{Context context{*definition,*environment,actors,*request,*seed};context.stat_formulas=stats;*slot=int32_t(n_009f1e64(context,0,request->side,request->raw,request->level_index,request->layer_min,request->layer_max,request->form,request->row));return 0;}
  catch(const std::range_error &){restore();return 2;}catch(...){restore();return 3;}
+}
+extern "C" uint32_t kbcs_core_actor_initialize(const KbcsActorDefinition *definition,KbcsActorEnvironment *environment,KbcsActor actors[2][51],const KbcsSpawnRequest *request,uint32_t *seed,int32_t *slot){
+ return actorInitialize(definition,environment,actors,request,seed,slot,nullptr);
 }
 extern "C" int64_t kbcs_core_actor_last_error(){return failureAddress;}
 

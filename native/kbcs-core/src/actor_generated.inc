@@ -2185,6 +2185,7 @@ n_006e4aec(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
     if ((param_7 & 1) != 0) {
       n_00a9be60(ctx,1,param_4,1);
       uVar19 = uVar19 << 1;
+      ctx.damageStep(Critical,Scale,2,1,uVar19);
     }
     iVar14 = n_00a958b0(ctx,0,param_3);
     iVar15 = n_00a95824(ctx,0,param_3);
@@ -2197,37 +2198,38 @@ n_006e4aec(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
         iVar15 = n_0088f9e4(ctx,param_1 + 0x448e70,0x15,uVar11);
         n_00a99958(ctx,0,param_3);
         n_0088f9e4(ctx,param_1 + 0x448e70,0x15,uVar11);
-        uVar19 = (int64_t)(uVar19 * (int64_t)(iVar14 + iVar15 + 100)) / 100;
+        uVar19 = ctx.damageScale(Strengthen,uVar19,iVar14 + iVar15 + 100,100);
       }
     }
     uVar17 = n_00a999e4(ctx,0,param_3);
     if ((uVar17 >> 1 & 1) != 0) {
       iVar14 = n_0066398c(ctx,param_1 + 0x1560,uVar11,0x12,0,0);
-      uVar19 = (int64_t)(uVar19 * (int64_t)(iVar14 + 100)) / 100;
+      uVar19 = ctx.damageScale(DefeatOrb,uVar19,iVar14 + 100,100);
     }
     iVar14 = n_00a9c3bc(ctx,0,param_3);
     if ((0 < iVar14) && (iVar14 = n_00a9c49c(ctx,0,param_3), 0 < iVar14)) {
       iVar14 = n_00a9c528(ctx,0,param_3);
-      uVar19 = (int64_t)(uVar19 * (int64_t)iVar14) / 100;
+      uVar19 = ctx.damageScale(Weaken,uVar19,iVar14,100);
     }
     if ((param_8 & 1) != 0) {
       iVar14 = n_00a9a9b0(ctx,0,param_3);
       n_00a9a9b0(ctx,0,param_3);
       n_00a9cc00(ctx,1,param_4,1);
-      uVar19 = (int64_t)(uVar19 * (int64_t)(iVar14 + 100)) / 100;
+      uVar19 = ctx.damageScale(Savage,uVar19,iVar14 + 100,100);
     }
     if ((param_4 == 0) || (iVar14 = n_005bbc10(ctx), iVar14 == param_4)) {
       uVar20 = n_00a9a158(ctx,0,param_3);
       uVar29 = uVar19 << 2;
       if ((uVar20 & 1) == 0) {
         uVar29 = uVar19;
-      }
+      }else ctx.damageStep(Castle,Scale,4,1,uVar29);
 LAB_006e4ff0:
       if ((1 < iVar13) &&
          (iVar14 = n_00663c44(ctx,param_1 + 0x1560,uVar11,0,0,0,0), 0 < iVar14)) {
         iVar15 = n_00a9fb88(ctx,0,uVar11,iVar13,1,0xffffffff,param_5,1,0);
         n_00a9fb88(ctx,0,uVar11,iVar13,1,0xffffffff,param_5,1,0);
-        uVar29 = uVar29 + (int64_t)((iVar15 * iVar14) / 100);
+        const int add=(iVar15*iVar14)/100;
+        uVar29+=add;ctx.damageStep(AttackOrb,AddProduct,iVar14,100,uVar29,iVar15);
       }
       uVar20 = n_00a96cd8(ctx,1,param_4);
       uVar19 = uVar29;
@@ -2241,11 +2243,12 @@ LAB_006e4ff0:
       if ((uVar20 & 1) == 0) {
         local_198 = uVar29;
       }
+      if(local_198!=uVar29)ctx.damageStep(Metal,Set,local_198,1,local_198);
       if (param_2 == 3) {
         uVar19 = n_00a9b9d0(ctx,1,param_4);
 LAB_006e5128:
         if ((uVar19 & 1) == 0) goto LAB_006e515c;
-        local_198 = 0;
+        local_198 = 0;ctx.damageStep(Nullify,Set,0,1,0);
         lVar25 = param_1 + (int64_t)param_4 * 0x3ec;
         ctx.u32(lVar25 + (actorBase+1*actorStride+0x170)) = 0;
         ctx.u32(lVar25 + (actorBase+1*actorStride+0x174)) = 1;
@@ -2303,8 +2306,8 @@ LAB_006e52a4:
             iVar16 = n_0088f9e4(ctx,param_1 + 0x448e70,0xe,uVar11);
             n_0088f9e4(ctx,param_1 + 0x448e70,0xe,uVar11);
             uVar17 = n_005bc198(ctx);
-            uVar19 = (((int64_t)(uVar19 * (int64_t)(iVar14 + iVar15 + 0x5dc)) / 1000) *
-                     (int64_t)(iVar16 + 100)) / 100;
+            uVar19 = ctx.damageScale(Strong,uVar19,iVar14 + iVar15 + 0x5dc,1000);
+            uVar19 = ctx.damageScale(TraitCombo,uVar19,iVar16+100,100);
             if (param_2 == 0 && ((uVar17 ^ 0xffffffff) & 1) == 0) {
               uVar18 = n_00a960ac(ctx,0,param_3);
               uVar18 = n_009d4e1c(ctx,param_1 + 0x428,0xd,uVar18);
@@ -2323,8 +2326,8 @@ LAB_006e52a4:
             iVar16 = n_0088f9e4(ctx,param_1 + 0x448e70,0xf,uVar11);
             n_0088f9e4(ctx,param_1 + 0x448e70,0xf,uVar11);
             uVar17 = n_005bc198(ctx);
-            uVar19 = (((int64_t)(uVar19 * (int64_t)(iVar14 + iVar15 + 900)) / 300) * (int64_t)(iVar16 + 100))
-                     / 100;
+            uVar19 = ctx.damageScale(Massive,uVar19,iVar14 + iVar15 + 900,300);
+            uVar19 = ctx.damageScale(TraitCombo,uVar19,iVar16+100,100);
             if (param_2 == 0 && ((uVar17 ^ 0xffffffff) & 1) == 0) {
               uVar18 = n_00a960ac(ctx,0,param_3);
               uVar18 = n_009d4e1c(ctx,param_1 + 0x428,0xe,uVar18);
@@ -2349,7 +2352,7 @@ LAB_006e5ad0:
           else {
             iVar14 = n_00a5b1b4(ctx,0,uVar12,100);
             uVar17 = n_005bc198(ctx);
-            uVar19 = (int64_t)(uVar19 * (int64_t)(iVar14 + 0x5dc)) / 300;
+            uVar19 = ctx.damageScale(Extreme,uVar19,iVar14 + 0x5dc,300);
             if (param_2 != 0 || ((uVar17 ^ 0xffffffff) & 1) != 0) goto LAB_006e5ad0;
             uVar18 = n_00a960ac(ctx,0,param_3);
             uVar18 = n_009d4e1c(ctx,param_1 + 0x428,0xf,uVar18);
@@ -2364,19 +2367,19 @@ LAB_006e5b78:
         if (((uVar29 & 1) != 0) && (uVar29 = n_00a97068(ctx,1,param_4), (uVar29 & 1) != 0)) {
           iVar14 = n_0088f9e4(ctx,param_1 + 0x448e70,0x16,uVar11);
           n_0088f9e4(ctx,param_1 + 0x448e70,0x16,uVar11);
-          uVar19 = (int64_t)(uVar19 * (int64_t)(iVar14 + 100) * 5) / 100;
+          uVar19 = ctx.damageScale(Witch,uVar19,(int64_t(iVar14)+100)*5,100);
         }
         uVar29 = n_00a9a3ac(ctx,0,param_3);
         if (((uVar29 & 1) != 0) && (uVar29 = n_00a970d8(ctx,1,param_4), (uVar29 & 1) != 0)) {
           iVar14 = n_0088f9e4(ctx,param_1 + 0x448e70,0x17,uVar11);
           n_0088f9e4(ctx,param_1 + 0x448e70,0x17,uVar11);
-          uVar19 = (int64_t)(uVar19 * (int64_t)(iVar14 + 100) * 5) / 100;
+          uVar19 = ctx.damageScale(Eva,uVar19,(int64_t(iVar14)+100)*5,100);
         }
         uVar29 = n_00a9a48c(ctx,0,param_3);
         if (((uVar29 & 1) != 0) && (uVar29 = n_00a976b8(ctx,1,param_4), (uVar29 & 1) != 0)) {
           iVar14 = n_00a9a56c(ctx,0,param_3);
           n_00a9a56c(ctx,0,param_3);
-          uVar19 = (int64_t)(uVar19 * (int64_t)iVar14) / 100;
+          uVar19 = ctx.damageScale(Colossus,uVar19,iVar14,100);
         }
         uVar29 = n_00a9aa88(ctx,0,param_3);
         if (((uVar29 & 1) != 0) && (uVar29 = n_00a97774(ctx,1,param_4), (uVar29 & 1) != 0)) {
@@ -2405,7 +2408,7 @@ LAB_006e5b78:
 
 
 
-          uVar19 = (int64_t)(uVar19 * (int64_t)iVar14) / 1000;
+          uVar19 = ctx.damageScale(Behemoth,uVar19,iVar14,1000);
 
         }
         uVar29 = n_00a9ad10(ctx,0,param_3);
@@ -2435,12 +2438,12 @@ LAB_006e5b78:
 
 
 
-          uVar19 = (int64_t)(uVar19 * (int64_t)iVar14) / 1000;
+          uVar19 = ctx.damageScale(Sage,uVar19,iVar14,1000);
 
         }
         uVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x19,uVar11);
         if ((0 < (int32_t)uVar17) && (uVar29 = n_00a978ec(ctx,1,param_4), (uVar29 & 1) != 0)) {
-          uVar19 = (int64_t)(uVar19 * uVar17) / 1000;
+          uVar19 = ctx.damageScale(Villain,uVar19,uVar17,1000);
         }
         iVar14 = n_00a9b558(ctx,1,param_4);
         if ((0 < iVar14) && ((param_15 & 1) != 0)) {
@@ -2948,6 +2951,7 @@ n_006e79bc(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
   if ((param_7 & 1) != 0) {
     n_00a9be60(ctx,0,param_4,1);
     uVar13 = uVar13 << 1;
+    ctx.damageStep(Critical,Scale,2,1,uVar13);
   }
   iVar8 = n_00a958b0(ctx,1,param_3);
   iVar9 = n_00a95824(ctx,1,param_3);
@@ -2958,19 +2962,19 @@ n_006e79bc(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
     if (99 < iVar9 * iVar8) {
       iVar8 = n_00a99958(ctx,1,param_3);
       n_00a99958(ctx,1,param_3);
-      uVar13 = (int64_t)(uVar13 * (int64_t)(iVar8 + 100)) / 100;
+      uVar13 = ctx.damageScale(Strengthen,uVar13,iVar8 + 100,100);
     }
   }
   iVar8 = n_00a9c3bc(ctx,1,param_3);
   if ((0 < iVar8) && (iVar8 = n_00a9c49c(ctx,1,param_3), 0 < iVar8)) {
     iVar8 = n_00a9c528(ctx,1,param_3);
-    uVar13 = (int64_t)(uVar13 * (int64_t)iVar8) / 100;
+    uVar13 = ctx.damageScale(Weaken,uVar13,iVar8,100);
   }
   if ((param_8 & 1) != 0) {
     iVar8 = n_00a9a9b0(ctx,1,param_3);
     n_00a9a9b0(ctx,1,param_3);
     n_00a9cc00(ctx,0,param_4,1);
-    uVar13 = (int64_t)(uVar13 * (int64_t)(iVar8 + 100)) / 100;
+    uVar13 = ctx.damageScale(Savage,uVar13,iVar8 + 100,100);
   }
   if (param_4 == 0) {
     uVar15 = n_00a9a158(ctx,1,param_3);
@@ -3000,11 +3004,11 @@ LAB_006e7edc:
         iVar8 = n_00a9e298(ctx,0,param_4);
         n_00a9e298(ctx,0,param_4);
 LAB_006e809c:
-        uVar14 = (int64_t)(uVar14 * (int64_t)(100 - iVar8)) / 100;
+        uVar14 = ctx.damageScale(Resistance,uVar14,100 - iVar8,100);
       }
     }
     if ((1 < iVar7) && (iVar7 = n_00663c44(ctx,param_1 + 0x1560,uVar5,1,0,0,0), 0 < iVar7)) {
-      uVar14 = (int64_t)(uVar14 * (int64_t)(100 - iVar7)) / 100;
+      uVar14 = ctx.damageScale(DefenseOrb,uVar14,100 - iVar7,100);
     }
     uVar5 = n_0063c21c(ctx,param_1 + 0x21e0);
     iVar7 = n_0068c30c(ctx,param_1 + 0x42a0d0,uVar5);
@@ -3026,7 +3030,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,100,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96b18(ctx,1,param_3);
@@ -3034,7 +3038,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x65,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96bf8(ctx,1,param_3);
@@ -3042,7 +3046,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x66,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96cd8(ctx,1,param_3);
@@ -3050,7 +3054,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x67,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96e38(ctx,1,param_3);
@@ -3058,7 +3062,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x68,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96f18(ctx,1,param_3);
@@ -3066,7 +3070,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x69,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96ff8(ctx,1,param_3);
@@ -3074,7 +3078,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x6a,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a97148(ctx,1,param_3);
@@ -3082,7 +3086,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x6b,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a96d58(ctx,1,param_3);
@@ -3090,7 +3094,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x6c,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a97068(ctx,1,param_3);
@@ -3098,7 +3102,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x6d,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a970d8(ctx,1,param_3);
@@ -3106,7 +3110,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0x6e,iVar7);
         if (iVar8 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar8)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000-iVar8,10000);
         }
       }
       uVar13 = n_00a971b8(ctx,1,param_3);
@@ -3114,7 +3118,7 @@ LAB_006e809c:
         uVar16 = n_0063c3a0(ctx,param_1 + 0x21e0);
         iVar7 = n_0063a050(ctx,uVar16,0x6f,iVar7);
         if (iVar7 != 0) {
-          uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar7)) / 10000;
+          uVar14 = ctx.damageScale(Foundation,uVar14,10000 - iVar7,10000);
         }
       }
       if (param_2 == 1) {
@@ -3127,14 +3131,14 @@ LAB_006e809c:
         iVar7 = n_0063a050(ctx,uVar16,0xcb,iVar9);
       }
       if (iVar7 != 0) {
-        uVar14 = (int64_t)(uVar14 * (int64_t)(10000 - iVar7)) / 10000;
+        uVar14 = ctx.damageScale(Decoration,uVar14,10000 - iVar7,10000);
       }
     }
 LAB_006e8600:
     uVar12 = n_00a96cd8(ctx,0,param_4);
     uVar13 = uVar14 & ((int64_t)uVar14 >> 0x3f ^ 0xffffffffffffffffU);
     if (((param_7 | (uVar12 ^ 0xffffffff)) & 1) == 0 && 1 < (int64_t)uVar14) {
-      uVar13 = 1;
+      uVar13 = 1;ctx.damageStep(Metal,Set,1,1,1);
     }
     bVar4 = n_00a962a8(ctx,1,param_3,param_4);
     if ((param_4 != 0) && ((bVar4 & param_16 & 1) != 0)) {
@@ -3142,18 +3146,27 @@ LAB_006e8600:
       if ((uVar14 & 1) == 0) {
         iVar7 = n_00a95824(ctx,0,param_4);
         iVar8 = n_00a9876c(ctx,1,param_3);
-        iVar7 = n_0044abe4(ctx,(iVar8 * iVar7) / 100,1);
+        auto *poison=ctx.hits->poison;
+        if(poison)poison->base=iVar7;
+        const int poison_raw=(iVar8*iVar7)/100;
+        detailStep(poison,Poison,Scale,iVar8,100,poison_raw);
+        iVar7 = n_0044abe4(ctx,poison_raw,1);
+        if(poison_raw<1)detailStep(poison,Clamp,Minimum,1,1,iVar7);
         iVar8 = n_00a9e20c(ctx,0,param_4);
-        iVar7 = n_0044abe4(ctx,((int64_t)(100 - iVar8) * (int64_t)iVar7) / 100,1);
+        const auto reduced=((int64_t)(100-iVar8)*iVar7)/100;
+        detailStep(poison,PoisonResist,Scale,100-iVar8,100,reduced);
+        iVar7 = n_0044abe4(ctx,reduced,1);
+        if(reduced<1)detailStep(poison,Clamp,Minimum,1,1,iVar7);
         uVar16 = n_0063c480(ctx,param_1 + 0x21e0);
         iVar8 = n_0063a050(ctx,uVar16,0xcd,iVar9);
         lVar17 = (int64_t)iVar7;
         if (iVar8 != 0) {
           lVar17 = ((int64_t)iVar7 * (int64_t)(10000 - iVar8)) / 10000;
+          detailStep(poison,PoisonDecoration,Scale,10000-iVar8,10000,lVar17);
         }
         n_00a9ce54(ctx,0,param_4,1);
         n_00a9e20c(ctx,0,param_4);
-        uVar13 = lVar17 + uVar13;
+        uVar13 = lVar17 + uVar13;ctx.damageStep(Poison,Add,lVar17,1,uVar13);
       }
       else {
         n_00a9c640(ctx,0,param_4);
@@ -3163,7 +3176,7 @@ LAB_006e8600:
       uVar14 = n_00a9b024(ctx,0,param_4);
 LAB_006e87a4:
       if ((uVar14 & 1) != 0) {
-        uVar13 = 0;
+        uVar13 = 0;ctx.damageStep(Nullify,Set,0,1,0);
         ctx.u64(param_1 + (int64_t)param_4 * 0x3ec + (actorBase+0*actorStride+0x170)) = 0x100000000ULL;
       }
     }
@@ -3232,7 +3245,8 @@ LAB_006e8cf8:
 
               n_0088f9e4(ctx,param_1 + 0x448e70,0x16,uVar5);
               iVar8 = (int32_t)((uint64_t)((int64_t)iVar8 * -0x51eb851f) >> 0x20);
-              uVar13 = (((int64_t)uVar13 / 10) * (int64_t)(((iVar8 >> 5) - (iVar8 >> 0x1f)) + 5)) / 5;
+              uVar13 = ctx.damageScale(Witch,uVar13,1,10);
+              uVar13 = ctx.damageScale(TraitCombo,uVar13,((iVar8>>5)-(iVar8>>0x1f))+5,5);
 
             }
             uVar14 = n_00a9a3ac(ctx,0,param_4);
@@ -3241,7 +3255,8 @@ LAB_006e8cf8:
 
               n_0088f9e4(ctx,param_1 + 0x448e70,0x17,uVar5);
               iVar8 = (int32_t)((uint64_t)((int64_t)iVar8 * -0x51eb851f) >> 0x20);
-              uVar13 = (((int64_t)uVar13 / 5) * (int64_t)(((iVar8 >> 5) - (iVar8 >> 0x1f)) + 5)) / 5;
+              uVar13 = ctx.damageScale(Eva,uVar13,1,5);
+              uVar13 = ctx.damageScale(TraitCombo,uVar13,((iVar8>>5)-(iVar8>>0x1f))+5,5);
 
             }
             uVar14 = n_00a9a48c(ctx,0,param_4);
@@ -3249,7 +3264,7 @@ LAB_006e8cf8:
               iVar8 = n_00a9a6dc(ctx,0,param_4);
 
               n_00a9a6dc(ctx,0,param_4);
-              uVar13 = (int64_t)(uVar13 * (int64_t)iVar8) / 100;
+              uVar13 = ctx.damageScale(Colossus,uVar13,iVar8,100);
 
             }
             uVar14 = n_00a9aa88(ctx,0,param_4);
@@ -3260,7 +3275,7 @@ LAB_006e8cf8:
 
 
 
-              uVar13 = (int64_t)(uVar13 * (int64_t)iVar8) / 1000;
+              uVar13 = ctx.damageScale(Behemoth,uVar13,iVar8,1000);
 
 
             }
@@ -3272,7 +3287,7 @@ LAB_006e8cf8:
 
 
 
-              uVar13 = (int64_t)(uVar13 * (int64_t)iVar8) / 1000;
+              uVar13 = ctx.damageScale(Sage,uVar13,iVar8,1000);
 
 
             }
@@ -3283,6 +3298,7 @@ LAB_006e8cf8:
               uVar13 = 0;
               if ((uint64_t)uVar12 != 0) {
                 uVar13 = lVar17 / (int64_t)(uint64_t)uVar12;
+                ctx.damageStep(Villain,Scale,1000,uVar12,uVar13);
               }
 
             }
@@ -3332,8 +3348,9 @@ LAB_006e8be0:;
                   n_0088f9e4(ctx,param_1 + 0x448e70,0xe,uVar5);
 
                   uVar14 = n_005bc198(ctx);
-                  uVar13 = (((((int64_t)(uVar13 * (int64_t)(0x5dc - iVar8)) / 3000) * (int64_t)(100 - iVar10)
-                             ) / 100) * (int64_t)(100 - iVar9)) / 100;
+                  uVar13 = ctx.damageScale(Strong,uVar13,0x5dc-iVar8,3000);
+                  uVar13 = ctx.damageScale(TraitCombo,uVar13,100-iVar10,100);
+                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9,100);
                   if ((uVar14 & 1) != 0) {
                     uVar11 = n_00a960ac(ctx,0,param_4);
                     uVar11 = n_009d4e1c(ctx,param_1 + 0x428,0x10,uVar11);
@@ -3354,8 +3371,9 @@ LAB_006e8be0:;
                   n_0088f9e4(ctx,param_1 + 0x448e70,0x10,uVar5);
 
                   uVar14 = n_005bc198(ctx);
-                  uVar13 = (((((int64_t)(uVar13 * (int64_t)(0x5dc - iVar8)) / 6000) * (int64_t)(100 - iVar10)
-                             ) / 100) * (int64_t)(100 - iVar9)) / 100;
+                  uVar13 = ctx.damageScale(Resistant,uVar13,0x5dc-iVar8,6000);
+                  uVar13 = ctx.damageScale(TraitCombo,uVar13,100-iVar10,100);
+                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9,100);
                   if ((uVar14 & 1) != 0) {
                     uVar11 = n_00a960ac(ctx,0,param_4);
                     uVar11 = n_009d4e1c(ctx,param_1 + 0x428,0x11,uVar11);
@@ -3368,7 +3386,7 @@ LAB_006e8be0:;
 
 
                   uVar14 = n_005bc198(ctx);
-                  uVar13 = (int64_t)(uVar13 * (int64_t)(0x834 - iVar8)) / 0x3138;
+                  uVar13 = ctx.damageScale(SuperResistant,uVar13,0x834 - iVar8,0x3138);
                   if ((uVar14 & 1) != 0) {
                     uVar6 = n_00a960ac(ctx,0,param_4);
                     uVar6 = n_009d4e1c(ctx,param_1 + 0x428,0x12,uVar6);
