@@ -123,6 +123,7 @@ struct Context {
  KbcsActorRetirementResult *retirementResult=nullptr;
  int32_t intentBlocked=0;
  KbcsActorAttackSink attackSink=nullptr;void *attackUser=nullptr;int32_t attackEmitted=0;bool previewHit=false;
+ std::vector<KbcsUnitActionBand> *actionBands=nullptr;
  int limit() const {return actorCount(actors);}
  void selectAttack(int32_t side,int32_t slot,int32_t hit);
  int enemyCredit(int side,int slot){

@@ -17,6 +17,7 @@ struct KbcsActorAreas {
 };
 namespace {
 constexpr int storedProcOrder[]={0,1,2,3,4,6,8,7,5,9,10,11};
+bool bandContains(const KbcsUnitActionBand &band,int x){return band.left<=x&&x<band.right;}
 int32_t areaPosition(Context &context,int side,int slot){
  const auto &words=actorAt(context.actors,side,slot).words;
  return side?words[3]-words[14]:words[3]+words[14];
@@ -64,11 +65,13 @@ void stepSurges(KbcsActorAreas &areas,Context &context,KbcsActorSecondarySink si
     const int cycle=Context::divide(elapsed,period);
     if(elapsed==cycle*period){areas.events.push_back({1,2});areas.events.push_back({0,0x70});}
     const int other=1-value.side;
+    const int center=value.x+(value.side==1?offset:-offset);
+    const KbcsUnitActionBand band{value.mini?3:2,center-width/2,center+width/2};
+    if(context.actionBands)context.actionBands->push_back(band);
     for(int target=1;target<actorEnd();++target){
      if(!n_00a93f08(context,other,target)||!n_00a94484(context,other,target,value.slot))continue;
      if(state.present(target)&&state.cycle(target)==cycle)continue;
-     const int x=areaPosition(context,other,target)+(value.side==1?-offset:offset);
-     if(value.x-width/2<=x&&x<value.x+width/2){
+     if(bandContains(band,areaPosition(context,other,target))){
       surgeHit(areas,context,state,target,sink,user);
       state.present(target)=1;state.cycle(target)=cycle;
      }
@@ -110,13 +113,19 @@ void stepExplosions(KbcsActorAreas &areas,Context &context,const KbcsActorAreaRu
    const int elapsed=value.frame-interval*phase;
    if(elapsed==wait)areas.events.push_back({0,0xa7+phase});
    if(elapsed<wait||elapsed>=wait+active)continue;
-   const int other=1-value.side;
+   const int other=1-value.side,halves=phase?2:1,width=rules.explosion_widths[phase]/2;
+   KbcsUnitActionBand bands[2]{};
+   for(int half=0;half<halves;++half){
+    const int center=value.x-distance/2+half*distance;
+    bands[half]={4,center-width,center+width};
+    if(context.actionBands)context.actionBands->push_back(bands[half]);
+   }
    for(int target=1;target<actorEnd();++target){
     if(!n_00a93f08(context,other,target)||!n_00a94484(context,other,target,value.slot))continue;
     const int x=areaPosition(context,other,target);
-    for(int half=0;half<(phase?2:1);++half){
-     const int part=phase+(half?2:0),center=value.x-distance/2+half*distance,width=rules.explosion_widths[phase]/2;
-     if(state.hit(target,part)||x<center-width||x>=center+width)continue;
+    for(int half=0;half<halves;++half){
+     const int part=phase+(half?2:0);
+     if(state.hit(target,part)||!bandContains(bands[half],x))continue;
      secondaryHit(context,sink,user,3,value.side,value.slot,target,value.hit,0,value.side?0:value.parameter,rules.explosion_damage[phase],value.flags);
      state.hit(target,part)=1;
     }

@@ -396,10 +396,12 @@ pub(super) fn raw_attack(definition: &actor::Definition) -> [i32; 3] {
     ]
 }
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ActionInput {
     seed: u32,
     effects: u32,
+    #[serde(default)]
+    geometry_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -660,20 +662,22 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             definition,
         };
         if let Some(action) = &input.action {
-            let manifest = kbcs_data::motions::manifest(
-                database,
-                region,
-                "unit",
-                input.unit_id,
-                effective.index,
-            )?;
-            for (index, clip) in ["00", "01", "02"].into_iter().enumerate() {
-                let model = crate::motion_pose::resource_model(&manifest, "body", clip)?;
-                [profile.motion.encoded[index], profile.motion.plain[index]] =
-                    native(model.clock_lengths())?;
+            if !action.geometry_only {
+                let manifest = kbcs_data::motions::manifest(
+                    database,
+                    region,
+                    "unit",
+                    input.unit_id,
+                    effective.index,
+                )?;
+                for (index, clip) in ["00", "01", "02"].into_iter().enumerate() {
+                    let model = crate::motion_pose::resource_model(&manifest, "body", clip)?;
+                    [profile.motion.encoded[index], profile.motion.plain[index]] =
+                        native(model.clock_lengths())?;
+                }
             }
             let (waves, areas) = super::secondary_rules(&constants)?;
-            let frames = native(battle::detail::action(
+            let (geometry, frames) = native(battle::detail::action(
                 &profile,
                 &env,
                 &conditions,
@@ -681,8 +685,9 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 &areas,
                 action.seed,
                 action.effects,
+                action.geometry_only,
             ))?;
-            return Ok(json!({"frames":frames}));
+            return Ok(json!({"geometry":geometry,"frames":frames}));
         }
         apply_price_combos(
             &mut profile.price,

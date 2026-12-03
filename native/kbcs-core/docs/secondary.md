@@ -60,3 +60,7 @@ unit_routeはunit_modesだけで推測せず、行動関数の実際の経路を
 `actor_owner.py`は512条件で所有者走査の実命令を比較。波動のstateとslot、sideの追加条件なし、烈波の所有者、反射待ちの経路差、爆波だけなら保留しない分岐を確認。代表16件を同じRust1試験へ追加し、callbackエラー/panic後の再実行拒否も検証する。
 
 報告はresearch/.local/actor-secondary-1572.jsonとactor-owner-1572.jsonへDLLごとのSHAを保存。外部の原本取得・モデル/param getter・成功allocator/文字列組立・SEは明示した入力/捕捉へ制御している。生きている履歴木の検索・挿入・平衡化は原本命令を実行し、削除後の解放だけ省略した。命中関数006e4aec/006e79bc内部、波動の進行/反射、死亡烈波21の発生、全体dispatch、実プロフィール/素材取得とGUI接続を含む全戦闘の証明ではない。
+
+## キャラ詳細の接触区間
+
+`kbcs_core_unit_detail_action` の表示用 `actionBands` は、波動が実際に候補を集めるフレーム、烈波の有効区間、爆波の有効段から接触区間を取得する。`waveBand` と `bandContains` は通常戦闘でも使う。区間の左端を含み右端を含まない。対象の衝突幅は `areaPosition` で合成されるため、ビューには接触座標の区間を表示する。演出の `effects` と判定の `bands` は同じフレームを共有する。

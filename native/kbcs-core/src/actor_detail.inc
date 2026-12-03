@@ -256,8 +256,8 @@ extern "C" uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile *prof
 
 extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
  const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
- uint32_t seed,uint32_t enabled,KbcsUnitActionSink frameSink,void *user){
- if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!frameSink||profile->spawn.side)return 1;
+ uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionSink frameSink,void *user){
+ if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!geometry||profile->spawn.side)return 1;
  try{
   auto env=*input;KbcsActor actors[2][51]{};
   const int slot=detailSpawn(*profile,env,*conditions,actors,seed);
@@ -266,7 +266,19 @@ extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profil
   const int originX=words[3]/10,originY=words[4]/10+words[5]*4;
   const auto &motion=profile->motion;
   Context ctx{profile->definition,env,actors,profile->spawn,seed};
-  if(!n_00a95b24(ctx,0,slot))return 0;
+  KbcsUnitActionGeometry result{};
+  result.range=words[13];
+  result.castle_range=n_00a97f6c(ctx,0,slot,0)?int32_t(n_00a980b8(ctx,0,slot,0)):result.range;
+  result.hit_count=n_00a95b24(ctx,0,slot);
+  for(int hit=0;hit<result.hit_count;++hit){
+   // 006dda04の味方側。相手の幅を加える前の接触座標を原点相対で返す。
+   const bool special=n_00a97f6c(ctx,0,slot,hit);
+   const int start=special?int32_t(n_00a980b8(ctx,0,slot,hit)):0;
+   const int end=special?start+int32_t(n_00a98224(ctx,0,slot,hit)):result.range;
+   result.ranges[hit][0]=-std::max(start,end);result.ranges[hit][1]=-std::min(start,end);
+  }
+  *geometry=result;
+  if(!frameSink||!result.hit_count)return 0;
   const int interval=n_00a95c2c(ctx,0,slot);
   const int animation=motion.encoded[2]==-1?motion.plain[2]:motion.encoded[2];
   const int cycle=detailTableCycle(ctx,slot,animation,interval);
@@ -288,30 +300,31 @@ extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profil
   };
   const auto secondary=[](void*,KbcsActor (*)[51],uint32_t*,const KbcsActorSecondaryHit*,int32_t*)->uint32_t{return 0;};
   ctx.motion=&motion;ctx.previewHit=true;ctx.attackSink=attack;ctx.attackUser=&preview;
-  KbcsActorWaveSegments segments{};std::vector<KbcsBattleVisual> visuals;
-  frameSink(user,2,0,0,nullptr,0);
+  KbcsActorWaveSegments segments{};std::vector<KbcsBattleVisual> visuals;std::vector<KbcsUnitActionBand> bands;
+  ctx.actionBands=&bands;
+  frameSink(user,2,0,0,nullptr,0,nullptr,0);
   for(int frame=1;frame<100000;++frame){
    preview.hit=0;
    if(words[1]==2){
     n_006d8584(ctx,0,0,slot);
     if(words[1]!=2){n_00a94274(ctx,0,slot,1);n_00a9478c(ctx,0,slot,0);}
    }else n_009f4688(ctx,0,0,0,slot);
+   bands.clear();
    if(enabled){
-    int32_t sounds=0;
-    for(int phase=0;phase<2;++phase){
-     const auto code=kbcs_core_actor_waves_step(phase,&preview.waves,&segments,actors,&env,waveRules,&seed,secondary,nullptr,&sounds);
-     if(code)return code;
-    }
-    for(int phase=0;phase<3;++phase){
-     const auto code=kbcs_core_actor_areas_step(&preview.areas,phase,actors,&env,areaRules,&seed,secondary,nullptr);
-     if(code)return code;
-    }
+    int sounds=0;
+    advanceWaves(ctx,preview.waves,segments,*waveRules,sounds);
+    hitWaves(ctx,preview.waves,segments,*waveRules,secondary,nullptr);
+    preview.areas.events.clear();
+    stepSurges(preview.areas,ctx,secondary,nullptr);
+    stepReflections(preview.areas,ctx,*areaRules);
+    stepExplosions(preview.areas,ctx,*areaRules,secondary,nullptr);
    }
    visuals.clear();
    appendSecondaryVisuals(visuals,actors,preview.waves,segments,preview.areas,*waveRules,*areaRules);
    for(auto &visual:visuals){visual.x-=originX;visual.y-=originY;}
+   for(auto &band:bands){band.left-=words[3];band.right-=words[3];}
    const bool attacking=words[1]==2;
-   frameSink(user,attacking?2:1,words[2],preview.hit,visuals.data(),int32_t(visuals.size()));
+   frameSink(user,attacking?2:1,words[2],preview.hit,visuals.data(),int32_t(visuals.size()),bands.data(),int32_t(bands.size()));
    if(!attacking&&frame>=cycle&&preview.areas.surges.empty()&&preview.areas.explosions.empty()&&
       std::none_of(std::begin(preview.waves.records),std::end(preview.waves.records),[](const auto &wave){return wave.side||wave.state;}))return 0;
   }

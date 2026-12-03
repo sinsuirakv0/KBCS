@@ -276,13 +276,43 @@ pub fn damage(
     if code == 0 { Ok(out) } else { Err(code) }
 }
 
+#[repr(C)]
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionGeometry {
+    pub range: i32,
+    pub castle_range: i32,
+    pub hit_count: i32,
+    pub ranges: [[i32; 2]; 3],
+}
+
+#[repr(C)]
+#[derive(Clone, Copy, Serialize)]
+pub struct ActionBand {
+    pub kind: i32,
+    pub left: i32,
+    pub right: i32,
+}
+
 #[derive(Serialize)]
 pub struct ActionFrame {
     pub clip: i32,
     pub pose: i32,
     pub hit: i32,
     pub effects: Vec<super::Visual>,
+    pub bands: Vec<ActionBand>,
 }
+
+type ActionSink = unsafe extern "C" fn(
+    *mut std::ffi::c_void,
+    i32,
+    i32,
+    i32,
+    *const super::Visual,
+    i32,
+    *const ActionBand,
+    i32,
+);
 
 pub fn action(
     profile: &Profile,
@@ -292,7 +322,8 @@ pub fn action(
     areas: &actor::AreaRules,
     seed: u32,
     effects: u32,
-) -> Result<Vec<ActionFrame>, u32> {
+    geometry_only: bool,
+) -> Result<(ActionGeometry, Vec<ActionFrame>), u32> {
     // 一時的なC++側の描画配列はコールバックの呼び出し中にコピーする。
     unsafe extern "C" fn append(
         user: *mut std::ffi::c_void,
@@ -301,9 +332,16 @@ pub fn action(
         hit: i32,
         visuals: *const super::Visual,
         count: i32,
+        bands: *const ActionBand,
+        band_count: i32,
     ) {
         let effects = if count > 0 {
             unsafe { std::slice::from_raw_parts(visuals, count as usize) }.to_vec()
+        } else {
+            Vec::new()
+        };
+        let bands = if band_count > 0 {
+            unsafe { std::slice::from_raw_parts(bands, band_count as usize) }.to_vec()
         } else {
             Vec::new()
         };
@@ -313,9 +351,11 @@ pub fn action(
             pose,
             hit,
             effects,
+            bands,
         });
     }
     let mut frames = Vec::new();
+    let mut geometry = ActionGeometry::default();
     let status = unsafe {
         kbcs_core_unit_detail_action(
             profile,
@@ -325,11 +365,16 @@ pub fn action(
             areas,
             seed,
             effects,
-            append,
+            &mut geometry,
+            (!geometry_only).then_some(append),
             (&mut frames as *mut Vec<ActionFrame>).cast(),
         )
     };
-    if status == 0 { Ok(frames) } else { Err(status) }
+    if status == 0 {
+        Ok((geometry, frames))
+    } else {
+        Err(status)
+    }
 }
 
 unsafe extern "C" {
@@ -341,7 +386,8 @@ unsafe extern "C" {
         areas: *const actor::AreaRules,
         seed: u32,
         effects: u32,
-        sink: unsafe extern "C" fn(*mut std::ffi::c_void, i32, i32, i32, *const super::Visual, i32),
+        geometry: *mut ActionGeometry,
+        sink: Option<ActionSink>,
         user: *mut std::ffi::c_void,
     ) -> u32;
 

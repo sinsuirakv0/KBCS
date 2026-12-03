@@ -8,11 +8,13 @@ void waveStopped(Context &context,int side,int slot){actorAt(context.actors,side
 int waveElapsed(const KbcsActorWave &wave,const KbcsActorWaveSegment &part,const KbcsActorWaveRules &rules){
  return rules.motion_frames[wave.mini!=0]-part.frame-2;
 }
+KbcsUnitActionBand waveBand(const KbcsActorWave &wave,const KbcsActorWaveSegment &part,int width){
+ const int center=part.x+(wave.state==1?0:width);
+ return {wave.mini?1:0,center-width,center+width};
+}
 bool waveContact(Context &context,const KbcsActorWave &wave,const KbcsActorWaveSegment &part,int target,int width){
- const int other=wave.state==1?1:0;
- const auto &actor=actorAt(context.actors,other,target).words;
- const int position=other?actor[3]-actor[14]:actor[3]+actor[14]-width;
- return part.x-width<=position&&position<part.x+width;
+ const auto band=waveBand(wave,part,width);
+ return bandContains(band,areaPosition(context,wave.state==1?1:0,target));
 }
 bool waveTarget(Context &context,const KbcsActorWave &wave,int target,bool hit_phase){
  if(wave.state!=1&&wave.state!=2)return false;
@@ -61,6 +63,7 @@ void hitWaves(Context &context,KbcsActorWaves &waves,KbcsActorWaveSegments &segm
   const auto &wave=waves.records[i];
   for(const auto &part:segments.records[i]){
    if(part.frame<=0||waveElapsed(wave,part,rules)!=(wave.mini?rules.small_end:7))continue;
+   if(context.actionBands&&(wave.state==1||wave.state==2))context.actionBands->push_back(waveBand(wave,part,width));
    for(int target=1;target<actorEnd();++target){
     if(waveHit(waves,target,i)||!waveTarget(context,wave,target,true)||!waveContact(context,wave,part,target,width))continue;
     const int other=wave.state==1?1:0;
