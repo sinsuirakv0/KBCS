@@ -15,6 +15,7 @@ pub(super) struct UnitProfile {
     pub orbs: [battle::Orb; 8],
     pub orb_count: usize,
     pub icons: Vec<[i32; 2]>,
+    pub orb_ids: Vec<u32>,
     pub applied: Vec<usize>,
 }
 
@@ -65,6 +66,7 @@ pub(super) fn unit_profile(
         definition.added_targets |= equipment::target_mask(talent) as i32;
     }
     let mut icons = Vec::new();
+    let mut orb_ids = Vec::new();
     let mut orbs = [battle::Orb::default(); 8];
     let mut grades = [0; 8];
     let mut orb_count = 0;
@@ -100,6 +102,7 @@ pub(super) fn unit_profile(
                 orb.attribute.map_or(12, |value| value as i32),
                 orbs[orb_count].effect,
             ]);
+            orb_ids.push(*id);
             orb_count += 1;
         }
     }
@@ -113,6 +116,7 @@ pub(super) fn unit_profile(
         orbs,
         orb_count,
         icons,
+        orb_ids,
         applied,
     })
 }
@@ -401,11 +405,17 @@ pub(crate) struct DetailInput {
     talents: BTreeMap<u32, u16>,
     orbs: Vec<Option<u32>>,
     combo_forms: BTreeMap<u32, u8>,
+    #[serde(default)]
+    combo_grades: BTreeMap<usize, Vec<usize>>,
     profile: Value,
     treasure_enabled: bool,
     chapter: i32,
+    #[serde(default)]
     orb_stage: i32,
+    #[serde(default = "first_production")]
     production: i32,
+    #[serde(default)]
+    assume_orb_effects: bool,
     #[serde(default)]
     growth: bool,
     #[serde(default)]
@@ -413,6 +423,9 @@ pub(crate) struct DetailInput {
     #[serde(default)]
     attribute_summary: bool,
     hit: Option<battle::detail::Hit>,
+}
+fn first_production() -> i32 {
+    1
 }
 
 pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> Result<Value> {
@@ -477,7 +490,11 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     };
     let conditions = battle::detail::Conditions {
         produced: input.production - 1,
-        production_kind: parameter("battle_af_condition_production_type")?,
+        production_kind: if input.assume_orb_effects {
+            -1
+        } else {
+            parameter("battle_af_condition_production_type")?
+        },
         production_period: parameter(&format!("battle_af_condition_production_{}", form.rarity))?,
         kill_threshold: parameter("battle_powerup_kill_enemy")?,
     };
@@ -517,6 +534,28 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
         .copied()
         .unwrap_or_default();
     env.combos = std::array::from_fn(|i| combos.global[i] + targeted[i]);
+    if !input.combo_grades.is_empty() {
+        ensure!(input.combo_forms.is_empty(), "コンボの指定が重複しています");
+        let effects = kbcs_data::combos::effects(&database.connection, region)?;
+        for (&kind, grades) in &input.combo_grades {
+            ensure!(
+                matches!(kind, 0 | 1 | 14 | 15 | 16) && grades.len() <= 3,
+                "コンボの組み合わせが不正です"
+            );
+            let effect = effects
+                .iter()
+                .find(|effect| effect.index == kind as i64)
+                .context("コンボの効果なし")?;
+            for &grade in grades {
+                let value = *effect
+                    .values
+                    .get(grade)
+                    .filter(|&&value| value > 0 && grade <= 3)
+                    .context("コンボの効果量が不正です")?;
+                env.combos[kind] += i32::try_from(value)?;
+            }
+        }
+    }
     let max_level = (form.max_level + form.plus_level).clamp(1, 200) as u16;
     ensure!((1..=max_level).contains(&input.level), "キャラレベル範囲外");
     let fallback = if form.index == 3
@@ -540,6 +579,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
         input.level..=input.level
     };
     for level in levels {
+        let mut env = env.clone();
         let effective = fallback.as_ref().filter(|_| level < 60).unwrap_or(&form);
         let ordinary = level.min(u16::try_from(effective.max_level)?);
         let member = Member {
@@ -558,6 +598,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             definition,
             orbs,
             orb_count,
+            orb_ids,
             applied,
             ..
         } = unit_profile(
@@ -568,6 +609,13 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             true,
             &mut level_precision,
         )?;
+        if input.assume_orb_effects && effective.index >= 2 {
+            env.orb_stage = [9, 16]
+                .into_iter()
+                .filter(|&id| definition.orb_present[id] != 0)
+                .max_by_key(|&id| definition.orbs[id][0] + definition.orbs[id][1])
+                .unwrap_or(0) as i32;
+        }
         let full = !input.growth;
         let mut profile = battle::Profile {
             spawn: spawn_request(&member, &definition),
@@ -604,7 +652,15 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &combos.prices,
         )?;
         if input.attribute_summary {
-            estimates = Some(attribute_estimates(&profile, &env, &conditions, &hit)?);
+            let blast_rates = [
+                parameter("battle_explosion_damage1")?,
+                parameter("battle_explosion_damage2")?,
+                parameter("battle_explosion_damage3")?,
+            ];
+            let mut result = attribute_estimates(&profile, &env, &conditions, &hit, blast_rates)?;
+            result["orbs"] = json!(orb_ids);
+            result["orbStage"] = json!(env.orb_stage);
+            estimates = Some(result);
         } else if let Some(options) = &input.hit {
             let (result, trace) = native(battle::detail::explain(
                 &profile,
@@ -673,16 +729,84 @@ fn attribute_estimates(
     env: &actor::Environment,
     conditions: &battle::detail::Conditions,
     context: &actor::HitContext,
+    blast_rates: [i32; 3],
 ) -> Result<Value> {
-    use battle::detail::estimate;
-    let (base, trace) = native(estimate(profile, env, conditions, context, 0, 0))?;
+    use battle::detail::{Breakdown, Damage, FormulaStep, estimate};
+    let probe = |target, attack, incoming| {
+        native(estimate(
+            profile, env, conditions, context, target, attack, incoming,
+        ))
+    };
+    let direct = |target| probe(target, [0, 100], 0);
+    let (stats, _) = native(battle::detail::table_stats(profile, env, conditions, 0))?;
+    let mut effects = Vec::new();
+    let wave = if stats.abilities[12][2] != 0 {
+        "mini-wave"
+    } else {
+        "wave"
+    };
+    let surge = if stats.abilities[29][0] != 0 {
+        "mini-surge"
+    } else {
+        "surge"
+    };
+    if stats.abilities[12][0] > 0 {
+        effects.push((wave, "", 1, 100, 1, stats.abilities[12][0]));
+    }
+    if stats.abilities[13][0] > 0 {
+        effects.push((
+            surge,
+            "",
+            2,
+            100,
+            stats.abilities[13][1],
+            stats.abilities[13][0],
+        ));
+    }
+    if stats.abilities[14][0] > 0 {
+        for (zone, rate) in ["中心", "内側", "外側"].into_iter().zip(blast_rates) {
+            effects.push(("blast", zone, 3, rate, 1, stats.abilities[14][0]));
+        }
+    }
+    if stats.abilities[27][2] > 0 {
+        let icon = if stats.abilities[27][3] != 0 {
+            "mini-surge"
+        } else {
+            "surge"
+        };
+        effects.push((icon, "死亡時", 4, 100, stats.abilities[27][2], 0));
+    }
+    let row = |keys: &[&str],
+               target,
+               damage: &Damage,
+               formula: &Breakdown,
+               defense: &[FormulaStep]|
+     -> Result<Value> {
+        let mut secondary = Vec::new();
+        for &(key, label, kind, rate, hits, probability) in &effects {
+            let (extra, trace) = probe(target, [kind, rate], 0)?;
+            secondary.push(json!({"key":key,"label":label,"hits":hits,"probability":probability,"attacks":extra.selected,"outgoing":trace.outgoing()}));
+        }
+        let mut resistance = Vec::new();
+        for (kind, key) in ["wave", "surge", "blast"].into_iter().enumerate() {
+            let (_, trace) = probe(target, [0, 100], kind as i32 + 1)?;
+            let rates = trace.defense_rates();
+            if rates != defense {
+                resistance.push(json!({"key":key,"defense":rates}));
+            }
+        }
+        Ok(
+            json!({"keys":keys,"attacks":damage.selected,"outgoing":formula.outgoing(),"defense":defense,"secondary":secondary,"resistance":resistance}),
+        )
+    };
+    let (base, trace) = direct([0, 0])?;
     let mut rows = Vec::new();
     let mut primary = Vec::new();
     let base_defense = trace.defense_rates();
     // 通常の補正と同じ数値の属性は省き、両方の効果が表れる組み合わせを残す。
     for (i, key) in equipment::TARGETS.iter().enumerate() {
         let mask = 1 << i;
-        let (damage, formula) = native(estimate(profile, env, conditions, context, mask, 0))?;
+        let (damage, formula) = direct([mask, 0])?;
         let defense = formula.defense_rates();
         // 非クリティカルが1になるメタル共通仕様は、キャラ固有の補正としては表示しない。
         let ordinary = if *key == "metal" {
@@ -691,7 +815,7 @@ fn attribute_estimates(
             base.selected
         };
         if damage.selected != ordinary || defense != base_defense {
-            rows.push(json!({"keys":[key],"attacks":damage.selected,"outgoing":formula.outgoing(),"defense":defense}));
+            rows.push(row(&[key], [mask, 0], &damage, &formula, &defense)?);
             primary.push((key, mask, damage.selected, defense));
         }
     }
@@ -700,25 +824,28 @@ fn attribute_estimates(
         .enumerate()
     {
         let mask = 1 << i;
-        let (damage, formula) = native(estimate(profile, env, conditions, context, 0, mask))?;
+        let (damage, formula) = direct([0, mask])?;
         let defense = formula.defense_rates();
         if damage.selected != base.selected || defense != base_defense {
-            rows.push(json!({"keys":[key],"attacks":damage.selected,"outgoing":formula.outgoing(),"defense":defense}));
+            rows.push(row(&[key], [0, mask], &damage, &formula, &defense)?);
         }
         for &(target, traits, attack, ref reduction) in &primary {
-            let (combined, formula) =
-                native(estimate(profile, env, conditions, context, traits, mask))?;
+            let (combined, formula) = direct([traits, mask])?;
             let rates = formula.defense_rates();
             if (combined.selected != attack || rates != *reduction)
                 && (combined.selected != damage.selected || rates != defense)
             {
-                rows.push(json!({"keys":[target,key],"attacks":combined.selected,"outgoing":formula.outgoing(),"defense":rates}));
+                rows.push(row(
+                    &[target, key],
+                    [traits, mask],
+                    &combined,
+                    &formula,
+                    &rates,
+                )?);
             }
         }
     }
-    Ok(
-        json!({"stats":trace.stats,"base":{"attacks":base.selected,"outgoing":trace.outgoing(),"defense":base_defense},"rows":rows}),
-    )
+    Ok(json!({"stats":trace.stats,"base":row(&[],[0,0],&base,&trace,&base_defense)?,"rows":rows}))
 }
 
 // 生成個体から読んだ値を既存の図鑑表示のキー・単位へ変換する。

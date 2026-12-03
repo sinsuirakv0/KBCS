@@ -125,8 +125,13 @@ impl Breakdown {
             .steps()
             .iter()
             .filter_map(|step| {
-                (step.operation == 0 && step.numerator != step.denominator)
-                    .then_some(FormulaStep { result: 0, ..*step })
+                ((step.operation == 0 && step.numerator != step.denominator)
+                    || (step.effect == 31 && step.result == 0))
+                    .then_some(FormulaStep {
+                        result: 0,
+                        operation: 0,
+                        ..*step
+                    })
             })
             .collect()
     }
@@ -137,8 +142,9 @@ pub fn estimate(
     environment: &actor::Environment,
     conditions: &Conditions,
     context: &actor::HitContext,
-    traits: i32,
-    special: i32,
+    [traits, special]: [i32; 2],
+    [attack_kind, attack_rate]: [i32; 2],
+    incoming_type: i32,
 ) -> Result<(Damage, Box<Breakdown>), u32> {
     let input = Hit {
         traits,
@@ -152,19 +158,21 @@ pub fn estimate(
         kills: 0,
         enemy_hp: 100_000,
         incoming: 100_000,
-        incoming_type: 0,
+        incoming_type,
         incoming_critical: 0,
         poison: 20,
     };
     let mut damage = Damage::default();
     let mut trace = Box::<Breakdown>::default();
     let code = unsafe {
-        kbcs_core_unit_detail_estimate(
+        kbcs_core_unit_detail_estimate_variant(
             profile,
             environment,
             conditions,
             context,
             &input,
+            attack_kind,
+            attack_rate,
             &mut damage,
             trace.as_mut(),
         )
@@ -301,12 +309,14 @@ unsafe extern "C" {
         out: *mut Damage,
         trace: *mut Breakdown,
     ) -> u32;
-    fn kbcs_core_unit_detail_estimate(
+    fn kbcs_core_unit_detail_estimate_variant(
         profile: *const Profile,
         environment: *const actor::Environment,
         conditions: *const Conditions,
         context: *const actor::HitContext,
         input: *const Hit,
+        attack_kind: i32,
+        attack_rate: i32,
         out: *mut Damage,
         trace: *mut Breakdown,
     ) -> u32;

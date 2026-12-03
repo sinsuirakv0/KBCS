@@ -17,6 +17,12 @@ def damage_formulas(text):
     middle = text.index('\nuint32_t\nn_006e79bc(', start)
     end = text.index('\nvoid n_006e9c88(', middle)
     outgoing, incoming = text[start:middle], text[middle:end]
+    outgoing = replace(outgoing, 'uVar19 = (uint64_t)((iVar14 * param_19) / 500);',
+                       'uVar19 = (uint64_t)((iVar14 * param_19) / 500);\n      ctx.damageStep(SecondaryRate,Scale,param_19,500,uVar19);')
+    outgoing = replace(outgoing, 'iVar14 = (iVar14 * param_19) / 100; uVar19 = (uint64_t)iVar14;',
+                       'iVar14 = (iVar14 * param_19) / 100;\n      uVar19 = (uint64_t)iVar14;\n      if(param_19!=100)ctx.damageStep(SecondaryRate,Scale,param_19,100,uVar19);')
+    outgoing = replace(outgoing, 'uVar19 = ((int64_t)iVar14 * (int64_t)iVar15) / 100;',
+                       'uVar19 = ((int64_t)iVar14 * (int64_t)iVar15) / 100;\n        ctx.damageStep(SecondaryRate,Scale,iVar15,100,uVar19);')
     outgoing = replace(outgoing, 'uVar19 = uVar19 << 1;',
                        'uVar19 = uVar19 << 1;\n      ctx.damageStep(Critical,Scale,2,1,uVar19);')
     for rate, effect in [('iVar14 + iVar15 + 100', 'Strengthen'), ('iVar14 + 100', 'DefeatOrb'),

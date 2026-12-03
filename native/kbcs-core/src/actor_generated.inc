@@ -2160,10 +2160,12 @@ n_006e4aec(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
     iVar14 = n_00a95a68(ctx,0,param_3,param_5);
     if (param_6 == 2) {
       uVar19 = (uint64_t)((iVar14 * param_19) / 500);
+      ctx.damageStep(SecondaryRate,Scale,param_19,500,uVar19);
     }
     else {
       iVar14 = (iVar14 * param_19) / 100;
       uVar19 = (uint64_t)iVar14;
+      if(param_19!=100)ctx.damageStep(SecondaryRate,Scale,param_19,100,uVar19);
       if (param_6 == 1) {
 
 
@@ -2179,6 +2181,7 @@ n_006e4aec(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
 
         iVar15 = ctx.hit->parameters[0];
         uVar19 = ((int64_t)iVar14 * (int64_t)iVar15) / 100;
+        ctx.damageStep(SecondaryRate,Scale,iVar15,100,uVar19);
 
       }
     }

@@ -28,7 +28,7 @@ enum DetailEffect { Growth, Treasure, StatCombo, Talent, ExtraTalent, TalentOrb,
  Critical, Strengthen, DefeatOrb, Weaken, Savage, Castle, Strong, Massive, Extreme,
  Witch, Eva, Colossus, Behemoth, Sage, Villain, AttackOrb, Metal, Resistance,
  DefenseOrb, Foundation, Decoration, Resistant, SuperResistant, TraitCombo, TraitOrb,
- Nullify, Miss, Poison, PoisonResist, PoisonDecoration, Clamp };
+ Nullify, Miss, Poison, PoisonResist, PoisonDecoration, Clamp, SecondaryRate };
 enum DetailOp { Scale, Add, Set, Rounded, Bonus, Minimum, AddProduct };
 void detailStep(KbcsDetailFormula *formula,DetailEffect effect,DetailOp operation,int64_t numerator,int64_t denominator,int64_t result,int64_t subject=0){
  if(!formula)return;
