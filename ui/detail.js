@@ -23,6 +23,7 @@ const levelControl=createLevelControl(levelInput,'キャラLv',{symbols:['▼','
 let database,unit,calculator,prepared;
 let renderVersion=0;
 let damageCalculator;
+let levelFrame=0,damageTimer=0;
 
 let talentLevels={};
 let growthPanel,growthForm,comboBuilder,equipmentPicker;
@@ -45,15 +46,17 @@ function progressionHtml(value){
 
 function sheet(form){
   const profile=prepared.calculate(form);
+  const last=form.index===unit.forms.at(-1).index;
   const evolution=unit.evolution.find(value=>value.form===form.index);
   return unitSheetHtml(database,unit,profile,settings,
     (profile.effective===form.index?'':information('戦闘時の形態','合計Lv'+profile.stats.level+'では第'+(profile.effective+1)+'形態で出撃'))+
     information('説明','<span class="unit-description">'+escapeHtml(form.description)+'</span>',true)+
     (form.index===0?information('入手条件',progressionHtml(unit.acquisition),true):'')+
     (evolution?information('進化条件',progressionHtml(evolution),true):'')+
-    information('表示','<a href="/pages/unit-motion/?id='+unit.id+'&form='+form.code+'">モーション</a> <button type="button" data-capture="unit-sheet-'+form.code+'">画像保存</button>')+
-    (form.index===unit.forms.at(-1).index&&(unit.talents.length||unit.orbSlots)?
-      information('本能','<div id="unit-talent-host"></div>'):''),{detail:true});
+    (last&&(unit.talents.length||unit.orbSlots)?
+      information('<div class="unit-talent-label">本能<div id="unit-orb-host"></div></div>','<div id="unit-talent-host"></div>'):'')+
+    information('リンク','<a href="/pages/unit-motion/?id='+unit.id+'&form='+form.code+'">モーション</a>'),
+    {detail:true,showLevel:last});
 }
 
 // ステータス本能は、img015の能力別アイコンを参照する。
@@ -98,13 +101,14 @@ async function render(){
   try {
     const production=element('detail-production');
     if(!production.checkValidity()||!production.value)throw Error('生産回数を確認してください。');
-    const response=await calculator.prepare({
+    const result=calculator.prepare({
       level:settings.level,talents:element('detail-apply-talents').checked?{...talentLevels}:{},
       orbs:[...orbs.orbs],comboForms:comboBuilder?.state().comboForms??{},
       profile:readSimulationProfile(readGameSettings()),treasureEnabled:element('table-treasure').checked,
       chapter:Number(element('detail-chapter').value),orbStage:Number(element('detail-orb-stage').value),
       production:Number(production.value),
     });
+    const response=result instanceof Promise?await result:result;
     if(version!==renderVersion)return;
     prepared=response;
     const partial=prepared.forms.some(form=>form.partial)||unit.forms.some(form=>form.abilities.some(isUnsupported))||element('detail-apply-talents').checked&&unit.talents.some(isUnsupported);
@@ -114,15 +118,20 @@ async function render(){
     if(version!==renderVersion)return;
     element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;return;
   }
-  element('unit-talent-staging').append(element('unit-talent-controls'));
+  const focused=document.activeElement;
+  const movable=['unit-detail-level-readout','unit-talent-controls','unit-detail-orbs'].map(element);
+  element('unit-talent-staging').append(...movable);
   element('unit-form-sheets').innerHTML=unit.forms.slice().reverse().map(sheet).join('');
-  element('unit-talent-host')?.append(element('unit-talent-controls'));
+  for(const [index,id] of ['unit-sheet-level','unit-talent-host','unit-orb-host'].entries())element(id)?.append(movable[index]);
+  if(focused?.isConnected&&focused!==document.body&&focused!==document.activeElement)focused.focus({preventScroll:true});
   element('unit-form-sheets').classList.toggle('is-expanded',element('detail-expanded').checked);
   updateTalents();
   equipmentPicker?.update(prepared.forms.at(-1).equipment);
   element('unit-form-comparison').innerHTML=comparisonHtml(database,unit.forms.map(form=>({unit,form,stats:prepared.calculate(form).stats})),settings);
   growthPanel?.update();
-  damageCalculator?.update();
+  damageCalculator?.updateHealth();
+  clearTimeout(damageTimer);
+  if(damageCalculator)damageTimer=setTimeout(()=>damageCalculator.update(),90);
   const stored=new URLSearchParams({...settings,chapter:element('detail-chapter').value,setup:'1'});
   const team=comboBuilder?.state();
   stored.set('calc',JSON.stringify({talents:element('detail-apply-talents').checked,talentLevels,orbs:orbs.orbs,orbStage:element('detail-orb-stage').value,production:element('detail-production').value,treasureEnabled:element('table-treasure').checked,...(team?{selectedCombos:team.selectedCombos,comboForms:team.comboForms}:{})}));
@@ -177,7 +186,11 @@ try{
   });
   element('unit-detail-status').hidden=true;element('unit-detail-content').hidden=false;await render();
   damageCalculator=createDamageCalculator(database,unit,()=>prepared&&({form:growthForm,...prepared}));
-  document.addEventListener('input',event=>{if(event.target.form===element('unit-detail-settings'))render();});
+  document.addEventListener('input',event=>{
+    if(event.target===levelInput){
+      if(!levelFrame)levelFrame=requestAnimationFrame(()=>{levelFrame=0;render();});
+    }else if(event.target.form===element('unit-detail-settings'))render();
+  });
   element('unit-detail-settings').addEventListener('submit',event=>event.preventDefault());
   element('unit-talent-controls').addEventListener('input',event=>{
     if(event.target.id==='unit-show-np'){element('unit-talent-controls').classList.toggle('show-details',event.target.checked);return;}

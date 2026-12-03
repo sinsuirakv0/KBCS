@@ -74,11 +74,16 @@ export function createDamageCalculator(database,unit,readCurrent){
       if(version!==revision)return;
       const total=key=>damage[key].reduce((sum,value)=>sum+value,0),cycle=profile.stats.attackCycle;
       const row=(label,value)=>'<tr><th>'+label+'</th><td>'+formatNumber(value)+'</td></tr>';
-      results.innerHTML='<div class="unit-damage-heading">'+escapeHtml(form.name)+(lookup?' / '+escapeHtml(lookup.name):'')+'</div><table class="db-table"><tbody>'+row('体力',profile.stats.hp)+row('通常の直接ダメージ',total('normal'))+row('選択条件の直接ダメージ',total('selected'))+row('直接ダメージの期待値',total('expected'))+row('選択条件の直接DPS',cycle>0?total('selected')*30/cycle:null)+row('直接DPSの期待値',cycle>0?total('expected')*30/cycle:null)+row('受ける一撃',damage.received)+'</tbody></table>';
+      results.innerHTML='<div class="unit-damage-heading">'+escapeHtml(form.name)+(lookup?' / '+escapeHtml(lookup.name):'')+'</div><table class="db-table"><tbody><tr><th>体力</th><td data-damage-health>'+formatNumber(profile.stats.hp)+'</td></tr>'+row('通常の直接ダメージ',total('normal'))+row('選択条件の直接ダメージ',total('selected'))+row('直接ダメージの期待値',total('expected'))+row('選択条件の直接DPS',cycle>0?total('selected')*30/cycle:null)+row('直接DPSの期待値',cycle>0?total('expected')*30/cycle:null)+row('受ける一撃',damage.received)+'</tbody></table>';
       const count=profile.stats.attacks.length;
       const detailRow=(label,values)=>'<tr><th>'+label+'</th>'+values.slice(0,count).map(value=>'<td>'+formatNumber(value)+'</td>').join('')+'</tr>';
       trace.innerHTML='<table class="db-table"><thead><tr><th>条件</th>'+profile.stats.attacks.map((_,index)=>'<th>第'+(index+1)+'撃</th>').join('')+'</tr></thead><tbody>'+detailRow('基礎攻撃力',profile.stats.attacks)+detailRow('通常',damage.normal)+detailRow('選択条件',damage.selected)+detailRow('期待値',damage.expected)+(total('metal')?detailRow('メタルキラーの追加ダメージ',damage.metal):'')+'</tbody></table>';
     }catch(error){if(version===revision)results.textContent=error.message;}
   }
-  return {update};
+  return {update,updateHealth(){
+    revision++;
+    const field=results.querySelector('[data-damage-health]'),current=readCurrent();
+    const form=unit.forms.find(form=>form.code===formSelect.value);
+    if(panel.open&&field&&current&&form)field.textContent=formatNumber(current.calculate(form).stats.hp);
+  }};
 }

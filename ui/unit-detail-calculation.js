@@ -33,39 +33,75 @@ function detailAbilities(database,unit,form,applied,values){
 }
 
 export function createUnitDetailCalculation(database,unit) {
-  let lastKey,pending;
+  let active;
   return {
     prepare(input){
       if((database.calculationVersion??database.gameVersion)!==catalog.version)throw Error('DBとお宝・施設の定義の版が一致しません。');
-      const body={...input,buildId:database.buildId,unitId:unit.id};
+      const {level,...conditions}=input;
+      const body={...conditions,buildId:database.buildId,unitId:unit.id};
       const key=JSON.stringify(body);
-      if(key!==lastKey){
-        lastKey=key;
-        const calculateForm=async original=>{
-          const response=await request({...body,form:original.index});
-          const {form,equipment,applied,abilities,targets,stats:native}=response.current;
+      if(active?.key!==key){
+        let series,pending,current;
+        const formRequest=(form,options)=>request({...body,form:form.index,...options});
+        function loadLevels(){
+          return pending??=Promise.all(unit.forms.map(form=>formRequest(form,{level:1,allLevels:true})))
+            .then(result=>series=result);
+        }
+        function loadCurrent(level){
+          if(current?.level===level)return current.result;
+          const result=Promise.all(unit.forms.map(form=>formRequest(form,{level})))
+            .then(responses=>prepare(level,responses.map(({current,precision},index)=>
+              calculateForm(unit.forms[index],current,level,precision.status==='partial'))))
+            .catch(error=>{if(current?.result===result)current=null;throw error;});
+          current={level,result};
+          return result;
+        }
+        function calculateForm(original,current,level,partial){
+          const {form,equipment,applied,abilities,targets,stats:native}=current;
           const effective=unit.forms.find(item=>item.index===form)??original;
           const entries=detailAbilities(database,unit,effective,applied,abilities);
           const attacks=native.attacks.slice(0,native.hitCount),attack=attacks.reduce((sum,value)=>sum+value,0);
           const foreswings=native.foreswings.slice(0,native.hitCount);
           const attackCycle=native.cycle||null;
-          const stats={level:input.level,hp:native.hp,attacks,attack,attackCycle,
+          const stats={level,hp:native.hp,attacks,attack,attackCycle,
             dps:attackCycle?attack*30/attackCycle:null,
             knockbacks:native.knockbacks,speed:native.speed/2,range:native.range/4,
             foreswing:foreswings[0]??null,backswing:native.animation&&foreswings.length?Math.max(0,native.animation-Math.max(...foreswings)):null,
             cost:unit.isSpirit?null:native.cost/100,respawn:unit.isSpirit?null:native.recharge};
           return {form:{...effective,abilities:entries,targets,name:original.name,code:original.code,index:original.index,icon:original.icon,
             foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,effective:form,equipment,applied,
-            partial:response.precision.status==='partial'};
-        };
-        pending=Promise.all(unit.forms.map(calculateForm)).then(forms=>({
+            partial};
+        }
+        const prepare=(level,forms)=>({
           forms,calculate:form=>forms.find(item=>item.form.index===form.index),
-          damage:(form,hit)=>request({...body,form:form.index,hit}).then(result=>result.damage),
-          growth:form=>request({...body,form:form.index,growth:true}).then(result=>result.growth.map(([hp,attack],index)=>({level:index+1,hp,attack}))),
-          growthKey:JSON.stringify({...body,level:0}),
-        })).catch(error=>{if(lastKey===key)lastKey=null;throw error;});
+          damage:(form,hit)=>formRequest(form,{level,hit}).then(result=>result.damage),
+          growth:async form=>{
+            try {
+              const tables=await loadLevels();
+              return tables[unit.forms.indexOf(form)].levels.map(([hp,attacks],index)=>({level:index+1,hp,attack:attacks.reduce((sum,value)=>sum+value,0)}));
+            } catch {
+              const {growth}=await formRequest(form,{level,growth:true});
+              return growth.map(([hp,attack],index)=>({level:index+1,hp,attack}));
+            }
+          },
+          growthKey:key,
+        });
+        function fromLevels(tables,level){
+          return prepare(level,tables.map(({levels,profiles},index)=>{
+            const [hp,attacks,id]=levels[level-1],profile=profiles[id];
+            return calculateForm(unit.forms[index],{...profile,stats:{...profile.stats,hp,attacks}},level,profile.partial);
+          }));
+        }
+        active={key,at(level){
+          if(series)return fromLevels(series,level);
+          if(current?.level===level)return current.result;
+          if(current)return loadLevels().then(tables=>fromLevels(tables,level),()=>loadCurrent(level));
+          const result=loadCurrent(level);
+          result.then(()=>active?.key===key?loadLevels():undefined).catch(()=>{});
+          return result;
+        }};
       }
-      return pending;
+      return active.at(level);
     },
   };
 }

@@ -408,6 +408,8 @@ pub(crate) struct DetailInput {
     production: i32,
     #[serde(default)]
     growth: bool,
+    #[serde(default)]
+    all_levels: bool,
     hit: Option<battle::detail::Hit>,
 }
 
@@ -424,7 +426,8 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             && (1..=1_000_000).contains(&input.production)
             && input.combo_forms.len() <= 5
             && input.form <= 3
-            && input.talents.len() <= 32,
+            && input.talents.len() <= 32
+            && !(input.all_levels && (input.growth || input.hit.is_some())),
         "キャラの計算条件が不正です"
     );
     let equipment = equipment::Catalog::read(database)?;
@@ -512,7 +515,10 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     env.combos = std::array::from_fn(|i| combos.global[i] + targeted[i]);
     let max_level = (form.max_level + form.plus_level).clamp(1, 200) as u16;
     ensure!((1..=max_level).contains(&input.level), "キャラレベル範囲外");
-    let fallback = if form.index == 3 && form.rarity == 4 && (input.growth || input.level < 60) {
+    let fallback = if form.index == 3
+        && form.rarity == 4
+        && (input.growth || input.all_levels || input.level < 60)
+    {
         Some(database.form(region, input.unit_id, 2)?)
     } else {
         None
@@ -520,7 +526,10 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     let mut observed = Vec::new();
     let mut current = Value::Null;
     let mut damage = None;
-    let levels = if input.growth {
+    let mut samples = Vec::new();
+    let mut profiles = Vec::new();
+    let mut motion = None;
+    let levels = if input.growth || input.all_levels {
         1..=max_level
     } else {
         input.level..=input.level
@@ -536,6 +545,10 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             talents: input.talents.clone(),
             orbs: input.orbs.clone(),
         };
+        let mut level_precision = Precision {
+            status: precision.status,
+            issues: precision.issues.clone(),
+        };
         let UnitProfile {
             definition,
             orbs,
@@ -548,16 +561,25 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &talents,
             &equipment,
             true,
-            &mut precision,
+            &mut level_precision,
         )?;
         let full = !input.growth;
+        let timing = if full && input.hit.is_none() {
+            if motion
+                .as_ref()
+                .is_none_or(|(index, _)| *index != effective.index)
+            {
+                motion = Some((effective.index, detail_motion(database, region, effective)?));
+            }
+            actor::Motion {
+                ..motion.as_ref().unwrap().1
+            }
+        } else {
+            actor::Motion::default()
+        };
         let mut profile = battle::Profile {
             spawn: spawn_request(&member, &definition),
-            motion: if full && input.hit.is_none() {
-                detail_motion(database, region, effective)?
-            } else {
-                actor::Motion::default()
-            },
+            motion: timing,
             cost: 0,
             deployment_slot: 0,
             recharge: if full {
@@ -598,7 +620,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 options,
             ))?);
         } else {
-            let stats = native(battle::detail::stats(&profile, &env, &conditions, full))?;
+            let mut stats = native(battle::detail::stats(&profile, &env, &conditions, full))?;
             if full {
                 let selection =
                     equipment.selection(&equipment.eligibility(&member, effective, &talents)?);
@@ -608,7 +630,18 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     .enumerate()
                     .filter_map(|(i, key)| (stats.targets & (1 << i) != 0).then_some(key))
                     .collect();
-                current = json!({"stats":stats,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets});
+                if input.all_levels {
+                    // 各Lvの実測値を保持し、体力・攻撃力を除いた同一プロフィールの転送をまとめる。
+                    let hp = std::mem::take(&mut stats.hp);
+                    let attacks = std::mem::take(&mut stats.attacks);
+                    let entry = json!({"stats":stats,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial"});
+                    if profiles.last() != Some(&entry) {
+                        profiles.push(entry);
+                    }
+                    samples.push((hp, attacks, profiles.len() - 1));
+                } else {
+                    current = json!({"stats":stats,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets});
+                }
             } else {
                 observed.push([
                     i64::from(stats.hp),
@@ -616,6 +649,12 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 ]);
             }
         }
+        if !input.all_levels {
+            precision = level_precision;
+        }
+    }
+    if input.all_levels {
+        return Ok(json!({"levels":samples,"profiles":profiles}));
     }
     Ok(json!({"current":current,"growth":observed,"damage":damage,"precision":precision}))
 }

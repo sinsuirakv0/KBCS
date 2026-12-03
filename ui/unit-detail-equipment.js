@@ -1,12 +1,16 @@
 ﻿import {chooseEquipment,equipmentKind,equipmentKinds,equipmentRestriction,setEquipment} from './formation-equipment.js';
 import {atlasImageHtml,escapeHtml,propertyIconHtml} from './src/shared/game/database-view.js';
 
+// Web版KBCと同じ本家の空枠・装着台座を使用する。
+const slotAtlas={path:'Image/img022_ja.png',width:1024,height:971,icons:{empty:[425,714,95,95],equipped:[1,868,89,89]}};
+
 export function createUnitDetailEquipment(database,root,member,onChange){
-  const empty='<span class="unit-detail-orb-mark">＋</span>';
   const title=propertyIconHtml(database,'orb-label','本能玉',42,false);
-  const backdrop=atlasImageHtml(database,database.propertyAtlas,'orb-slot',38);
-  const preview=item=>item?.layers?.length?item.layers.map(layer=>
-    atlasImageHtml(database,{...layer,icons:{layer:layer.rect}},'layer',26)).join(''):'';
+  const art=item=>{
+    const backdrop=atlasImageHtml(database,slotAtlas,item?'equipped':'empty',38);
+    return backdrop+(item?.layers??[]).map(layer=>
+      atlasImageHtml(database,{...layer,icons:{layer:layer.rect}},'layer',38)).join('');
+  };
   const option=(value,name)=>'<option value="'+escapeHtml(value)+'">'+escapeHtml(name)+'</option>';
   const dialog=document.createElement('dialog');
   dialog.className='db-dialog unit-detail-orb-picker';
@@ -31,9 +35,10 @@ export function createUnitDetailEquipment(database,root,member,onChange){
       const id=member.orbs[position],item=items.get(id);
       const reason=equipmentRestriction(selection,slot,item,id!=null&&!selection.allowed.includes(id));
       const title='本能玉'+(position+1)+' '+(item?.name??(id==null?'未装着':'ID '+id))+(reason?'・'+reason:'');
+      const condition=slot.unsupportedCondition!=null?'解放条件未対応':slot.minimumLevel?'Lv'+slot.minimumLevel+'以上':selection.formLocked?'第3形態以降':'';
       return '<div><button type="button" data-orb-slot="'+position+'" aria-label="'+escapeHtml(title)+'" title="'+escapeHtml(title)+'"'+(!slot.unlocked&&id==null?' disabled':'')+'>'+
-        '<span class="unit-detail-orb-art" aria-hidden="true">'+backdrop+(item?preview(item):id==null?empty:'?')+'</span></button>'+
-        '<small>'+escapeHtml(reason||(id==null?'未装着':'装着中'))+'</small></div>';
+        '<span class="unit-detail-orb-art" aria-hidden="true">'+art(item)+'</span></button>'+
+        (condition?'<small>'+escapeHtml(condition)+'</small>':'')+'</div>';
     }).join('')+'</div>';
     if(focused!=null)root.querySelector('[data-orb-slot="'+focused+'"]')?.focus({preventScroll:true});
   }
@@ -52,7 +57,7 @@ export function createUnitDetailEquipment(database,root,member,onChange){
 
   function showPreview(retained){
     const item=read()??retained;
-    dialog.querySelector('[data-preview]').innerHTML=backdrop+(item?preview(item):empty);
+    dialog.querySelector('[data-preview]').innerHTML=art(item);
     dialog.querySelector('[data-description]').textContent=item?.description??'';
     apply.disabled=kind.disabled||!read();
   }

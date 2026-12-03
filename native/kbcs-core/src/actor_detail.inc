@@ -12,6 +12,8 @@ int detailCycle(Context &ctx,int slot,const KbcsActorMotion &motion,int animatio
  if(animations<1||!n_00a95b24(ctx,0,slot))return 0;
  auto &unit=ctx.actors[0][slot].words;const auto saved=ctx.actors[0][slot];
  auto &target=ctx.actors[1][0].words;target[0]=1;target[3]=unit[3]-std::clamp(unit[13],0,100);
+ // この測定で存在する味方と仮の相手だけを、戦闘更新の走査範囲に含める。
+ ActorPool pool{ctx.actors,{},slot+1};ActorPoolScope scope(pool);
  unit[1]=1;unit[2]=0;n_00a95338(ctx,0,slot,-1);
  const auto sink=[](void *,KbcsActor (*)[51],uint32_t *,const KbcsActorAttackSelection *)->uint32_t{return 0;};
  int previous=-1,cycle=0;

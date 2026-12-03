@@ -9,7 +9,8 @@ struct ActorExtra {
 };
 struct ActorPool {
  KbcsActor (*base)[51];std::deque<ActorExtra> extra;
- int size() const {return 51+int(extra.size());}
+ int base_count=51;
+ int size() const {return base_count+int(extra.size());}
 };
 thread_local ActorPool *activePool=nullptr;
 struct ActorPoolScope {
