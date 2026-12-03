@@ -1,8 +1,8 @@
 ﻿import {catalog} from './simulation-profile.js';
 
-async function request(body) {
+async function request(body,signal) {
   const response=await fetch('/api/unit-detail-calculation',{
-    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal,
   });
   const result=await response.json();
   if(!response.ok)throw Error(result.error||'計算できませんでした。');
@@ -42,7 +42,7 @@ export function createUnitDetailCalculation(database,unit) {
       const key=JSON.stringify(body);
       if(active?.key!==key){
         let series,pending,current;
-        const formRequest=(form,options)=>request({...body,form:form.index,...options});
+        const formRequest=(form,options,signal)=>request({...body,form:form.index,...options},signal);
         function loadLevels(){
           return pending??=Promise.all(unit.forms.map(form=>formRequest(form,{level:1,allLevels:true})))
             .then(result=>series=result);
@@ -75,7 +75,7 @@ export function createUnitDetailCalculation(database,unit) {
         }
         const prepare=(level,forms)=>({
           forms,calculate:form=>forms.find(item=>item.form.index===form.index),
-          damage:(form,hit)=>formRequest(form,{level,hit}).then(({damage,explanation})=>({...damage,explanation})),
+          estimates:(form,signal)=>formRequest(form,{level,attributeSummary:true},signal).then(({estimates})=>estimates),
           growth:async form=>{
             try {
               const tables=await loadLevels();

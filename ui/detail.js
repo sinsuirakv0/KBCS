@@ -101,6 +101,7 @@ function selectForm(form){
   capture.dataset.capture='unit-sheet-'+form.code;
   capture.title=form.name+'の表を画像保存';
   growthPanel?.update();
+  damageCalculator?.update();
 }
 
 // ステータス本能は、img015の能力別アイコンを参照する。
@@ -229,7 +230,7 @@ try{
     buildRows:()=>prepared.growth(growthForm),
   });
   element('unit-detail-status').hidden=true;element('unit-detail-content').hidden=false;await render();
-  damageCalculator=createDamageCalculator(database,unit,()=>prepared&&({form:growthForm,...prepared}));
+  damageCalculator=createDamageCalculator(database,()=>prepared&&({form:growthForm,...prepared}));
   document.addEventListener('input',event=>{
     if(event.target===levelInput){
       if(!levelFrame)levelFrame=requestAnimationFrame(()=>{levelFrame=0;render();});

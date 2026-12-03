@@ -172,7 +172,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
   .workspace .site-header { gap:5px; }
 }
 
-/* 計算条件と、戦闘コアが返した式を中央の同じ枠に置く。 */
+/* 属性別の値と、戦闘コアが返した係数を同じ欄に並べる。 */
 .unit-stat-info {
   display:inline-grid; place-items:center; width:16px; height:16px; min-height:0;
   margin-inline-start:5px; padding:0; border:1px solid var(--color-muted);
@@ -183,32 +183,29 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .unit-stat-dialog { max-width:min(380px,calc(100% - 24px)); }
 .unit-stat-dialog h2 { margin:0; font-size:var(--font-size-body); }
 .unit-damage-panel { display:grid; gap:12px; padding:6px 0; min-width:0; }
-.unit-damage-section { padding:0 0 8px; }
-.unit-damage-panel h3,.unit-damage-panel h4 { margin:0 0 6px; font-size:1em; }
-.unit-damage-panel h3 small { margin-inline-start:8px; color:var(--color-muted); }
-.unit-damage-form-name { margin:0 0 6px; }
-.unit-damage-metrics { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 22px; margin:0 0 6px; }
-.unit-damage-metric { display:grid; gap:2px; }
-.unit-damage-metric > span { color:var(--color-muted); }
-.unit-damage-metric > strong { font-size:1.2em; font-variant-numeric:tabular-nums; }
-.unit-damage-hit-metrics > .unit-damage-metric { display:flex; gap:5px; }
-.unit-damage-hit-metrics > .unit-damage-metric > strong { font-size:inherit; }
-.unit-damage-settings { display:grid; gap:8px; }
-.unit-damage-settings fieldset { min-width:0; margin:0; padding:4px 0; border:0; border-top:1px solid var(--color-border); }
-.unit-damage-settings legend { padding:0 8px 0 0; font-weight:700; }
-.unit-damage-settings fieldset > label:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-block:5px; }
-.unit-damage-settings :is(select,input[type="search"],input[type="number"]) { min-width:0; max-width:100%; }
-.unit-damage-targets,.unit-damage-specials { display:flex; flex-wrap:wrap; gap:4px 10px; margin-block:7px; }
-.unit-damage-targets label,.unit-damage-specials label { display:flex; align-items:center; gap:3px; }
+.unit-damage-form-name { margin:0 0 6px; font-weight:700; }
+.unit-damage-form-name small,.unit-estimate-note { color:var(--color-muted); }
+.unit-damage-metrics { display:flex; flex-wrap:wrap; gap:4px 16px; }
+.unit-damage-metric { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.unit-estimate-list { margin:0; padding-inline-start:18px; }
+.unit-estimate-list > li { padding-block:4px; }
+.unit-estimate-list summary { display:block; cursor:pointer; }
+.unit-estimate-list summary::-webkit-details-marker { display:none; }
+.unit-estimate-list summary::after { content:'＋'; margin-inline-start:4px; color:var(--color-muted); }
+.unit-estimate-list details[open] > summary::after { content:'−'; }
+.unit-estimate-target,.unit-estimate-value { display:inline-flex; align-items:center; flex-wrap:wrap; gap:4px; vertical-align:middle; }
+.unit-estimate-target { min-width:67px; }
+.unit-estimate-value { margin-inline-end:10px; }
+.unit-estimate-icon,.unit-formula-effect { display:inline-flex; align-items:center; gap:3px; vertical-align:middle; }
+.unit-estimate-formulas { display:flex; flex-wrap:wrap; column-gap:22px; margin-inline-start:10px; }
+.unit-estimate-note { margin:6px 0 0; }
 .unit-damage-status { margin:0; }
 .unit-damage-status:empty { display:none; }
-.unit-damage-results > section + section { padding-top:8px; border-top:1px solid var(--color-border); }
-.unit-formula { margin-block:8px; }
+.unit-formula { margin-block:6px; font-variant-numeric:tabular-nums; }
+.unit-formula h4 { margin:0; font-size:1em; color:var(--color-muted); }
 .unit-formula p { margin:2px 0; }
 .unit-formula ol { list-style:none; padding:0; margin:0; }
-.unit-formula li { display:flex; flex-wrap:wrap; align-items:center; gap:3px 7px; padding-block:3px; font-variant-numeric:tabular-nums; }
-.unit-formula-effect { display:inline-flex; align-items:center; gap:4px; padding:1px 5px; background:var(--color-control); border-radius:3px; }
-.unit-formula-base span,.unit-formula-effect small { color:var(--color-muted); }
+.unit-formula li { padding-block:2px; }
 
 .simulation-cannon-row { display:grid; grid-template-columns:minmax(0,1fr) 48px; align-items:end; gap:6px; padding:6px 0; }
 .simulation-cannon-row label { display:grid; gap:3px; min-width:0; }
