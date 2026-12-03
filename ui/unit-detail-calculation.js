@@ -75,7 +75,7 @@ export function createUnitDetailCalculation(database,unit) {
         }
         const prepare=(level,forms)=>({
           forms,calculate:form=>forms.find(item=>item.form.index===form.index),
-          damage:(form,hit)=>formRequest(form,{level,hit}).then(result=>result.damage),
+          damage:(form,hit)=>formRequest(form,{level,hit}).then(({damage,explanation})=>({...damage,explanation})),
           growth:async form=>{
             try {
               const tables=await loadLevels();

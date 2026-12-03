@@ -1,5 +1,5 @@
 ﻿import {isUnsupported,partialCalculation,talentMaximum,unsupportedTalentHtml} from './effect-support.js';
-import {unitSheetHtml,unitInformationRow as information} from './src/features/units/sheet.js';
+import {unitSheetHtml,unitInformationRow as information,unitStatHelp} from './src/features/units/sheet.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {readUnitSettings,unitDetailUrl} from './src/shared/game/unit-stats.js';
 import {createUnitDetailCalculation} from './unit-detail-calculation.js';
@@ -31,6 +31,20 @@ let growthPanel,growthForm,comboBuilder,equipmentPicker;
 const restore=key=>{try{const value=JSON.parse(params.get(key)||'{}');return value&&typeof value==='object'?value:{};}catch{return {};}};
 const restored={...restore('calc'),...restore('display')};
 const orbs={orbs:[]};
+
+const statDialog=document.createElement('dialog');
+statDialog.className='db-dialog unit-stat-dialog';
+statDialog.setAttribute('aria-labelledby','unit-stat-dialog-title');
+statDialog.innerHTML='<form method="dialog"><h2 id="unit-stat-dialog-title"></h2><p></p><button>閉じる</button></form>';
+document.body.append(statDialog);
+element('unit-form-sheets').addEventListener('click',event=>{
+  const button=event.target.closest('[data-stat-info]');
+  if(!button)return;
+  const label=button.dataset.statInfo;
+  statDialog.querySelector('h2').textContent=label;
+  statDialog.querySelector('p').textContent=unitStatHelp[label];
+  statDialog.showModal();
+});
 
 function progressionHtml(value){
   const lines=[],description=value.description.trim();

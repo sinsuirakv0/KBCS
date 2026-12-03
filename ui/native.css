@@ -172,19 +172,43 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
   .workspace .site-header { gap:5px; }
 }
 
-/* 命中計算は右で条件を選び、中央で結果と整数化の段階を確認する。 */
-.unit-damage-settings > label { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:6px 0; }
-.unit-damage-settings select,.unit-damage-settings input[type=search] { width:100%; min-width:0; }
-.unit-damage-settings input[type=number] { width:100%; min-width:0; }
-.unit-damage-targets,.unit-damage-specials { display:grid; grid-template-columns:repeat(auto-fit,minmax(94px,1fr)); gap:5px; padding:8px 0; border-block:1px solid var(--color-border); margin:8px 0; }
-.unit-damage-targets label,.unit-damage-specials label { display:flex; align-items:center; gap:3px; white-space:nowrap; }
-.unit-damage-targets input,.unit-damage-specials input { flex-shrink:0; }
-.unit-damage-heading { padding:6px 0; font-weight:700; }
-.unit-damage-results table { width:100%; }
-.unit-damage-results th { width:60%; }
-.unit-damage-results td { text-align:right; font-variant-numeric:tabular-nums; }
-.unit-damage-stages th { min-width:130px; white-space:nowrap; }
-.unit-damage-stages td { min-width:74px; text-align:right; }
+/* 計算条件と、戦闘コアが返した式を中央の同じ枠に置く。 */
+.unit-stat-info {
+  display:inline-grid; place-items:center; width:16px; height:16px; min-height:0;
+  margin-inline-start:5px; padding:0; border:1px solid var(--color-muted);
+  border-radius:50%; color:var(--color-muted); background:transparent; font-size:10px;
+  vertical-align:middle;
+}
+.unit-stat-info:hover,.unit-stat-info:focus-visible { color:var(--color-accent); border-color:currentColor; }
+.unit-stat-dialog { max-width:min(380px,calc(100% - 24px)); }
+.unit-stat-dialog h2 { margin:0; font-size:var(--font-size-body); }
+.unit-damage-panel { display:grid; gap:12px; padding:6px 0; min-width:0; }
+.unit-damage-section { padding:0 0 8px; }
+.unit-damage-panel h3,.unit-damage-panel h4 { margin:0 0 6px; font-size:1em; }
+.unit-damage-panel h3 small { margin-inline-start:8px; color:var(--color-muted); }
+.unit-damage-form-name { margin:0 0 6px; }
+.unit-damage-metrics { display:flex; flex-wrap:wrap; align-items:flex-start; gap:8px 22px; margin:0 0 6px; }
+.unit-damage-metric { display:grid; gap:2px; }
+.unit-damage-metric > span { color:var(--color-muted); }
+.unit-damage-metric > strong { font-size:1.2em; font-variant-numeric:tabular-nums; }
+.unit-damage-hit-metrics > .unit-damage-metric { display:flex; gap:5px; }
+.unit-damage-hit-metrics > .unit-damage-metric > strong { font-size:inherit; }
+.unit-damage-settings { display:grid; gap:8px; }
+.unit-damage-settings fieldset { min-width:0; margin:0; padding:4px 0; border:0; border-top:1px solid var(--color-border); }
+.unit-damage-settings legend { padding:0 8px 0 0; font-weight:700; }
+.unit-damage-settings fieldset > label:not([hidden]) { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin-block:5px; }
+.unit-damage-settings :is(select,input[type="search"],input[type="number"]) { min-width:0; max-width:100%; }
+.unit-damage-targets,.unit-damage-specials { display:flex; flex-wrap:wrap; gap:4px 10px; margin-block:7px; }
+.unit-damage-targets label,.unit-damage-specials label { display:flex; align-items:center; gap:3px; }
+.unit-damage-status { margin:0; }
+.unit-damage-status:empty { display:none; }
+.unit-damage-results > section + section { padding-top:8px; border-top:1px solid var(--color-border); }
+.unit-formula { margin-block:8px; }
+.unit-formula p { margin:2px 0; }
+.unit-formula ol { list-style:none; padding:0; margin:0; }
+.unit-formula li { display:flex; flex-wrap:wrap; align-items:center; gap:3px 7px; padding-block:3px; font-variant-numeric:tabular-nums; }
+.unit-formula-effect { display:inline-flex; align-items:center; gap:4px; padding:1px 5px; background:var(--color-control); border-radius:3px; }
+.unit-formula-base span,.unit-formula-effect small { color:var(--color-muted); }
 
 .simulation-cannon-row { display:grid; grid-template-columns:minmax(0,1fr) 48px; align-items:end; gap:6px; padding:6px 0; }
 .simulation-cannon-row label { display:grid; gap:3px; min-width:0; }
