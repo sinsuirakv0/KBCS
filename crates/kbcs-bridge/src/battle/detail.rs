@@ -276,7 +276,75 @@ pub fn damage(
     if code == 0 { Ok(out) } else { Err(code) }
 }
 
+#[derive(Serialize)]
+pub struct ActionFrame {
+    pub clip: i32,
+    pub pose: i32,
+    pub hit: i32,
+    pub effects: Vec<super::Visual>,
+}
+
+pub fn action(
+    profile: &Profile,
+    environment: &actor::Environment,
+    conditions: &Conditions,
+    waves: &actor::WaveRules,
+    areas: &actor::AreaRules,
+    seed: u32,
+    effects: u32,
+) -> Result<Vec<ActionFrame>, u32> {
+    // 一時的なC++側の描画配列はコールバックの呼び出し中にコピーする。
+    unsafe extern "C" fn append(
+        user: *mut std::ffi::c_void,
+        clip: i32,
+        pose: i32,
+        hit: i32,
+        visuals: *const super::Visual,
+        count: i32,
+    ) {
+        let effects = if count > 0 {
+            unsafe { std::slice::from_raw_parts(visuals, count as usize) }.to_vec()
+        } else {
+            Vec::new()
+        };
+        let frames = unsafe { &mut *user.cast::<Vec<ActionFrame>>() };
+        frames.push(ActionFrame {
+            clip,
+            pose,
+            hit,
+            effects,
+        });
+    }
+    let mut frames = Vec::new();
+    let status = unsafe {
+        kbcs_core_unit_detail_action(
+            profile,
+            environment,
+            conditions,
+            waves,
+            areas,
+            seed,
+            effects,
+            append,
+            (&mut frames as *mut Vec<ActionFrame>).cast(),
+        )
+    };
+    if status == 0 { Ok(frames) } else { Err(status) }
+}
+
 unsafe extern "C" {
+    fn kbcs_core_unit_detail_action(
+        profile: *const Profile,
+        environment: *const actor::Environment,
+        conditions: *const Conditions,
+        waves: *const actor::WaveRules,
+        areas: *const actor::AreaRules,
+        seed: u32,
+        effects: u32,
+        sink: unsafe extern "C" fn(*mut std::ffi::c_void, i32, i32, i32, *const super::Visual, i32),
+        user: *mut std::ffi::c_void,
+    ) -> u32;
+
     fn kbcs_core_unit_detail_stats(
         profile: *const Profile,
         environment: *const actor::Environment,

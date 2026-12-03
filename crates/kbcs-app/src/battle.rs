@@ -110,6 +110,41 @@ fn inputs() -> Result<Value> {
         include_str!("../../kbcs-data/resources/battle-inputs.json").trim_start_matches('\u{feff}'),
     )?)
 }
+fn secondary_rules(constants: &Value) -> Result<(actor::WaveRules, actor::AreaRules)> {
+    let parameter = |key: &str| integer(&constants["parameters"][key]);
+    let clock_length =
+        |address: &str, index: usize| integer(&constants["clocks"][address]["lengths"][index]);
+    let waves = actor::WaveRules {
+        small_interval: parameter("battle_wave_s_inter")?,
+        small_start: parameter("battle_wave_s_frame1")?,
+        small_end: parameter("battle_wave_s_frame2")?,
+        motion_frames: [clock_length("0x30d8", 0)?, clock_length("0x3148", 0)?],
+        game_mode: 0,
+    };
+    let areas = actor::AreaRules {
+        summon_sound_frame: parameter("battle_demon_summon_se_frame")?,
+        summon_frame: parameter("battle_demon_summon_frame")?,
+        summon_motion: [clock_length("0x29d8", 0)?, clock_length("0x2a10", 0)?],
+        explosion_frames: [
+            parameter("battle_explosion_frame1")?,
+            parameter("battle_explosion_frame2")?,
+            parameter("battle_explosion_frame3")?,
+            parameter("battle_explosion_frame4")?,
+        ],
+        explosion_widths: [
+            parameter("battle_explosion_width1")?,
+            parameter("battle_explosion_width2")?,
+            parameter("battle_explosion_width3")?,
+        ],
+        explosion_damage: [
+            parameter("battle_explosion_damage1")?,
+            parameter("battle_explosion_damage2")?,
+            parameter("battle_explosion_damage3")?,
+        ],
+    };
+    Ok((waves, areas))
+}
+
 // 原本のatoi同様、整数接頭辞の後の注記を値へ含めない。
 fn cells(raw: &[String]) -> Result<Vec<i32>> {
     raw.iter()
@@ -401,6 +436,7 @@ impl Session {
         };
         let clock_length =
             |address: &str, index: usize| integer(&constants["clocks"][address]["lengths"][index]);
+        let (waves, areas) = secondary_rules(&constants)?;
         let mut clock = actor::Clock {
             encoded: [0; 4],
             plain: [0; 4],
@@ -837,34 +873,8 @@ impl Session {
             state: start.state,
             clock,
             hit,
-            areas: actor::AreaRules {
-                summon_sound_frame: parameter("battle_demon_summon_se_frame")?,
-                summon_frame: parameter("battle_demon_summon_frame")?,
-                summon_motion: [clock_length("0x29d8", 0)?, clock_length("0x2a10", 0)?],
-                explosion_frames: [
-                    parameter("battle_explosion_frame1")?,
-                    parameter("battle_explosion_frame2")?,
-                    parameter("battle_explosion_frame3")?,
-                    parameter("battle_explosion_frame4")?,
-                ],
-                explosion_widths: [
-                    parameter("battle_explosion_width1")?,
-                    parameter("battle_explosion_width2")?,
-                    parameter("battle_explosion_width3")?,
-                ],
-                explosion_damage: [
-                    parameter("battle_explosion_damage1")?,
-                    parameter("battle_explosion_damage2")?,
-                    parameter("battle_explosion_damage3")?,
-                ],
-            },
-            waves: actor::WaveRules {
-                small_interval: parameter("battle_wave_s_inter")?,
-                small_start: parameter("battle_wave_s_frame1")?,
-                small_end: parameter("battle_wave_s_frame2")?,
-                motion_frames: [clock_length("0x30d8", 0)?, clock_length("0x3148", 0)?],
-                game_mode: 0,
-            },
+            areas,
+            waves,
             castle_hp: [
                 integer(&snapshot["castle"]["maximum"])?,
                 integer(&stage["castleHealth"])?,

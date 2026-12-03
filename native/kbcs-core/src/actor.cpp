@@ -122,7 +122,7 @@ struct Context {
  const KbcsActorRetirement *retirement=nullptr;
  KbcsActorRetirementResult *retirementResult=nullptr;
  int32_t intentBlocked=0;
- KbcsActorAttackSink attackSink=nullptr;void *attackUser=nullptr;int32_t attackEmitted=0;
+ KbcsActorAttackSink attackSink=nullptr;void *attackUser=nullptr;int32_t attackEmitted=0;bool previewHit=false;
  int limit() const {return actorCount(actors);}
  void selectAttack(int32_t side,int32_t slot,int32_t hit);
  int enemyCredit(int side,int slot){
@@ -319,6 +319,13 @@ int32_t n_00aa68ec(Context &c,int32_t,int32_t,int32_t,int32_t){
 #include "actor_generated.inc"
 
 void Context::selectAttack(int32_t side,int32_t slot,int32_t hit){
+ if(previewHit){
+  // 解析ビューでは命中後の発生処理だけ呼び、実際に被弾する個体は作らない。
+  KbcsActorAttackSelection selection{};selection.side=side;selection.slot=slot;selection.hit=hit;
+  const auto code=attackSink(attackUser,actors,&seed,&selection);
+  if(code||!seed)throw AttackFailure{code?code:1};
+  return;
+ }
  struct Target {int32_t slot,metric;};
  std::array<Target,51> regular{};std::vector<Target> extra;Target *candidates=regular.data();if(limit()>51){extra.resize(limit());candidates=extra.data();}int count=0;
  for(int target=0;target<actorEnd();++target){

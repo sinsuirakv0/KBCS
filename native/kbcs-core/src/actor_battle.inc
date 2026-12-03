@@ -74,6 +74,24 @@ void unitHitContext(KbcsActorHitContext &context,const KbcsBattleProfile &p,Kbcs
  targetOrbs(p.orbs,p.orb_count,mask,context.targeted_orbs);
 }
 }
+static uint32_t emitSecondaryAttacks(KbcsActor (*actors)[51],const KbcsActorEnvironment &env,
+ const KbcsActorAttackSelection &source,uint32_t &seed,KbcsActorWaves &waves,KbcsActorAreas &areas,
+ KbcsActorHitSink direct,void *user,uint32_t enabled){
+ KbcsActorEmission proc{};
+ auto code=kbcs_core_actor_emit_direct(actors,&env,&source,&seed,direct,user,&proc);
+ if(code)return code;
+ int32_t slot=-1;
+ code=kbcs_core_actor_emit_wave(actors,&env,&source,&proc,&waves,&seed,&slot);
+ if(code)return code;
+ if(slot>=0&&!(enabled&(1u<<(waves.records[slot].mini?1:0))))waves.records[slot]={};
+ KbcsActorAreaEmission area{};
+ code=kbcs_core_actor_emit_area(actors,&env,&source,&proc,&seed,&area);
+ if(code)return code;
+ if(!(enabled&(1u<<(area.surge.mini?3:2))))area.surge_present=0;
+ if(!(enabled&16u))area.explosion_present=0;
+ return kbcs_core_actor_areas_append(&areas,&area);
+}
+
 struct KbcsBattle {
  BattleInspector inspector;
  KbcsBattleRewardRules reward_rules=[]{KbcsBattleRewardRules r{};r.music[0]=-1;r.music[1]=-1;r.start_sound=-1;return r;}();KbcsBattleRewards rewards{};KbcsBattleEnding ending{};bool popup_release=false,ending_clicked=false;
@@ -304,11 +322,8 @@ struct KbcsBattle {
   const KbcsActorSecondaryHit hit{*call,0};return secondary(user,actors,random,&hit,applied);
  }
  static uint32_t attack(void *user,KbcsActor (*)[51],uint32_t*,const KbcsActorAttackSelection *selection){
-  auto &battle=*static_cast<KbcsBattle*>(user);KbcsActorEmission emission{};
-  battle.check(kbcs_core_actor_emit_direct(battle.actors,&battle.config.environment,selection,&battle.seed,direct,&battle,&emission));
-  int32_t slot;battle.check(kbcs_core_actor_emit_wave(battle.actors,&battle.config.environment,selection,&emission,&battle.waves,&battle.seed,&slot));
-  KbcsActorAreaEmission area{};battle.check(kbcs_core_actor_emit_area(battle.actors,&battle.config.environment,selection,&emission,&battle.seed,&area));
-  return kbcs_core_actor_areas_append(&battle.areas,&area);
+  auto &battle=*static_cast<KbcsBattle*>(user);
+  return emitSecondaryAttacks(battle.actors,battle.config.environment,*selection,battle.seed,battle.waves,battle.areas,direct,&battle,31);
  }
  void deathSurge(int side,int slot,bool unit_route,const KbcsBattleProfile &p,KbcsBattleScreenState &screen){
   auto &words=actorAt(actors,side,slot).words;
@@ -755,28 +770,34 @@ extern "C" uint32_t kbcs_core_battle_hud(const KbcsBattle *battle,const KbcsScen
  *out=value;return 0;
 }
 
+static void appendSecondaryVisuals(std::vector<KbcsBattleVisual> &list,const KbcsActor (*actors)[51],
+ const KbcsActorWaves &waves,const KbcsActorWaveSegments &segments,const KbcsActorAreas &areas,
+ const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules){
+  // 005d3910/005d3f6c/005d57d0。描画時計を戦闘時計から作り、RNGを消費しない。
+  for(int i=0;i<200;++i){const auto &wave=waves.records[i];if(wave.state<1||wave.state>2)continue;
+   const int side=wave.state-1,layer=actorAt(actors,side,wave.slot).words[5];
+   for(const auto &part:segments.records[i])if(part.frame){
+    const int offset=wave.side==2?160*5-540:0;
+    list.push_back({wave.mini?1:0,side,wave.slot,0,waveRules.motion_frames[wave.mini!=0]-1-part.frame,(part.x+offset)/10,460+layer*4,layer,{}});
+   }
+  }
+  for(const auto &entry:areas.surges){const auto &value=entry.record;const int start=15,period=value.level*20;int phase=0,frame=value.frame;
+   if(frame>=start){frame-=start;phase=frame<period?1:2;if(phase==2)frame-=period;}
+   const int layer=actorAt(actors,value.side,value.slot).words[5];list.push_back({value.mini?3:2,value.side,value.slot,phase,frame,value.x/10,460+layer*4,layer,{}});
+  }
+  for(const auto &value:areas.reflections){const int layer=actorAt(actors,value.side,value.slot).words[5];list.push_back({9,value.side,value.slot,0x29d8+value.side*0x38,value.frame,value.x/10,460+layer*4,layer,{}});}
+  for(const auto &entry:areas.explosions){const auto &value=entry.record;if(value.frame<0)continue;
+   const int phase=value.frame<areaRules.explosion_frames[0]?0:1,layer=actorAt(actors,value.side,value.slot).words[5];
+   list.push_back({4,value.side,value.slot,phase,value.frame-phase*areaRules.explosion_frames[0],value.x/10,460+layer*4,layer,{}});
+  }
+}
+
 extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattleVisual **out,int32_t *count){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
  if(!battle||!out||!count)return 1;
  try{
   auto &list=battle->visuals;list.clear();
-  // 005d3910/005d3f6c/005d57d0。描画時計を戦闘時計から作り、RNGを消費しない。
-  for(int i=0;i<200;++i){const auto &wave=battle->waves.records[i];if(wave.state<1||wave.state>2)continue;
-   const int side=wave.state-1,layer=actorAt(battle->actors,side,wave.slot).words[5];
-   for(const auto &part:battle->segments.records[i])if(part.frame){
-    const int offset=wave.side==2?160*5-540:0;
-    list.push_back({wave.mini?1:0,side,wave.slot,0,battle->config.waves.motion_frames[wave.mini!=0]-1-part.frame,(part.x+offset)/10,460+layer*4,layer});
-   }
-  }
-  for(const auto &entry:battle->areas.surges){const auto &value=entry.record;const int start=15,period=value.level*20;int phase=0,frame=value.frame;
-   if(frame>=start){frame-=start;phase=frame<period?1:2;if(phase==2)frame-=period;}
-   const int layer=actorAt(battle->actors,value.side,value.slot).words[5];list.push_back({value.mini?3:2,value.side,value.slot,phase,frame,value.x/10,460+layer*4,layer});
-  }
-  for(const auto &value:battle->areas.reflections){const int layer=actorAt(battle->actors,value.side,value.slot).words[5];list.push_back({9,value.side,value.slot,0x29d8+value.side*0x38,value.frame,value.x/10,460+layer*4,layer,{}});}
-  for(const auto &entry:battle->areas.explosions){const auto &value=entry.record;if(value.frame<0)continue;
-   const int phase=value.frame<battle->config.areas.explosion_frames[0]?0:1,layer=actorAt(battle->actors,value.side,value.slot).words[5];
-   list.push_back({4,value.side,value.slot,phase,value.frame-phase*battle->config.areas.explosion_frames[0],value.x/10,460+layer*4,layer});
-  }
+  appendSecondaryVisuals(list,battle->actors,battle->waves,battle->segments,battle->areas,battle->config.waves,battle->config.areas);
   for(int side=0;side<2;++side){const auto &w=actorAt(battle->actors,side,0).words;const int action=w[9],frame=w[10],x=w[3]/10+(side?-27:27),y=w[4]/10-160;
    const auto model=[&](int phase,int at,int px,int py,int sx=1000,int sy=1000){list.push_back({5,side,0,phase,at,px,py,0,{sx,sy}});};
    if(action==4||action==7)model(1,frame,w[3]/10+85,130);

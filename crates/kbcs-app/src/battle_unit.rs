@@ -396,6 +396,13 @@ pub(super) fn raw_attack(definition: &actor::Definition) -> [i32; 3] {
     ]
 }
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActionInput {
+    seed: u32,
+    effects: u32,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DetailInput {
     build_id: String,
@@ -423,6 +430,7 @@ pub(crate) struct DetailInput {
     #[serde(default)]
     attribute_summary: bool,
     hit: Option<battle::detail::Hit>,
+    action: Option<ActionInput>,
 }
 fn first_production() -> i32 {
     1
@@ -442,6 +450,12 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             && input.combo_forms.len() <= 5
             && input.form <= 3
             && input.talents.len() <= 32
+            && input.action.as_ref().is_none_or(|action| action.seed != 0
+                && action.effects <= 31
+                && !input.growth
+                && !input.all_levels
+                && !input.attribute_summary
+                && input.hit.is_none())
             && !(input.all_levels && (input.growth || input.hit.is_some()))
             && !(input.attribute_summary
                 && (input.all_levels || input.growth || input.hit.is_some())),
@@ -645,6 +659,31 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             price: unit_price(&definition, &member, if kind < 3 { kind } else { 1 }),
             definition,
         };
+        if let Some(action) = &input.action {
+            let manifest = kbcs_data::motions::manifest(
+                database,
+                region,
+                "unit",
+                input.unit_id,
+                effective.index,
+            )?;
+            for (index, clip) in ["00", "01", "02"].into_iter().enumerate() {
+                let model = crate::motion_pose::resource_model(&manifest, "body", clip)?;
+                [profile.motion.encoded[index], profile.motion.plain[index]] =
+                    native(model.clock_lengths())?;
+            }
+            let (waves, areas) = super::secondary_rules(&constants)?;
+            let frames = native(battle::detail::action(
+                &profile,
+                &env,
+                &conditions,
+                &waves,
+                &areas,
+                action.seed,
+                action.effects,
+            ))?;
+            return Ok(json!({"frames":frames}));
+        }
         apply_price_combos(
             &mut profile.price,
             form.unit_id as i32,

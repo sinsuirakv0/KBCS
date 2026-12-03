@@ -42,6 +42,16 @@ int detailCycle(Context &ctx,int slot,const KbcsActorMotion &motion,int animatio
  return cycle;
 }
 
+int detailTableCycle(Context &ctx,int slot,int animation,int interval){
+ const int hits=n_00a95b24(ctx,0,slot);
+ if(!hits)return 0;
+ int last=n_00a95bd0(ctx,0,slot,0);
+ for(int hit=1;hit<hits;++hit)last=std::max(last,int(n_00a95bd0(ctx,0,slot,hit)));
+ const auto cycle=std::max(int64_t(animation),int64_t(last)+interval-1);
+ if(cycle>INT32_MAX)throw AttackFailure{2};
+ return int(cycle);
+}
+
 void detailAbilities(Context &ctx,int slot,int32_t (&out)[30][4]){
  const auto get=[&](auto getter){return int32_t(getter(ctx,0,slot));};
  const auto resistance=[&](auto immune,auto rate){return get(immune)?100:get(rate);};
@@ -135,12 +145,7 @@ static uint32_t detailStats(const KbcsBattleProfile *profile,const KbcsActorEnvi
     const auto raw_wait=int64_t(interval)-1;
     *wait=int32_t(std::max(int64_t(0),raw_wait));
     result.animation=animation;
-    if(result.hit_count){
-     const auto last=*std::max_element(result.foreswings,result.foreswings+result.hit_count);
-     const auto cycle=std::max(int64_t(animation),last+raw_wait);
-     if(cycle>INT32_MAX)return 2;
-     result.cycle=int32_t(cycle);
-    }
+    result.cycle=detailTableCycle(ctx,slot,animation,interval);
    }else{
     result.animation=profile->motion.encoded[2]==-1?profile->motion.plain[2]:profile->motion.encoded[2];
     result.cycle=detailCycle(ctx,slot,profile->motion,result.animation,interval);
@@ -247,4 +252,69 @@ extern "C" uint32_t kbcs_core_unit_detail_estimate_variant(const KbcsBattleProfi
 }
 extern "C" uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,const KbcsActorHitContext *base_hit,const KbcsUnitDetailHit *options,KbcsUnitDetailDamage *out,KbcsUnitDetailBreakdown *trace){
  return kbcs_core_unit_detail_estimate_variant(profile,input,conditions,base_hit,options,0,100,out,trace);
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+ const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
+ uint32_t seed,uint32_t enabled,KbcsUnitActionSink frameSink,void *user){
+ if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!frameSink||profile->spawn.side)return 1;
+ try{
+  auto env=*input;KbcsActor actors[2][51]{};
+  const int slot=detailSpawn(*profile,env,*conditions,actors,seed);
+  ActorPool pool{actors,{},slot+1};ActorPoolScope scope(pool);
+  auto &words=actors[0][slot].words;
+  const int originX=words[3]/10,originY=words[4]/10+words[5]*4;
+  const auto &motion=profile->motion;
+  Context ctx{profile->definition,env,actors,profile->spawn,seed};
+  if(!n_00a95b24(ctx,0,slot))return 0;
+  const int interval=n_00a95c2c(ctx,0,slot);
+  const int animation=motion.encoded[2]==-1?motion.plain[2]:motion.encoded[2];
+  const int cycle=detailTableCycle(ctx,slot,animation,interval);
+  // 命中対象を置かず、選択した攻撃を開始する。
+  n_00a94274(ctx,0,slot,2);n_00a9478c(ctx,0,slot,0);
+  struct Preview {
+   const KbcsActorEnvironment &env;
+   uint32_t enabled;
+   KbcsActorWaves waves{};
+   KbcsActorAreas areas;
+   int hit=0;
+  } preview{env,enabled,{},{},0};
+  const auto attack=[](void *user,KbcsActor (*actors)[51],uint32_t *seed,const KbcsActorAttackSelection *selection)->uint32_t{
+   auto &state=*static_cast<Preview*>(user);
+   state.hit=selection->hit+1;
+   if(!state.enabled)return 0;
+   const auto direct=[](void*,KbcsActor (*)[51],uint32_t*,const KbcsActorDirectHit*,int32_t*)->uint32_t{return 0;};
+   return emitSecondaryAttacks(actors,state.env,*selection,*seed,state.waves,state.areas,direct,nullptr,state.enabled);
+  };
+  const auto secondary=[](void*,KbcsActor (*)[51],uint32_t*,const KbcsActorSecondaryHit*,int32_t*)->uint32_t{return 0;};
+  ctx.motion=&motion;ctx.previewHit=true;ctx.attackSink=attack;ctx.attackUser=&preview;
+  KbcsActorWaveSegments segments{};std::vector<KbcsBattleVisual> visuals;
+  frameSink(user,2,0,0,nullptr,0);
+  for(int frame=1;frame<100000;++frame){
+   preview.hit=0;
+   if(words[1]==2){
+    n_006d8584(ctx,0,0,slot);
+    if(words[1]!=2){n_00a94274(ctx,0,slot,1);n_00a9478c(ctx,0,slot,0);}
+   }else n_009f4688(ctx,0,0,0,slot);
+   if(enabled){
+    int32_t sounds=0;
+    for(int phase=0;phase<2;++phase){
+     const auto code=kbcs_core_actor_waves_step(phase,&preview.waves,&segments,actors,&env,waveRules,&seed,secondary,nullptr,&sounds);
+     if(code)return code;
+    }
+    for(int phase=0;phase<3;++phase){
+     const auto code=kbcs_core_actor_areas_step(&preview.areas,phase,actors,&env,areaRules,&seed,secondary,nullptr);
+     if(code)return code;
+    }
+   }
+   visuals.clear();
+   appendSecondaryVisuals(visuals,actors,preview.waves,segments,preview.areas,*waveRules,*areaRules);
+   for(auto &visual:visuals){visual.x-=originX;visual.y-=originY;}
+   const bool attacking=words[1]==2;
+   frameSink(user,attacking?2:1,words[2],preview.hit,visuals.data(),int32_t(visuals.size()));
+   if(!attacking&&frame>=cycle&&preview.areas.surges.empty()&&preview.areas.explosions.empty()&&
+      std::none_of(std::begin(preview.waves.records),std::end(preview.waves.records),[](const auto &wave){return wave.side||wave.state;}))return 0;
+  }
+  return 2;
+ }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
 }

@@ -91,6 +91,9 @@ typedef struct {
 } KbcsBattleConfig;
 /* kind: 0..4=二次攻撃、5=砲、6=独立演出、7=状態、8=衝撃波、9=反射待ち、10=死亡時烈波の魂。 */
 typedef struct {int32_t kind,side,slot,phase,frame,x,y,layer,root[2];} KbcsBattleVisual;
+typedef void (*KbcsUnitActionSink)(void*,int32_t,int32_t,int32_t,const KbcsBattleVisual*,int32_t);
+uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
+ const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionSink,void*);
 typedef struct { int32_t gauges[10][5],health[2][3];double anchors[2][2],scale;int32_t title[2],summons[10][5]; } KbcsBattleHud;
 // id >= 0: 再生、id < 0: ~idの音源を停止（00459bb4）。負の値は音源番号ではない。
 typedef struct {int32_t frame,id;} KbcsBattleSound;
