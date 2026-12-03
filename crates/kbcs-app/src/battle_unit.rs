@@ -528,7 +528,6 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     let mut damage = None;
     let mut samples = Vec::new();
     let mut profiles = Vec::new();
-    let mut motion = None;
     let levels = if input.growth || input.all_levels {
         1..=max_level
     } else {
@@ -564,22 +563,9 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &mut level_precision,
         )?;
         let full = !input.growth;
-        let timing = if full && input.hit.is_none() {
-            if motion
-                .as_ref()
-                .is_none_or(|(index, _)| *index != effective.index)
-            {
-                motion = Some((effective.index, detail_motion(database, region, effective)?));
-            }
-            actor::Motion {
-                ..motion.as_ref().unwrap().1
-            }
-        } else {
-            actor::Motion::default()
-        };
         let mut profile = battle::Profile {
             spawn: spawn_request(&member, &definition),
-            motion: timing,
+            motion: actor::Motion::default(),
             cost: 0,
             deployment_slot: 0,
             recharge: if full {
@@ -620,8 +606,14 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 options,
             ))?);
         } else {
-            let mut stats = native(battle::detail::stats(&profile, &env, &conditions, full))?;
             if full {
+                let animation = i32::try_from(effective.animation_length.unwrap_or(0))?;
+                let (mut stats, wait) = native(battle::detail::table_stats(
+                    &profile,
+                    &env,
+                    &conditions,
+                    animation,
+                ))?;
                 let selection =
                     equipment.selection(&equipment.eligibility(&member, effective, &talents)?);
                 let abilities = detail_abilities(&stats.abilities);
@@ -630,19 +622,24 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     .enumerate()
                     .filter_map(|(i, key)| (stats.targets & (1 << i) != 0).then_some(key))
                     .collect();
-                if input.all_levels {
+                let sample = input.all_levels.then(|| {
                     // 各Lvの実測値を保持し、体力・攻撃力を除いた同一プロフィールの転送をまとめる。
-                    let hp = std::mem::take(&mut stats.hp);
-                    let attacks = std::mem::take(&mut stats.attacks);
-                    let entry = json!({"stats":stats,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial"});
+                    (
+                        std::mem::take(&mut stats.hp),
+                        std::mem::take(&mut stats.attacks),
+                    )
+                });
+                let entry = json!({"stats":stats,"wait":wait,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial"});
+                if let Some((hp, attacks)) = sample {
                     if profiles.last() != Some(&entry) {
                         profiles.push(entry);
                     }
                     samples.push((hp, attacks, profiles.len() - 1));
                 } else {
-                    current = json!({"stats":stats,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets});
+                    current = entry;
                 }
             } else {
+                let stats = native(battle::detail::stats(&profile, &env, &conditions, false))?;
                 observed.push([
                     i64::from(stats.hp),
                     stats.attacks.into_iter().map(i64::from).sum(),
@@ -659,34 +656,6 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     Ok(json!({"current":current,"growth":observed,"damage":damage,"precision":precision}))
 }
 
-fn detail_motion(database: &Database, region: &str, form: &Form) -> Result<actor::Motion> {
-    let manifest =
-        kbcs_data::motions::resources(database, region, "unit", form.unit_id, form.index)?;
-    let body = &manifest["body"];
-    let mut motion = actor::Motion::default();
-    for clip in body["animations"].as_array().into_iter().flatten() {
-        let Some(index) = clip["key"]
-            .as_str()
-            .and_then(|key| key.parse::<usize>().ok())
-            .filter(|&i| i == 1 || i == 2)
-        else {
-            continue;
-        };
-        let Some(path) = clip["path"].as_str() else {
-            continue;
-        };
-        let model = super::load_model(
-            database,
-            body["cut"].as_str().context("分割原本なし")?,
-            body["model"].as_str().context("モデル原本なし")?,
-            Some(path),
-        )?;
-        let [encoded, plain] = native(model.clock_lengths())?;
-        motion.encoded[index] = encoded;
-        motion.plain[index] = plain;
-    }
-    Ok(motion)
-}
 // 生成個体から読んだ値を既存の図鑑表示のキー・単位へ変換する。
 fn detail_abilities(rows: &[[i32; 4]; 30]) -> Value {
     let probability = |i: usize| json!({"probability":rows[i][0]});

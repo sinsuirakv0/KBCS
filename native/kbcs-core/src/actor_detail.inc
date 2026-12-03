@@ -95,7 +95,7 @@ int detailHit(Context &ctx,KbcsActorHitContext &hit,KbcsActorClock &clock,KbcsAc
 }
 }
 
-extern "C" uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,int32_t timing,KbcsUnitDetailStats *out){
+static uint32_t detailStats(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,int32_t timing,int32_t animation,int32_t *wait,KbcsUnitDetailStats *out){
  if(!profile||!input||!conditions||!out||profile->spawn.side!=0||conditions->produced<0||conditions->produced>=INT32_MAX||profile->orb_count<0||profile->orb_count>8)return 1;
  try{
   auto env=*input;KbcsActor actors[2][51]{};uint32_t seed=1;
@@ -113,13 +113,36 @@ extern "C" uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile *profile
   if(timing){
    result.targets=unitTargets(ctx,profile->spawn.raw-2,profile->spawn.form);
    detailAbilities(ctx,slot,result.abilities);
-   result.animation=profile->motion.encoded[2]==-1?profile->motion.plain[2]:profile->motion.encoded[2];
-   result.cycle=detailCycle(ctx,slot,profile->motion,result.animation,n_00a95c2c(ctx,0,slot));
+   const auto interval=int32_t(n_00a95c2c(ctx,0,slot));
+   if(wait){
+    // 生成個体の攻撃間隔はフレーム換算済み。図鑑の待機はそこから1F引く。
+    const auto raw_wait=int64_t(interval)-1;
+    *wait=int32_t(std::max(int64_t(0),raw_wait));
+    result.animation=animation;
+    if(result.hit_count){
+     const auto last=*std::max_element(result.foreswings,result.foreswings+result.hit_count);
+     const auto cycle=std::max(int64_t(animation),last+raw_wait);
+     if(cycle>INT32_MAX)return 2;
+     result.cycle=int32_t(cycle);
+    }
+   }else{
+    result.animation=profile->motion.encoded[2]==-1?profile->motion.plain[2]:profile->motion.encoded[2];
+    result.cycle=detailCycle(ctx,slot,profile->motion,result.animation,interval);
+   }
    result.cost=unitPrice(*profile,productionOrb(conditions->produced,conditions->production_kind,conditions->production_period));
    result.recharge=unitWait(*profile,actors[0][slot],profile->recharge,productionOrb(conditions->produced+1,conditions->production_kind,conditions->production_period));
   }
   *out=result;return 0;
  }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,int32_t timing,KbcsUnitDetailStats *out){
+ return detailStats(profile,input,conditions,timing,0,nullptr,out);
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_table_stats(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,int32_t animation,int32_t *wait,KbcsUnitDetailStats *out){
+ if(!wait||animation<0)return 1;
+ return detailStats(profile,input,conditions,1,animation,wait,out);
 }
 
 extern "C" uint32_t kbcs_core_unit_detail_damage(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,const KbcsActorHitContext *base_hit,const KbcsUnitDetailHit *options,KbcsUnitDetailDamage *out){

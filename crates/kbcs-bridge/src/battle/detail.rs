@@ -79,6 +79,31 @@ pub fn stats(
     if code == 0 { Ok(out) } else { Err(code) }
 }
 
+pub fn table_stats(
+    profile: &Profile,
+    environment: &actor::Environment,
+    conditions: &Conditions,
+    animation: i32,
+) -> Result<(Stats, i32), u32> {
+    let mut stats = Stats::default();
+    let mut wait = 0;
+    let code = unsafe {
+        kbcs_core_unit_detail_table_stats(
+            profile,
+            environment,
+            conditions,
+            animation,
+            &mut wait,
+            &mut stats,
+        )
+    };
+    if code == 0 {
+        Ok((stats, wait))
+    } else {
+        Err(code)
+    }
+}
+
 pub fn damage(
     profile: &Profile,
     environment: &actor::Environment,
@@ -106,6 +131,14 @@ unsafe extern "C" {
         environment: *const actor::Environment,
         conditions: *const Conditions,
         timing: i32,
+        out: *mut Stats,
+    ) -> u32;
+    fn kbcs_core_unit_detail_table_stats(
+        profile: *const Profile,
+        environment: *const actor::Environment,
+        conditions: *const Conditions,
+        animation: i32,
+        wait: *mut i32,
         out: *mut Stats,
     ) -> u32;
     fn kbcs_core_unit_detail_damage(

@@ -9,6 +9,7 @@ import {createLevelControl} from './src/shared/browser/level-control.js';
 import {createDamageCalculator} from './damage-calculator.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
 import {comparisonHtml} from './src/features/units/view.js';
+import {stageDetailUrl} from './src/features/stages/model.js';
 import {createComboBuilder} from './src/features/units/combo-builder.js';
 import {isStatCombo} from './src/features/units/combo-model.js';
 import {saveElementImage} from './src/shared/browser/capture.js';
@@ -37,10 +38,13 @@ function progressionHtml(value){
   else if(description&&!/^Lv\d+で進化$/.test(description)&&!/^合計Lv\d+到達後\n必要数のXP、(?:マタタビ|獣石)を使用で進化$/.test(description))lines.push('<li class="unit-description">'+escapeHtml(description)+'</li>');
   const materials=[...(value.level>0?['合計Lv'+value.level]:[]),...(value.xp>0?['XP '+formatNumber(value.xp)]:[]),...(value.materials||[]).map(item=>'<span class="unit-material" title="'+escapeHtml(item.name)+'">'+(item.icon?'<img src="'+escapeHtml(database.imageBase+item.icon)+'" alt="'+escapeHtml(item.name)+'" loading="lazy">':escapeHtml(item.name))+'×'+item.count+'</span>')];
   if(materials.length)lines.push('<li>'+materials.join(' / ')+'</li>');
-  if(value.stages.length)lines.push('<li>'+(value.stages.length>1?'対象ステージ（いずれか）：':'対象ステージ：')+'<ul>'+value.stages.map(stage=>{
-    const label=escapeHtml((stage.series?stage.series+' / ':'')+stage.mapName+'「'+stage.stageName+'」の報酬');
-    return '<li>'+(stage.map>=0&&stage.map<1000?'<a href="/pages/stage-detail/?map=N'+String(stage.map).padStart(3,'0')+'&stage='+stage.stage+'">'+label+'</a>':label)+'</li>';
-  }).join('')+'</ul></li>');
+  const stageLink=stage=>{
+    const label=escapeHtml((stage.series?stage.series+' / ':'')+stage.mapName+'「'+stage.stageName+'」');
+    return stage.mapKey?'<a href="'+escapeHtml(stageDetailUrl({map:stage.mapKey,index:stage.stage}))+'">'+label+'</a>':label;
+  };
+  if(value.unlockStages?.length)lines.push('<li>進化の解放：'+value.unlockStages.map(stage=>stageLink(stage)+'をクリア').join(' / ')+'</li>');
+  if(value.stages.length)lines.push('<li>'+(value.stages.length>1?'対象ステージ（いずれか）：':'対象ステージ：')+'<ul>'+value.stages.map(stage=>
+    '<li>'+stageLink(stage)+'の報酬</li>').join('')+'</ul></li>');
   return lines.length?'<ul class="unit-progression">'+lines.join('')+'</ul>':'条件の記載なし';
 }
 
@@ -57,6 +61,32 @@ function sheet(form){
       information('<div class="unit-talent-label">本能<div id="unit-orb-host"></div></div>','<div id="unit-talent-host"></div>'):'')+
     information('リンク','<a href="/pages/unit-motion/?id='+unit.id+'&form='+form.code+'">モーション</a>'),
     {detail:true,showLevel:last});
+}
+
+function renderSheets(){
+  const host=element('unit-form-sheets'),first=host.firstElementChild;
+  const markup=document.createElement('template');
+  markup.innerHTML=unit.forms.slice().reverse().map(sheet).join('');
+  if(first){
+    // ドラッグ中も先頭表の見出し行を保持し、レベル操作のDOMを移動させない。
+    const next=markup.content.firstElementChild;
+    first.tBodies[0].replaceWith(next.tBodies[0]);
+    next.remove();
+    while(first.nextElementSibling)first.nextElementSibling.remove();
+  }
+  host.append(markup.content);
+  if(!first){
+    element('unit-sheet-level').append(element('unit-detail-level-readout'));
+    element('unit-detail-capture').disabled=false;
+  }
+}
+
+function selectForm(form){
+  growthForm=form;
+  const capture=element('unit-detail-capture');
+  capture.dataset.capture='unit-sheet-'+form.code;
+  capture.title=form.name+'の表を画像保存';
+  growthPanel?.update();
 }
 
 // ステータス本能は、img015の能力別アイコンを参照する。
@@ -119,10 +149,10 @@ async function render(){
     element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;return;
   }
   const focused=document.activeElement;
-  const movable=['unit-detail-level-readout','unit-talent-controls','unit-detail-orbs'].map(element);
+  const movable=['unit-talent-controls','unit-detail-orbs'].map(element);
   element('unit-talent-staging').append(...movable);
-  element('unit-form-sheets').innerHTML=unit.forms.slice().reverse().map(sheet).join('');
-  for(const [index,id] of ['unit-sheet-level','unit-talent-host','unit-orb-host'].entries())element(id)?.append(movable[index]);
+  renderSheets();
+  for(const [index,id] of ['unit-talent-host','unit-orb-host'].entries())element(id)?.append(movable[index]);
   if(focused?.isConnected&&focused!==document.body&&focused!==document.activeElement)focused.focus({preventScroll:true});
   element('unit-form-sheets').classList.toggle('is-expanded',element('detail-expanded').checked);
   updateTalents();
@@ -145,7 +175,7 @@ function raiseTalentLevel(){
 try{
   database=await loadUnitDatabase();unit=database.units.find(unit=>unit.id===Number(params.get('id')||0));if(!unit)throw Error('キャラが見つかりません');
   const selected=unit.forms.find(form=>form.code===params.get('form'))||unit.forms.at(-1);
-  growthForm=selected;
+  selectForm(selected);
   calculator=createUnitDetailCalculation(database,unit);
   orbs.orbs=Array.isArray(restored.orbs)?restored.orbs.slice(0,unit.orbSlots).map(id=>Number.isInteger(id)&&id>=0?id:null):[];
   element('detail-chapter').value=Math.trunc(settings.chapter);
@@ -170,7 +200,7 @@ try{
   talentFields();
   element('unit-summary').textContent='上限'+unit.maxLevel+'+'+unit.plusLevel+' ('+maxLevel+')';
   element('unit-form-tabs').innerHTML=unit.forms.map(form=>'<a href="#unit-sheet-'+form.code+'" data-form="'+form.index+'"'+(form.index===selected.index?' aria-current="true"':'')+'>'+imageHtml(database,form,32,25)+'<span>'+escapeHtml(form.name)+'<small>第'+(form.index+1)+'形態</small></span></a>').join('');
-  element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link){for(const item of element('unit-form-tabs').children)item.removeAttribute('aria-current');link.setAttribute('aria-current','true');growthForm=unit.forms.find(form=>form.index===Number(link.dataset.form));growthPanel?.update();}});
+  element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link){for(const item of element('unit-form-tabs').children)item.removeAttribute('aria-current');link.setAttribute('aria-current','true');selectForm(unit.forms.find(form=>form.index===Number(link.dataset.form)));}});
   const combos=unit.combos.map(id=>database.combos.find(combo=>combo.id===id)).filter(Boolean);
   element('unit-combo-section').hidden=!combos.length;
   element('unit-combo-summary').textContent='にゃんコンボ（'+combos.length+'）';

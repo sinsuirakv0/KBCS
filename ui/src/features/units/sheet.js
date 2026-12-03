@@ -2,6 +2,16 @@
 const cells=(label,value)=>'<th scope="row">'+label+'</th><td class="unit-value">'+escapeHtml(value)+'</td>';
 export const unitInformationRow=(label,html,extra=false)=>'<tr'+(extra?' class="unit-extra"':'')+'><th scope="row">'+label+'</th><td colspan="5" class="unit-information">'+html+'</td></tr>';
 const information=unitInformationRow;
+const attackShare=new Intl.NumberFormat('ja-JP',{style:'percent',maximumFractionDigits:1});
+function attackDetails(form,stats,time,detail){
+  const entries=stats.attacks.map((damage,index)=>{
+    const range=form.hitRanges?.[index],ability=form.abilityHits?.[index];
+    const share=detail&&stats.attack>0?' ('+attackShare.format(damage/stats.attack)+')':'';
+    const fields=[formatNumber(damage)+share,'発生 '+time(form.foreswings[index]),...(range?['範囲 '+range.join('〜')]:[]),...(ability==null?[]:['攻撃時の特性 '+(ability?'有効':'無効')])];
+    return '<li>'+escapeHtml(fields.join(' / '))+'</li>';
+  });
+  return '<ol class="unit-hit-details">'+entries.join('')+'</ol>';
+}
 function abilityRows(database,abilities,seconds){
   const groups={特性:[],耐性:[],無効:[]};
   for(const ability of abilities){
@@ -40,22 +50,26 @@ export function unitSheetHtml(database,unit,profile,settings,extraRows='',{detai
   const normalAbilities=detail?'':abilitiesHtml(database,abilities,settings.seconds);
   const rarity=rarityIconHtml(database,unit)+(unit.isSpirit?'・精霊':'');
   const portrait=imageHtml(database,form,56,43);
-  return '<table class="unit-sheet" id="unit-sheet-'+form.code+'"><colgroup><col><col><col><col><col><col></colgroup><tbody>'+
-    (showLevel?'<tr class="unit-sheet-level-row"><td colspan="6" id="unit-sheet-level"></td></tr>':'')+
+  const multiple=stats.attacks.length>1;
+  const showRanges=form.ranges.length&&!(detail&&multiple&&form.hitRanges?.slice(0,stats.attacks.length).some(Boolean));
+  const castle=detail&&Number.isFinite(form.castleRange)&&form.castleRange!==form.range&&form.castleRange!==stats.range;
+  const range=formatNumber(stats.range)+(castle?'/'+formatNumber(form.castleRange):'');
+  return '<table class="unit-sheet" id="unit-sheet-'+form.code+'"><colgroup><col><col><col><col><col><col></colgroup>'+
+    (showLevel?'<thead><tr class="unit-sheet-level-row"><td colspan="6" id="unit-sheet-level"></td></tr></thead>':'')+'<tbody>'+
     '<tr><th class="unit-id">'+String(unit.id).padStart(3,'0')+'-'+(form.index+1)+'</th><th colspan="3" class="unit-form-name"><h2>'+escapeHtml(form.name)+'</h2></th>'+
-    (detail?'<td colspan="2"><div class="unit-rarity"><button type="button" data-capture="unit-sheet-'+form.code+'">画像保存</button>'+
-      '<div><span class="unit-rarity-label">レアリティ</span> '+rarity+'</div></div></td>':'<td colspan="2">'+rarity+'</td>')+'</tr>'+
+    '<td colspan="2">'+(detail?'<span class="unit-rarity-label">レアリティ</span> ':'')+rarity+'</td></tr>'+
     '<tr>'+(detail?'<th scope="row" class="unit-attack-trait-label">攻撃特性</th>':'')+
     '<td '+(detail?'':'colspan="2" ')+'rowspan="3" class="unit-portrait">'+portrait+'</td>'+
     cells('体力',formatNumber(stats.hp))+cells('KB',formatNumber(stats.knockbacks))+'</tr>'+
     '<tr>'+(detail?'<td rowspan="2" class="unit-attack-traits">'+attackTraits+'</td>':'')+
     cells('攻撃力',formatNumber(stats.attack))+cells('速度',formatNumber(stats.speed))+'</tr>'+
-    '<tr>'+cells('DPS',formatNumber(stats.dps))+cells('射程',formatNumber(stats.range))+'</tr>'+
+    '<tr>'+cells('DPS',formatNumber(stats.dps))+cells(castle?'射程/城感知':'射程',range)+'</tr>'+
     '<tr>'+cells('コスト',formatNumber(stats.cost))+cells('攻撃頻度',time(stats.attackCycle))+cells('攻撃発生',time(stats.foreswing))+'</tr>'+
-    '<tr>'+cells('再生産',time(stats.respawn))+cells('待機時間',time(stats.attackCycle==null?null:stats.attackCycle-form.foreswings.at(-1)))+cells('攻撃後',time(stats.backswing))+'</tr>'+
+    '<tr>'+cells('再生産',time(stats.respawn))+cells('待機時間',time(detail?stats.wait:stats.attackCycle==null?null:stats.attackCycle-form.foreswings.at(-1)))+cells('攻撃後',time(stats.backswing))+'</tr>'+
     (form.targets.length?information('対象',form.targets.map(key=>propertyIconHtml(database,key,database.targets.find(target=>target.key===key)?.label||key)).join(' ')):'')+
     (detail?abilityRows(database,abilities,settings.seconds):
       information('攻撃特性',attackTraits)+information('特性',normalAbilities?'<ul class="unit-abilities">'+normalAbilities+'</ul>':'なし'))+
-    (form.ranges.length?information('攻撃範囲',escapeHtml(form.ranges.map(range=>range.join('〜')).join(' / '))):'')+
-    (stats.attacks.length>1?information('連続攻撃',stats.attacks.map((attack,index)=>escapeHtml(formatNumber(attack)+'（発生 '+time(form.foreswings[index])+'）')).join(' / ')):'')+extraRows+'</tbody></table>';
+    (showRanges?information('攻撃範囲',escapeHtml(form.ranges.map(range=>range.join('〜')).join(' / '))):'')+
+    (multiple?information('連続攻撃',attackDetails(form,stats,time,detail)):'')+
+    (detail&&stats.attackWait!=null?information('攻撃待機',escapeHtml(time(stats.attackWait)),true):'')+extraRows+'</tbody></table>';
 }
