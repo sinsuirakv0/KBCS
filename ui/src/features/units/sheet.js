@@ -1,4 +1,4 @@
-﻿import {abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml} from './view.js';
+﻿import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml} from './view.js';
 export const unitStatHelp={
   体力:'合計Lv、お宝、にゃんコンボ、本能などを反映した最大体力です。',
   攻撃力:'各段のダメージを合計した攻撃力です。相手の属性に応じる特性はダメージ計算で反映します。',
@@ -32,8 +32,7 @@ function abilityRows(database,abilities,seconds){
   const groups={特性:[],耐性:[],無効:[]};
   for(const ability of abilities){
     const {key,label,resistance,probability,duration,level,percent,health,power,range}=ability;
-    const immune=resistance>=100||(resistance==null&&key.endsWith('-immune'));
-    const resist=!immune&&(resistance>0||key.endsWith('-resist'));
+    const group=abilityGroup(ability),resist=group==='耐性';
     const name=resist?label.replace(/無効$/,'耐性'):label;
     const values=[];
     if(resist&&resistance>0)values.push(resistance+'%カット');
@@ -49,7 +48,7 @@ function abilityRows(database,abilities,seconds){
     if(factors.length)values.push(factors.join(' / '));
     const text=escapeHtml(name)+(values.length?'<span class="unit-ability-values">（'+escapeHtml(values.join('・'))+'）</span>':'');
     const content=key==='spirit'?'<a href="/pages/unit-detail/?id='+ability.unitId+'">'+text+'</a>':text;
-    groups[immune?'無効':resist?'耐性':'特性'].push('<li>'+abilityIconHtml(database,ability,seconds)+'<span>'+content+'</span></li>');
+    groups[group].push('<li>'+abilityIconHtml(database,ability,seconds)+'<span>'+content+'</span></li>');
   }
   return Object.entries(groups).map(([label,items])=>items.length?
     information(label,'<ul class="unit-abilities unit-ability-list">'+items.join('')+'</ul>'):'').join('')||
@@ -67,10 +66,10 @@ function traitMultipliers({key,power,resistance,percent,support}){
   const [attack,health]=traitFactors[key]??[];
   const factors=[];
   if(attack||power!=null)factors.push('攻撃'+(attack??factorNumber.format(power/100))+'倍');
-  if(health)factors.push('実質体力'+health+'倍');
+  if(health)factors.push('体力'+health+'倍');
   if(key==='weaken'&&percent!=null)factors.push('相手の攻撃'+factorNumber.format(percent/100)+'倍');
   if(['wave-immune','surge-immune','blast-immune','toxic-immune'].includes(key)&&resistance>0&&resistance<100)
-    factors.push('実質体力'+factorNumber.format(100/(100-resistance))+'倍');
+    factors.push('体力'+factorNumber.format(100/(100-resistance))+'倍');
   return factors;
 }
 // 表の構造・画像・特性の描画は詳細ページと編成で共用する。

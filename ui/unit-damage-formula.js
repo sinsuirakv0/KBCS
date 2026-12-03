@@ -58,6 +58,7 @@ export function damageFormulaHtml(database,label,formula,orbIcon){
 }
 
 export function defenseFormulaHtml(database,hp,steps,effectiveHp,orbIcon){
-  const expression=effectiveHp==null?'無効 / 実質体力 ∞':steps.length?'round('+value(hp)+steps.map(step=>' ÷ '+factor(database,step,orbIcon)).join('')+') ＝ '+value(effectiveHp):value(hp);
-  return '<section class="unit-formula"><h4>実質体力</h4><p>'+expression+'</p></section>';
+  if(effectiveHp==null)return '';
+  const expression=steps.length?'round('+value(hp)+steps.map(step=>' ÷ '+factor(database,step,orbIcon)).join('')+') ＝ '+value(effectiveHp):value(hp);
+  return '<section class="unit-formula"><h4>体力</h4><p>'+expression+'</p></section>';
 }

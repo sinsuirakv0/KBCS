@@ -198,6 +198,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .unit-estimate-factors,.unit-estimate-results { display:flex; flex-wrap:wrap; gap:4px 14px; }
 .unit-estimate-factors { color:var(--color-muted); }
 .unit-estimate-results strong { font-size:1.12em; }
+.unit-estimate-hits { color:var(--color-muted); }
 .unit-formula-effect { display:inline-flex; align-items:center; gap:3px; vertical-align:middle; }
 .unit-estimate-orb-art { position:relative; display:inline-block; width:19px; height:19px; vertical-align:middle; }
 .unit-estimate-orb-art .unit-property-image { position:absolute; inset:0; }
@@ -221,6 +222,9 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 #unit-form-comparison .db-table thead th { position:sticky; top:0; z-index:1; background:var(--color-bg); }
 #unit-form-comparison .db-table .db-name a { display:flex; gap:6px; align-items:center; }
 #unit-form-comparison .unit-comparison-ability { text-align:start; vertical-align:middle; white-space:normal; }
+.unit-comparison-abilities { display:grid; gap:5px; margin:0; padding:4px 0; list-style:none; }
+.unit-comparison-abilities li { display:flex; align-items:flex-start; }
+.unit-comparison-abilities li .unit-property { flex-shrink:0; }
 .unit-comparison-ability .unit-property { margin-inline-end:4px; }
 .unit-comparison-tag { display:inline-block; margin:2px 0 2px 4px; padding:0 4px; border:1px solid currentColor; border-radius:3px; color:var(--color-accent); font-size:0.85em; }
 .unit-comparison-tag[data-change="removed"] { color:var(--color-muted); }

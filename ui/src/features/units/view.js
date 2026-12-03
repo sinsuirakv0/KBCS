@@ -7,6 +7,11 @@ export {unitImageUrl,imageHtml,handleUnitImages};
 
 export function rarityIconHtml(database,unit,size=42) {return propertyIconHtml(database,'rarity-'+unit.rarity,rarityName(unit),size);}
 
+export function abilityGroup({key,resistance}){
+  if(resistance>=100||(resistance==null&&key.endsWith('-immune')))return '無効';
+  return resistance>0||key.endsWith('-resist')?'耐性':'特性';
+}
+
 export function abilitiesHtml(database, abilities, seconds) {
   return abilities.filter(ability => ability.key !== "multi-hit").map(ability => {
     const values = [];
@@ -33,19 +38,32 @@ export function comparisonHtml(database, entries, settings, {formChanges=false}=
 
 function comparisonAbilities(database,rows,seconds){
   const traits=rows.map(({form})=>new Map(form.abilities.map(ability=>[ability.key,ability])));
-  const labels=new Map(traits.flatMap(map=>[...map].map(([key,ability])=>[key,ability.label??key])));
   const targets=rows.map(({form})=>form.targets.join(','));
   const tag=(kind,label)=>' <span class="unit-comparison-tag" data-change="'+kind+'">'+label+'</span>';
   const targetsRow='<tr><th scope="row">対象</th>'+rows.map(({form},index)=>'<td class="unit-comparison-ability">'+
     (form.targets.map(key=>propertyIconHtml(database,key,database.targets.find(target=>target.key===key)?.label??key,17,false)).join('')||'—')+
     (index>0&&targets[index]!==targets[index-1]?tag('changed','変更'):'')+'</td>').join('')+'</tr>';
-  return targetsRow+[...labels].map(([key,label])=>'<tr><th scope="row">'+escapeHtml(label)+'</th>'+traits.map((map,index)=>{
-    const ability=map.get(key),prev=traits[index-1]?.get(key);
-    const text=ability&&abilityText(ability,seconds);
-    const change=!index?'':!ability&&prev?tag('removed','削除'):ability&&!prev?tag('added','追加'):
-      (ability&&abilityText(ability,false)!==abilityText(prev,false)?tag('changed','変更'):'');
-    return '<td class="unit-comparison-ability">'+(ability?abilityIconHtml(database,ability,seconds,17)+escapeHtml(text.split('：').slice(1).join('：')):'—')+change+'</td>';
-  }).join('')+'</tr>').join('');
+  const columns=traits.map((current,index)=>{
+    const previous=traits[index-1], groups={特性:[],耐性:[],無効:[]};
+    const entry=(ability,change)=>{
+      const {key}=ability,group=abilityGroup(ability);
+      const artwork=database.propertyAtlas.icons[key]||database.propertyImages?.[key]?abilityIconHtml(database,ability,seconds,17):'';
+      groups[group].push('<li>'+artwork+'<span>'+escapeHtml(abilityText(ability,seconds))+change+'</span></li>');
+    };
+    for(const [key,ability] of current){
+      const prev=previous?.get(key);
+      const change=!previous?'':!prev?tag('added','追加'):
+        abilityText(ability,false)!==abilityText(prev,false)?tag('changed','変更'):'';
+      entry(ability,change);
+    }
+    for(const [key,ability] of previous??[])if(!current.has(key))entry(ability,tag('removed','削除'));
+    return groups;
+  });
+  return targetsRow+['特性','耐性','無効'].map(label=>{
+    if(!columns.some(column=>column[label].length))return '';
+    return '<tr><th scope="row">'+label+'</th>'+columns.map(column=>'<td class="unit-comparison-ability">'+
+      (column[label].length?'<ul class="unit-comparison-abilities">'+column[label].join('')+'</ul>':'—')+'</td>').join('')+'</tr>';
+  }).join('');
 }
 
 export function rarityName(unit) { return rarityNames[unit.rarity] || "分類未登録"; }
