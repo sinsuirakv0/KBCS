@@ -16,12 +16,14 @@ pub struct Input {
     pub clip: String,
     pub frames: Vec<i32>,
     pub facing: i32,
+    #[serde(default)]
+    pub battle: bool,
 }
 impl Input {
     pub fn key(&self) -> String {
         format!(
-            "{}:{}:{}:{}:{}",
-            self.kind, self.id, self.form, self.resource, self.clip
+            "{}:{}:{}:{}:{}:{}",
+            self.kind, self.id, self.form, self.resource, self.clip, self.battle
         )
     }
 }
@@ -85,9 +87,12 @@ pub fn frames(model: Arc<Model>, input: &Input) -> Result<Value> {
     );
     let mut frames = BTreeMap::new();
     for frame in &input.frames {
-        let packets = model
-            .pose(*frame, false, true, input.facing)
-            .map_err(|code| anyhow::anyhow!("姿勢計算エラー: {code}"))?;
+        let packets = if input.battle && input.kind == "unit" {
+            model.pose_config(*frame, 0, input.facing)
+        } else {
+            model.pose(*frame, false, !input.battle, input.facing)
+        }
+        .map_err(|code| anyhow::anyhow!("姿勢計算エラー: {code}"))?;
         frames.insert(*frame, packets);
     }
     Ok(json!({"frames":frames,"core":"C++","ruleset":kbcs_bridge::ruleset_version()}))

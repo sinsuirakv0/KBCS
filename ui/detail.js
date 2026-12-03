@@ -7,6 +7,7 @@ import {readSimulationProfile} from './simulation-store.js';
 import {createUnitDetailEquipment} from './unit-detail-equipment.js';
 import {createLevelControl} from './src/shared/browser/level-control.js';
 import {createDamageCalculator} from './damage-calculator.js';
+import {createUnitActionPreview} from './src/features/motion/unit-action-preview.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
 import {comparisonHtml} from './src/features/units/view.js';
 import {stageDetailUrl} from './src/features/stages/model.js';
@@ -26,7 +27,7 @@ let damageCalculator;
 let levelFrame=0,damageTimer=0;
 
 let talentLevels={};
-let growthPanel,growthForm,readCombos,equipmentPicker;
+let growthPanel,growthForm,readCombos,equipmentPicker,actionPreview;
 const restore=key=>{try{const value=JSON.parse(params.get(key)||'{}');return value&&typeof value==='object'?value:{};}catch{return {};}};
 const restored={...restore('calc'),...restore('display')};
 const orbs={orbs:[]};
@@ -101,6 +102,7 @@ function selectForm(form){
   capture.dataset.capture='unit-sheet-'+form.code;
   capture.title=form.name+'の表を画像保存';
   growthPanel?.update();
+  actionPreview?.update();
   damageCalculator?.select(form);
 }
 
@@ -172,6 +174,7 @@ async function render(){
   equipmentPicker?.update(prepared.forms.at(-1).equipment);
   element('unit-form-comparison').innerHTML=comparisonHtml(database,prepared.forms.map(({form,stats})=>({unit,form,stats})),settings,{formChanges:true});
   growthPanel?.update();
+  actionPreview?.update();
   damageCalculator?.updateHealth();
   clearTimeout(damageTimer);
   if(damageCalculator)damageTimer=setTimeout(()=>damageCalculator.update(),90);
@@ -219,6 +222,13 @@ try{
     const peer=database.units.find(value=>value.id===member.id),form=peer?.forms[member.form];
     return form?'<a href="'+escapeHtml(unitDetailUrl(peer,form,settings))+'" title="'+escapeHtml(form.name)+'">'+imageHtml(database,form,40,31)+'<span>'+escapeHtml(form.name)+'・第'+(member.form+1)+'以上</span></a>':'<span>ID '+member.id+'・第'+(member.form+1)+'以上</span>';
   }).join('')+'</div></li>').join('');
+  actionPreview=createUnitActionPreview(element('unit-action-panel'),()=>{
+    const calculation=prepared,form=growthForm;
+    return calculation&&{
+      unitId:unit.id,form,profile:calculation.calculate(form),key:calculation.growthKey,
+      attack:(options,signal)=>calculation.action(form,options,signal),
+    };
+  });
   growthPanel=createUnitGrowth(()=>prepared&&{
     form:growthForm,level:prepared.calculate(growthForm).stats.level,key:prepared.growthKey,
     buildRows:()=>prepared.growth(growthForm),

@@ -133,7 +133,7 @@ export function initializeWorkspace(){
   }else if(page==='unit-detail'){
     move('#unit-form-tabs',left.content);
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','キャラ詳細の項目');left.content.append(outline);
-    for(const [id,label] of [['unit-growth-panel','成長'],['unit-form-comparison-panel','形態比較'],['unit-combo-section','にゃんコンボ'],['unit-source-panel','元データ']])addOutline(outline,id,label);
+    for(const [id,label] of [['unit-action-panel','キャラクター解析'],['unit-growth-panel','成長'],['unit-form-comparison-panel','形態比較'],['unit-combo-section','にゃんコンボ'],['unit-source-panel','元データ']])addOutline(outline,id,label);
     move('#unit-detail-settings',settingsGroup);
     move('#unit-capture-status',information);
   }else if(page==='tunit-detail'){

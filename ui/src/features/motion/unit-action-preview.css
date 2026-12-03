@@ -1,0 +1,13 @@
+#unit-action-panel .unit-action-controls{padding:4px 6px}
+#unit-action-panel .unit-action-controls .db-toolbar{padding:0;margin:4px 0 0}
+#unit-action-panel button[aria-pressed=true]{color:var(--color-accent);border-color:var(--color-accent)}
+.unit-action-scene{position:relative;min-width:0;background:#0c1422;border-block:var(--table-line)}
+.unit-action-scene canvas{display:block;width:100%;height:clamp(180px,36vh,360px);cursor:grab;touch-action:none}
+.unit-action-scene canvas:active{cursor:grabbing}
+.unit-action-scene [role=status]{position:absolute;inset:0;display:grid;place-items:center;padding:8px;text-align:center;pointer-events:none;background:#0c1422b0}
+.unit-action-scene [hidden]{display:none}
+.unit-action-clock{margin:5px 8px 0;padding:0 8px}
+.unit-action-clock input{width:100%;margin:0}
+.unit-action-hits{position:relative;height:10px;margin:0 8px}
+.unit-action-hits:empty{display:none}
+.unit-action-hits button{position:absolute;top:0;min-width:0;min-height:0;width:9px;height:7px;padding:0;transform:translateX(-50%);border:0;background:var(--color-accent)}
