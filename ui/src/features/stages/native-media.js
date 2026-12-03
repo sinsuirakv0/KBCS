@@ -29,18 +29,20 @@ function gradient(colors){
   }return gradients.get(key);
 }
 // UIは受け取った描画命令をGPUへ送る。姿勢・カメラ・背景の式は持たない。
-async function raster(canvas,result,direct,supplied){
+async function raster(canvas,result,direct,supplied,options={}){
   const paths=[...new Set(result.commands.filter(c=>c.texture>=0).map(c=>result.textures[c.texture]).filter(Boolean))];
   const loaded=new Map(await Promise.all(paths.map(async path=>{try{const cached=supplied?.get(path);if(cached)++imageHits;return [path,cached||await image(path)];}catch{return [path,null];}})));
+  if(options.isCurrent&&!options.isCurrent())return false;
   if(!direct&&(!renderer||renderer.gl.isContextLost())){if(renderer)renderers.delete(renderer);renderer=new NativeWebGLRenderer(document.createElement('canvas'));renderers.add(renderer);}
   const active=direct||renderer;
   if(active.gl.isContextLost())return false;
   if(active.canvas.width!==canvas.width)active.canvas.width=canvas.width;if(active.canvas.height!==canvas.height)active.canvas.height=canvas.height;
-  active.beginFrame(result.layout.viewport_width||960,640,[0,0,0,1]);
+  active.beginFrame(options.logicalWidth??(result.layout.viewport_width||960),options.logicalHeight??640,[0,0,0,1]);
   let batchTexture=null,batch=[];
   const flush=()=>{if(batch.length)active.drawPackets(batchTexture,batch);batch=[];};
   for(const command of result.commands){
-    const positions=command.points.subarray?command.points.subarray(0,command.count*2):command.points.slice(0,command.count*2);
+    let positions=command.points.subarray?command.points.subarray(0,command.count*2):command.points.slice(0,command.count*2);
+    if(options.projectPoint)positions=Array.from(positions,(value,index)=>options.projectPoint(value,index%2));
     if(command.texture===-2){flush();batchTexture=null;active.drawColorGeometry(positions,[...Array.from(command.colors.slice(0,3),v=>v/255),command.opacity],active.gl.TRIANGLE_FAN,command.blend);continue;}
     const texture=command.texture===-1?gradient(command.colors):loaded.get(result.textures[command.texture]);if(!texture)continue;
     const width=texture.naturalWidth||texture.width,height=texture.naturalHeight||texture.height;

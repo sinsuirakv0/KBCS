@@ -1,4 +1,5 @@
 ﻿import {decodeMotionProject,nativePackets} from './native-pose.js';
+import {actionProjection,createUnitActionOverlays} from './unit-action-overlays.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
 import {initializeSceneGestures} from '../stages/scene-controls.js';
 
@@ -21,13 +22,15 @@ async function request(path,body,signal){
 
 export function createUnitActionPreview(panel,read){
   const el=key=>panel.querySelector('[data-action-'+key+']');
-  const canvas=panel.querySelector('canvas'),modeButtons=[...panel.querySelectorAll('[data-action-mode]')];
+  const canvas=el('sprite'),modeButtons=[...panel.querySelectorAll('[data-action-mode]')];
   const options=el('options'),slider=el('frame'),play=el('play'),status=el('status');
   const projects=new Map(),enabled=new Set(effects.map(([key])=>key));
   let renderer,body,bodyForm,optionsKey,kb,attackFrames=[],duration=1;
   let mode='01',frame=0,offset=0,playing=false,loading=false,loadVersion=0,controller,updateTimer;
   let camera={zoom:1,center:0,y:0},lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
-  let attackKey;
+  let attackKey,geometry,geometryKey;
+  const overlays=createUnitActionOverlays(panel,schedulePaint);
+  const calculationKey=({key,form,profile})=>JSON.stringify([key,form.index,profile.stats.level]);
 
   function project(kind,id,form=0){
     const query=new URLSearchParams({kind,id,form}),key=query.toString();
@@ -117,15 +120,16 @@ export function createUnitActionPreview(panel,read){
       const width=canvas.clientWidth,height=canvas.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
       const pixelsWide=Math.round(width*ratio),pixelsHigh=Math.round(height*ratio);
       if(canvas.width!==pixelsWide||canvas.height!==pixelsHigh){canvas.width=pixelsWide;canvas.height=pixelsHigh;}
-      renderer??=new NativeWebGLRenderer(canvas);
-      renderer.beginFrame(width,height,[.047,.079,.133,1]);
-      const {zoom,center,y}=camera;
+      renderer??=new NativeWebGLRenderer(canvas,{alpha:true});
+      renderer.beginFrame(width,height,[0,0,0,0]);
+      const view=actionProjection(width,height,camera);
       instances.forEach((item,index)=>{
-        const x0=width/2+(item.x-center)*zoom,y0=height*.72+(item.y-y)*zoom;
+        const x0=view.x(item.x),y0=view.y(item.y);
         renderer.drawPackets(item.project.image,poses[index].map(packet=>({...packet,
-          positions:packet.positions.map((value,axis)=>(axis%2?y0:x0)+value*zoom),
+          positions:packet.positions.map((value,axis)=>(axis%2?y0:x0)+value*view.zoom),
         })));
       });
+      overlays.paint(view,[pixelsWide,pixelsHigh],pose,geometry,row);
     }catch(error){
       if(version===paintVersion){setPlaying(false);showStatus(error.message);}
     }finally{
@@ -144,7 +148,7 @@ export function createUnitActionPreview(panel,read){
     try{
       const packets=await nativePackets(body,pose.clip,pose.frame);
       if(version!==loadVersion)return;
-      const xs=[pose.x],ys=[pose.y,0];
+      const xs=[pose.x,...overlays.distances(geometry,attackFrames,pose.x)],ys=[pose.y,0];
       for(const {positions} of packets)positions.forEach((value,index)=>{
         if(index%2)ys.push(value+pose.y);else xs.push(value+pose.x);
       });
@@ -207,14 +211,17 @@ export function createUnitActionPreview(panel,read){
       const loaded=await project('unit',data.unitId,form);
       if(version!==loadVersion)return;
       if(!loaded.motions[clip])clip=loaded.motions['01']?'01':Object.keys(loaded.motions)[0];
-      let nextFrames=[];
+      let nextFrames=[],nextGeometry=geometry;
+      const key=calculationKey(data);
       if(clip==='02'&&data.profile.form.foreswings.length){
         if(reroll||!seed)seed=crypto.getRandomValues(new Uint32Array(1))[0]||1;
         const mask=effects.reduce((value,[key],index)=>value+(enabled.has(key)?1<<index:0),0);
-        nextFrames=await data.attack({seed,effects:mask},controller.signal);
+        ({frames:nextFrames,geometry:nextGeometry}=await data.attack({seed,effects:mask},controller.signal));
         if(version!==loadVersion)return;
         const kinds=new Set(nextFrames.flatMap(row=>row.effects.map(effect=>effect.kind)));
         await Promise.all([...kinds].map(index=>project('effect',effects[index][2])));
+      }else if(geometryKey!==key){
+        ({geometry:nextGeometry}=await data.attack({seed:1,effects:0,geometryOnly:true},controller.signal));
       }
       if(clip==='03'&&!kb){
         const timeline=await request('/api/motion-timeline',{soulFrames:0,specialFrames:0},controller.signal);
@@ -224,6 +231,7 @@ export function createUnitActionPreview(panel,read){
       if(version!==loadVersion)return;
       const formChanged=bodyForm!==form;
       body=loaded;bodyForm=form;mode=clip;offset=nextOffset;attackFrames=nextFrames;
+      geometry=nextGeometry;geometryKey=key;
       duration=(clip==='03'?kb.length:nextFrames.length)||body.motions[clip].frameCount;
       loading=false;
       showStatus();
@@ -246,19 +254,19 @@ export function createUnitActionPreview(panel,read){
     const {form,profile}=data;
     el('name').textContent=profile.effective===form.index?form.name:form.name+'の出撃形態（第'+(profile.effective+1)+'形態）';
     selectEffects(profile.form.abilities);
-    const key=JSON.stringify([data.key,form.index,profile.stats.level]);
+    const key=calculationKey(data);
     if(key===attackKey)return;
     attackKey=key;
     clearTimeout(updateTimer);
     if(bodyForm!==profile.effective||!body||loading){
       choose(mode,false,{resetCamera:true});
-    }else if(mode==='02'){
-      updateTimer=setTimeout(()=>{if(mode==='02')choose('02',playing,{seekTo:frame});},110);
+    }else{
+      updateTimer=setTimeout(()=>choose(mode,playing,{seekTo:frame,nextOffset:offset}),110);
     }
   }
 
   panel.addEventListener('toggle',()=>{
-    if(panel.open){attackKey=undefined;update();}
+    if(panel.open){overlays.open();attackKey=undefined;update();schedulePaint();}
     else{
       clearTimeout(updateTimer);
       if(loading){loadVersion++;controller?.abort();loading=false;}

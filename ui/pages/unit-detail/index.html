@@ -9,7 +9,9 @@
   </div>
 </div>
 <div class="unit-action-scene">
-  <canvas aria-label="キャラクターの動作プレビュー"></canvas>
+  <canvas data-action-background aria-hidden="true" hidden></canvas>
+  <canvas data-action-sprite aria-label="キャラクターの動作プレビュー"></canvas>
+  <canvas data-action-overlay aria-hidden="true"></canvas>
   <p data-action-status role="status" hidden></p>
 </div>
 <div class="unit-action-clock">
@@ -25,6 +27,23 @@
   <label>速度 <select data-action-speed><option value=".25">0.25倍</option><option value=".5">0.5倍</option><option value="1" selected>1倍</option><option value="2">2倍</option></select></label>
   <button type="button" data-action-fit>カメラリセット</button>
 </div>
+<details data-action-layers open>
+  <summary>表示レイヤー</summary>
+  <div class="db-toolbar unit-action-controls">
+    <label><input type="checkbox" data-action-layer="background" checked>ステージ背景</label>
+    <select data-action-stage aria-label="ステージ背景を選択"><option value="0">背景 0 · 大地を揺るがす</option></select>
+    <span data-action-background-status role="status"></span>
+  </div>
+  <div class="db-toolbar unit-action-controls">
+    <label><input type="checkbox" data-action-layer="sense" checked>感知射程</label>
+    <label><input type="checkbox" data-action-layer="ranges" checked>攻撃範囲</label>
+    <label><input type="checkbox" data-action-layer="hit" checked>現在フレームの攻撃判定</label>
+    <label><input type="checkbox" data-action-layer="secondary" checked>波動・小波動・烈波・小烈波・爆波の判定</label>
+    <label><input type="checkbox" data-action-layer="origin" checked>原点・内部座標</label>
+    <label><input type="checkbox" data-action-layer="ruler" checked>距離目盛り</label>
+  </div>
+  <div data-action-legend></div>
+</details>
 <details data-action-effects hidden>
   <summary>追加攻撃の発生</summary>
   <div class="db-toolbar unit-action-controls" data-action-options></div>
