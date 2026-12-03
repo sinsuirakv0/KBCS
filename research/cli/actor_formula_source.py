@@ -80,4 +80,11 @@ def damage_formulas(text):
         incoming = replace(incoming, f'uVar13 = (((((int64_t)(uVar13 * (int64_t)(0x5dc - iVar8)) / {divisor}) * (int64_t)(100 - iVar10) ) / 100) * (int64_t)(100 - iVar9)) / 100;',
                            f'uVar13 = ctx.damageScale({effect},uVar13,0x5dc-iVar8,{divisor});\n                  uVar13 = ctx.damageScale(TraitCombo,uVar13,100-iVar10,100);\n                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9,100);')
     incoming = scale(incoming, 'uVar13', '0x834 - iVar8', '0x3138', 'SuperResistant')
+    # 属性別の実質体力には確率無効を含めず、同じ軽減分岐へ進む。
+    incoming = replace(incoming, 'if (iVar8 < iVar9) { uVar5 = n_00a9e43c',
+                       'if (!ctx.hits->attribute_estimate && iVar8 < iVar9) {\n                uVar5 = n_00a9e43c')
+    incoming = replace(incoming, 'if (iVar8 < iVar9) { uVar5 = n_006e60f0',
+                       'if (!ctx.hits->attribute_estimate && iVar8 < iVar9) {\n              uVar5 = n_006e60f0')
+    incoming = replace(incoming, 'if (iVar9 <= iVar8) goto LAB_006e7f1c;',
+                       'if (ctx.hits->attribute_estimate || iVar9 <= iVar8) goto LAB_006e7f1c;')
     return text[:start] + outgoing + incoming + text[end:]

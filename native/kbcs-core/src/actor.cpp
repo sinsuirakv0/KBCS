@@ -20,6 +20,7 @@ struct KbcsActorHits {
  bool failed=false;
  KbcsDetailFormula *formula=nullptr;
  KbcsDetailFormula *poison=nullptr;
+ bool attribute_estimate=false;
 };
 
 namespace {

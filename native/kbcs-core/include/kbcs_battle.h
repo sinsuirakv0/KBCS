@@ -71,6 +71,7 @@ uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile*,const KbcsActorEnv
 uint32_t kbcs_core_unit_detail_table_stats(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t,int32_t*,KbcsUnitDetailStats*);
 uint32_t kbcs_core_unit_detail_damage(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*);
 uint32_t kbcs_core_unit_detail_explain(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*,KbcsUnitDetailBreakdown*);
+uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*,KbcsUnitDetailBreakdown*);
 typedef struct {
  KbcsActorEnvironment environment;
  KbcsBattleScreenConfig screen;

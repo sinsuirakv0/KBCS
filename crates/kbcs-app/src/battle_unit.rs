@@ -410,6 +410,8 @@ pub(crate) struct DetailInput {
     growth: bool,
     #[serde(default)]
     all_levels: bool,
+    #[serde(default)]
+    attribute_summary: bool,
     hit: Option<battle::detail::Hit>,
 }
 
@@ -427,7 +429,9 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             && input.combo_forms.len() <= 5
             && input.form <= 3
             && input.talents.len() <= 32
-            && !(input.all_levels && (input.growth || input.hit.is_some())),
+            && !(input.all_levels && (input.growth || input.hit.is_some()))
+            && !(input.attribute_summary
+                && (input.all_levels || input.growth || input.hit.is_some())),
         "キャラの計算条件が不正です"
     );
     let equipment = equipment::Catalog::read(database)?;
@@ -527,6 +531,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     let mut current = Value::Null;
     let mut damage = None;
     let mut explanation = None;
+    let mut estimates = None;
     let mut samples = Vec::new();
     let mut profiles = Vec::new();
     let levels = if input.growth || input.all_levels {
@@ -598,7 +603,9 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &combos.groups,
             &combos.prices,
         )?;
-        if let Some(options) = &input.hit {
+        if input.attribute_summary {
+            estimates = Some(attribute_estimates(&profile, &env, &conditions, &hit)?);
+        } else if let Some(options) = &input.hit {
             let (result, trace) = native(battle::detail::explain(
                 &profile,
                 &env,
@@ -657,7 +664,60 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
         return Ok(json!({"levels":samples,"profiles":profiles}));
     }
     Ok(
-        json!({"current":current,"growth":observed,"damage":damage,"explanation":explanation,"precision":precision}),
+        json!({"current":current,"growth":observed,"damage":damage,"explanation":explanation,"estimates":estimates,"precision":precision}),
+    )
+}
+
+fn attribute_estimates(
+    profile: &battle::Profile,
+    env: &actor::Environment,
+    conditions: &battle::detail::Conditions,
+    context: &actor::HitContext,
+) -> Result<Value> {
+    use battle::detail::estimate;
+    let (base, trace) = native(estimate(profile, env, conditions, context, 0, 0))?;
+    let mut rows = Vec::new();
+    let mut primary = Vec::new();
+    let base_defense = trace.defense_rates();
+    // 通常の補正と同じ数値の属性は省き、両方の効果が表れる組み合わせを残す。
+    for (i, key) in equipment::TARGETS.iter().enumerate() {
+        let mask = 1 << i;
+        let (damage, formula) = native(estimate(profile, env, conditions, context, mask, 0))?;
+        let defense = formula.defense_rates();
+        // 非クリティカルが1になるメタル共通仕様は、キャラ固有の補正としては表示しない。
+        let ordinary = if *key == "metal" {
+            base.selected.map(|value| value.clamp(0, 1))
+        } else {
+            base.selected
+        };
+        if damage.selected != ordinary || defense != base_defense {
+            rows.push(json!({"keys":[key],"attacks":damage.selected,"outgoing":formula.outgoing(),"defense":defense}));
+            primary.push((key, mask, damage.selected, defense));
+        }
+    }
+    for (i, key) in ["colossus", "behemoth", "sage", "villain"]
+        .into_iter()
+        .enumerate()
+    {
+        let mask = 1 << i;
+        let (damage, formula) = native(estimate(profile, env, conditions, context, 0, mask))?;
+        let defense = formula.defense_rates();
+        if damage.selected != base.selected || defense != base_defense {
+            rows.push(json!({"keys":[key],"attacks":damage.selected,"outgoing":formula.outgoing(),"defense":defense}));
+        }
+        for &(target, traits, attack, ref reduction) in &primary {
+            let (combined, formula) =
+                native(estimate(profile, env, conditions, context, traits, mask))?;
+            let rates = formula.defense_rates();
+            if (combined.selected != attack || rates != *reduction)
+                && (combined.selected != damage.selected || rates != defense)
+            {
+                rows.push(json!({"keys":[target,key],"attacks":combined.selected,"outgoing":formula.outgoing(),"defense":rates}));
+            }
+        }
+    }
+    Ok(
+        json!({"stats":trace.stats,"base":{"attacks":base.selected,"outgoing":trace.outgoing(),"defense":base_defense},"rows":rows}),
     )
 }
 

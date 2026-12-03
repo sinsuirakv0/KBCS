@@ -62,8 +62,8 @@ pub struct Damage {
 }
 
 #[repr(C)]
-#[derive(Clone, Copy, Default, Serialize)]
-struct FormulaStep {
+#[derive(Clone, Copy, Default, PartialEq, Serialize)]
+pub struct FormulaStep {
     result: i64,
     numerator: i64,
     denominator: i64,
@@ -73,10 +73,16 @@ struct FormulaStep {
 }
 
 #[repr(C)]
-struct Formula {
+pub struct Formula {
     base: i64,
     count: i32,
     steps: [FormulaStep; 40],
+}
+
+impl Formula {
+    fn steps(&self) -> &[FormulaStep] {
+        &self.steps[..self.count as usize]
+    }
 }
 
 impl Default for Formula {
@@ -93,7 +99,7 @@ impl Serialize for Formula {
     fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
         let mut result = serializer.serialize_struct("Formula", 2)?;
         result.serialize_field("base", &self.base)?;
-        result.serialize_field("steps", &self.steps[..self.count as usize])?;
+        result.serialize_field("steps", self.steps())?;
         result.end()
     }
 }
@@ -101,11 +107,73 @@ impl Serialize for Formula {
 #[repr(C)]
 #[derive(Default, Serialize)]
 pub struct Breakdown {
-    stats: [Formula; 4],
+    pub stats: [Formula; 4],
     outgoing: [Formula; 3],
     incoming: Formula,
     poison: Formula,
     metal: [Formula; 3],
+}
+
+impl Breakdown {
+    pub fn outgoing(&self) -> &[Formula; 3] {
+        &self.outgoing
+    }
+
+    pub fn defense_rates(&self) -> Vec<FormulaStep> {
+        // 敵の攻撃力に依存しない軽減係数だけを体力の換算に使う。
+        self.incoming
+            .steps()
+            .iter()
+            .filter_map(|step| {
+                (step.operation == 0 && step.numerator != step.denominator)
+                    .then_some(FormulaStep { result: 0, ..*step })
+            })
+            .collect()
+    }
+}
+
+pub fn estimate(
+    profile: &Profile,
+    environment: &actor::Environment,
+    conditions: &Conditions,
+    context: &actor::HitContext,
+    traits: i32,
+    special: i32,
+) -> Result<(Damage, Box<Breakdown>), u32> {
+    let input = Hit {
+        traits,
+        special,
+        castle: 0,
+        cursed: 0,
+        strengthen: 0,
+        critical: 0,
+        savage: 0,
+        weaken: 100,
+        kills: 0,
+        enemy_hp: 100_000,
+        incoming: 100_000,
+        incoming_type: 0,
+        incoming_critical: 0,
+        poison: 20,
+    };
+    let mut damage = Damage::default();
+    let mut trace = Box::<Breakdown>::default();
+    let code = unsafe {
+        kbcs_core_unit_detail_estimate(
+            profile,
+            environment,
+            conditions,
+            context,
+            &input,
+            &mut damage,
+            trace.as_mut(),
+        )
+    };
+    if code == 0 {
+        Ok((damage, trace))
+    } else {
+        Err(code)
+    }
 }
 
 pub fn explain(
@@ -225,6 +293,15 @@ unsafe extern "C" {
         out: *mut Damage,
     ) -> u32;
     fn kbcs_core_unit_detail_explain(
+        profile: *const Profile,
+        environment: *const actor::Environment,
+        conditions: *const Conditions,
+        context: *const actor::HitContext,
+        input: *const Hit,
+        out: *mut Damage,
+        trace: *mut Breakdown,
+    ) -> u32;
+    fn kbcs_core_unit_detail_estimate(
         profile: *const Profile,
         environment: *const actor::Environment,
         conditions: *const Conditions,

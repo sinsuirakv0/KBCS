@@ -3209,7 +3209,7 @@ LAB_006e8b64:
             if (0 < iVar8) {
               iVar8 = n_0044a8d8(ctx,100);
               iVar9 = n_00a9e3b0(ctx,0,param_4);
-              if (iVar8 < iVar9) {
+              if (!ctx.hits->attribute_estimate && iVar8 < iVar9) {
                 uVar5 = n_00a9e43c(ctx,0,param_4);
                 n_00a9d3b8(ctx,0,param_4,uVar5);
                 n_00a9cd6c(ctx,0,param_4,1);
@@ -3319,7 +3319,7 @@ LAB_006e8cf8:
           if (iVar8 < 1) {
             iVar8 = n_0044a8d8(ctx,100);
             iVar9 = n_00a9b790(ctx,0,param_4);
-            if (iVar8 < iVar9) {
+            if (!ctx.hits->attribute_estimate && iVar8 < iVar9) {
               uVar5 = n_006e60f0(ctx,param_1,param_4,param_3);
               iVar7 = n_00a5b1b4(ctx,0,uVar5,100);
               iVar8 = n_00a9b81c(ctx,0,param_4);
@@ -3405,7 +3405,7 @@ LAB_006e8be0:;
       if (iVar8 < 1) {
         iVar8 = n_0044a8d8(ctx,100);
         iVar9 = n_00a9ab68(ctx,0,param_4);
-        if (iVar9 <= iVar8) goto LAB_006e7f1c;
+        if (ctx.hits->attribute_estimate || iVar9 <= iVar8) goto LAB_006e7f1c;
         uVar6 = n_00a9ac3c(ctx,0,param_4);
         n_00a9d244(ctx,0,param_4,uVar6);
         n_00a9cd6c(ctx,0,param_4,1);

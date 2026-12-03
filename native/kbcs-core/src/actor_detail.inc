@@ -77,11 +77,11 @@ void detailAbilities(Context &ctx,int slot,int32_t (&out)[30][4]){
  for(int i=0;i<30;++i)std::copy_n(rows[i],4,out[i]);
 }
 
-int detailHit(Context &ctx,KbcsActorHitContext &hit,KbcsActorClock &clock,KbcsActorSecondaryHit &call,int enemy,int &metal,KbcsDetailFormula *formula,KbcsDetailFormula *metal_formula,KbcsDetailFormula *poison=nullptr){
+int detailHit(Context &ctx,KbcsActorHitContext &hit,KbcsActorClock &clock,KbcsActorSecondaryHit &call,int enemy,int &metal,KbcsDetailFormula *formula,KbcsDetailFormula *metal_formula,KbcsDetailFormula *poison=nullptr,bool attribute_estimate=false){
  const int side=call.hit.side,target=call.hit.target;
  const auto saved_unit=ctx.actors[0][side?target:call.hit.slot],saved_enemy=ctx.actors[1][enemy];
  const auto saved_seed=ctx.seed;
- KbcsActorHits owner;owner.formula=formula;owner.poison=poison;
+ KbcsActorHits owner;owner.formula=formula;owner.poison=poison;owner.attribute_estimate=attribute_estimate;
  if(formula)formula->base=n_00a95a68(ctx,side,call.hit.slot,call.hit.hit);
  KbcsActorDamageContext damage{};KbcsActorEffectEvents events{};int32_t applied=0;
  const auto code=kbcs_core_actor_hit(&owner,ctx.actors,&ctx.environment,&hit,&clock,&damage,&call,&ctx.seed,&applied,&events);
@@ -158,7 +158,7 @@ extern "C" uint32_t kbcs_core_unit_detail_table_stats(const KbcsBattleProfile *p
  return detailStats(profile,input,conditions,1,animation,wait,out);
 }
 
-static uint32_t detailDamage(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,const KbcsActorHitContext *base_hit,const KbcsUnitDetailHit *options,KbcsUnitDetailDamage *out,KbcsUnitDetailBreakdown *trace){
+static uint32_t detailDamage(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,const KbcsActorHitContext *base_hit,const KbcsUnitDetailHit *options,KbcsUnitDetailDamage *out,KbcsUnitDetailBreakdown *trace,bool attribute_estimate=false){
  if(!profile||!input||!conditions||!base_hit||!options||!out||profile->spawn.side!=0||profile->orb_count<0||profile->orb_count>8)return 1;
  const auto &in=*options;
  if(in.traits<0||in.traits>0xfff||in.special<0||in.special>15||in.weaken<1||in.weaken>100||in.kills<0||in.enemy_hp<1||in.enemy_hp>10000000||in.incoming<0||in.incoming>100000000||in.incoming_type<0||in.incoming_type>4||in.poison<1||in.poison>100)return 1;
@@ -194,7 +194,8 @@ static uint32_t detailDamage(const KbcsBattleProfile *profile,const KbcsActorEnv
      const bool crit=(variant&1)!=0,sav=(variant&2)!=0;
      if((crit&&!critical)||(sav&&!savage))continue;
      call.hit.flags[0]=crit;call.hit.flags[5]=sav;
-     const bool selected=crit==(in.critical&&critical)&&sav==(in.savage&&savage);
+     const bool selected=attribute_estimate?crit==(critical==100)&&sav==(savage==100):crit==(in.critical&&critical)&&sav==(in.savage&&savage);
+     if(attribute_estimate&&!selected)continue;
      int metal=0;const int value=detailHit(ctx,hit,clock,call,enemy,metal,trace&&selected?&trace->outgoing[i]:nullptr,trace&&selected?&trace->metal[i]:nullptr);
      if(variant==0)result.normal[i]=value;
      if(selected){result.selected[i]=value;result.metal[i]=metal;}
@@ -212,7 +213,7 @@ static uint32_t detailDamage(const KbcsBattleProfile *profile,const KbcsActorEnv
   if(!enemy){actors[1][1]=actors[1][0];call.hit.slot=1;}
   call.attack_type=in.incoming_type==4?0:in.incoming_type;
   call.hit.flags[0]=in.incoming_critical&&in.incoming_type!=4;call.hit.flags[9]=in.incoming_type==4;
-  int ignored=0;result.received=detailHit(ctx,hit,clock,call,call.hit.slot,ignored,trace?&trace->incoming:nullptr,nullptr,trace&&in.incoming_type==4?&trace->poison:nullptr);
+  int ignored=0;result.received=detailHit(ctx,hit,clock,call,call.hit.slot,ignored,trace?&trace->incoming:nullptr,nullptr,trace&&in.incoming_type==4?&trace->poison:nullptr,attribute_estimate);
   *out=result;return 0;
  }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
 }
@@ -224,4 +225,9 @@ extern "C" uint32_t kbcs_core_unit_detail_damage(const KbcsBattleProfile *profil
 extern "C" uint32_t kbcs_core_unit_detail_explain(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,const KbcsActorHitContext *base_hit,const KbcsUnitDetailHit *options,KbcsUnitDetailDamage *out,KbcsUnitDetailBreakdown *trace){
  if(!trace)return 1;
  return detailDamage(profile,input,conditions,base_hit,options,out,trace);
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,const KbcsActorHitContext *base_hit,const KbcsUnitDetailHit *options,KbcsUnitDetailDamage *out,KbcsUnitDetailBreakdown *trace){
+ if(!trace)return 1;
+ return detailDamage(profile,input,conditions,base_hit,options,out,trace,true);
 }
