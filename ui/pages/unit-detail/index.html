@@ -15,8 +15,12 @@
   <p data-action-status role="status" hidden></p>
 </div>
 <div class="unit-action-distance" data-action-distance>
-  <div class="unit-action-distance-caption" data-action-damage-caption>距離別ダメージ <small>1周期・基本ダメージ／追加攻撃はプレビューの発動結果</small><span data-action-legend></span></div>
-  <div class="unit-action-distance-plot">
+  <div class="unit-action-distance-caption" data-action-damage-caption>
+    <span data-action-damage-title>距離別ダメージ</span>
+    <span class="unit-action-legend" data-action-guide-legend role="group" aria-label="ステージ上の位置"></span>
+    <span class="unit-action-legend" data-action-damage-legend role="group" aria-label="ダメージの内訳"></span>
+  </div>
+  <div class="unit-action-distance-plot" data-action-distance-plot>
     <canvas data-action-chart role="img" aria-label="距離別ダメージ"></canvas>
     <output data-action-damage-tip hidden></output>
   </div>

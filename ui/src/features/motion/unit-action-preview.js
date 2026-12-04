@@ -1,5 +1,5 @@
 ﻿import {cachedNativePackets,decodeMotionProject,nativePackets,prefetchMotionPose} from './native-pose.js';
-import {actionProjection,createUnitActionOverlays} from './unit-action-overlays.js';
+import {actionProjection,createUnitActionOverlays,guideFootroom} from './unit-action-overlays.js';
 import {continuousPoseClock} from './unit-action-clock.js';
 import {buildDistanceDamage} from './unit-action-damage.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
@@ -207,7 +207,7 @@ export function createUnitActionPreview(panel,read){
       const view=actionProjection(width,height,camera);
       overlays.paintBackground(renderer,view);
       instances.forEach((item,index)=>renderer.drawPackets(item.project.image,poses[index],[view.x(item.x),view.y(item.y),view.zoom]));
-      overlays.paint(renderer,view,[pixelsWide,pixelsHigh],pose,info?.geometry,row,distribution);
+      overlays.paint(renderer,view,[pixelsWide,pixelsHigh],pose,info?.geometry,attackFrames,mode==='02'?frame:-1,distribution);
     }catch(error){setPlaying(false);showStatus(error.message);}
   }
 
@@ -236,8 +236,11 @@ export function createUnitActionPreview(panel,read){
         ys.push(effect.y-110,effect.y+20);
       }
       const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
-      const zoom=Math.max(.08,Math.min(3,canvas.clientWidth*.8/Math.max(1,right-left),canvas.clientHeight*.72/Math.max(1,bottom-top)));
-      camera={zoom,center:(left+right)/2+bodyPose(frame).x-pose.x,y:(top+bottom)/2+canvas.clientHeight*.22/zoom};
+      const height=canvas.clientHeight;
+      const zoom=Math.max(.08,Math.min(3,canvas.clientWidth*.8/Math.max(1,right-left),height*.72/Math.max(1,bottom-top)));
+      const current=bodyPose(frame);
+      const y=Math.max((top+bottom)/2+height*.22/zoom,current.y+(guideFootroom-height*.28)/zoom);
+      camera={zoom,center:(left+right)/2+current.x-pose.x,y};
       schedulePaint();
     }catch(error){if(version===loadVersion)showStatus(error.message);}
   }
