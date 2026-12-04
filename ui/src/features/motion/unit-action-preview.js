@@ -1,5 +1,6 @@
-﻿import {decodeMotionProject,nativePackets,prefetchMotionPose} from './native-pose.js';
+﻿import {cachedNativePackets,decodeMotionProject,nativePackets,prefetchMotionPose} from './native-pose.js';
 import {actionProjection,createUnitActionOverlays} from './unit-action-overlays.js';
+import {continuousPoseClock} from './unit-action-clock.js';
 import {buildDistanceDamage} from './unit-action-damage.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
 import {initializeSceneGestures} from '../stages/scene-controls.js';
@@ -25,19 +26,22 @@ export function createUnitActionPreview(panel,read){
   const el=key=>panel.querySelector('[data-action-'+key+']');
   const canvas=el('sprite'),modeButtons=[...panel.querySelectorAll('[data-action-mode]')];
   const options=el('options'),slider=el('frame'),play=el('play'),status=el('status');
-  const projects=new Map(),enabled=new Set(effects.map(([key])=>key));
+  const projects=new Map(),effectProjects=new Map(),enabled=new Set(effects.map(([key])=>key));
   const geometryKey=({key,form,profile})=>JSON.stringify([key,form.index,profile.stats.level]);
   let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution=[];
-  let mode='01',frame=0,duration=1,offset=0,playing=false,loadVersion=0,updateTimer;
+  let mode='01',frame=0,duration=1,offset=0,poseClock=0,playing=false,loadVersion=0,updateTimer;
   let camera={zoom:1,center:0,y:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
   const overlays=createUnitActionOverlays(panel,schedulePaint);
 
   function project(kind,id,form=0){
     const query=new URLSearchParams({kind,id,form}),key=query.toString();
     if(!projects.has(key))projects.set(key,request('/api/motion?'+query)
-      .then(data=>decodeMotionProject(data.body,new Map(data.files.map(file=>[file.path,file])),{kind,id,form,battle:true}))
+      .then(data=>decodeMotionProject(data.body,new Map(data.files.map(file=>[file.path,file])),{kind,id,form,battle:true,packed:true}))
       .then(asset=>{
-        asset.poseBatchLimit=Math.max(12,Math.min(72,Math.floor(96000/Math.max(1,asset.model.parts.length*16))));
+        asset.poseBatchSize=kind==='unit'?32:16;
+        asset.poseBatchLimit=Math.max(12,Math.min(60,Math.floor(96000/Math.max(1,asset.model.parts.length*asset.poseBatchSize))));
+        if(kind==='effect')effectProjects.set(id,asset);
+        asset.clocks=Object.fromEntries(['00','01'].filter(clip=>asset.motions[clip]).map(clip=>[clip,continuousPoseClock(asset.motions[clip])]));
         return asset;
       }).catch(error=>{projects.delete(key);throw error;}));
     return projects.get(key);
@@ -161,48 +165,56 @@ export function createUnitActionPreview(panel,read){
     const x=offset+poseOffset(mode,at);
     if(mode==='03')return {clip:'03',frame:kb[at].frame,x,y:kb[at].y};
     const row=mode==='02'?attackFrames[at]:null;
-    return {clip:row?.clip===1?'01':mode,frame:row?row.pose:at,x,y:0};
+    const clip=row?.clip===1?'01':mode;
+    const age=row?row.pose:poseClock+at;
+    return {clip,frame:body.clocks[clip]?.frame(age)??age,x,y:0};
   }
 
   function prefetchBody(asset,clip,frame,limit){
-    const next=(Math.floor(frame/16)+1)*16;
+    const size=asset.poseBatchSize,next=(Math.floor(frame/size)+1)*size;
     if(next<limit)prefetchMotionPose(asset,clip,next).catch(()=>{});
   }
 
-  async function render(){
+  function render(){
     if(!body||!panel.open||!canvas.clientWidth)return;
     const version=paintVersion,asset=body;
-    painting=true;
     try{
       const row=mode==='02'?attackFrames[frame]:null,pose=bodyPose(frame);
-      prefetchBody(asset,pose.clip,pose.frame,asset.motions[pose.clip].frameCount);
-      const instances=[{...pose,project:asset},...await Promise.all((row?.effects??[]).map(async effect=>{
-        const projectAsset=await project('effect',effects[effect.kind][2]);
-        const clip=projectAsset.animations[effect.phase].key;
-        prefetchBody(projectAsset,clip,effect.frame,projectAsset.motions[clip].frameCount);
-        return {...effect,project:projectAsset,clip,x:pose.x+effect.x};
-      }))];
-      const poses=await Promise.all(instances.map(item=>nativePackets(item.project,item.clip,item.frame)));
-      if(version!==paintVersion||!panel.open)return;
+      const instances=[{...pose,project:asset}];
+      for(const effect of row?.effects??[]){
+        const projectAsset=effectProjects.get(effects[effect.kind][2]);
+        instances.push({...effect,project:projectAsset,clip:projectAsset.animations[effect.phase].key,x:pose.x+effect.x});
+      }
+      const pending=[];
+      const poses=instances.map(({project,clip,frame})=>{
+        const packets=cachedNativePackets(project,clip,frame);
+        if(packets)prefetchBody(project,clip,frame,project.clocks[clip]?.limit??project.motions[clip].frameCount);
+        else pending.push(prefetchMotionPose(project,clip,frame));
+        return packets;
+      });
+      if(pending.length){
+        painting=true;
+        Promise.all(pending).then(scheduleLatest,error=>{
+          if(version===paintVersion){painting=false;setPlaying(false);showStatus(error.message);}
+          else scheduleLatest();
+        });
+        return;
+      }
       const width=canvas.clientWidth,height=canvas.clientHeight,ratio=Math.min(devicePixelRatio||1,2);
       const pixelsWide=Math.round(width*ratio),pixelsHigh=Math.round(height*ratio);
       if(canvas.width!==pixelsWide||canvas.height!==pixelsHigh){canvas.width=pixelsWide;canvas.height=pixelsHigh;}
-      renderer??=new NativeWebGLRenderer(canvas,{alpha:true});
-      renderer.beginFrame(width,height,[0,0,0,0]);
+      renderer??=new NativeWebGLRenderer(canvas,{preserveDrawingBuffer:false});
+      renderer.beginFrame(width,height,[.047,.079,.133,1]);
       const view=actionProjection(width,height,camera);
-      instances.forEach((item,index)=>{
-        const x0=view.x(item.x),y0=view.y(item.y);
-        renderer.drawPackets(item.project.image,poses[index].map(packet=>({...packet,
-          positions:packet.positions.map((value,axis)=>(axis%2?y0:x0)+value*view.zoom),
-        })));
-      });
-      overlays.paint(view,[pixelsWide,pixelsHigh],pose,info?.geometry,row,distribution);
-    }catch(error){
-      if(version===paintVersion){setPlaying(false);showStatus(error.message);}
-    }finally{
-      painting=false;
-      if(version!==paintVersion)schedulePaint();
-    }
+      overlays.paintBackground(renderer,view);
+      instances.forEach((item,index)=>renderer.drawPackets(item.project.image,poses[index],[view.x(item.x),view.y(item.y),view.zoom]));
+      overlays.paint(renderer,view,[pixelsWide,pixelsHigh],pose,info?.geometry,row,distribution);
+    }catch(error){setPlaying(false);showStatus(error.message);}
+  }
+
+  function scheduleLatest(){
+    painting=false;
+    schedulePaint();
   }
 
   function schedulePaint(){
@@ -239,9 +251,11 @@ export function createUnitActionPreview(panel,read){
   }
 
   function seek(value,base=offset,advance=0){
+    const next=Math.max(0,Math.min(duration-1,value));
     if(mode==='00'&&advance)camera.center+=movement()*advance;
+    if(mode==='03'&&advance)camera.center+=poseOffset(mode,next)-poseOffset(mode,frame);
     offset=base;
-    frame=Math.max(0,Math.min(duration-1,value));
+    frame=next;
     paintVersion++;
     syncFrame();
     schedulePaint();
@@ -253,9 +267,10 @@ export function createUnitActionPreview(panel,read){
     setPlaying(false);
   }
 
-  function applyAction(clip,preparedInfo,attack,at,worldX){
+  function applyAction(clip,preparedInfo,attack,at,worldX,keepClock=false){
     info=preparedInfo;
     body=info.body;
+    if(!keepClock||mode!==clip)poseClock=0;
     mode=clip;
     if(attack){
       seed=attack.seed;attackFrames=attack.frames;distribution=attack.distribution;
@@ -271,12 +286,17 @@ export function createUnitActionPreview(panel,read){
 
   function advance(steps){
     const next=frame+steps;
-    if(next<duration){seek(next,offset,steps);return;}
+    const loop=el('loop').checked;
+    const period=mode==='02'&&loop?Math.max(1,duration-1):duration;
+    if(next<period){seek(next,offset,steps);return;}
     if(mode==='03'){
-      applyAction(body.motions['00']?'00':'01',info,null,0,bodyPose(duration-1).x);
+      const remaining=next-duration;
+      seek(duration-1,offset,duration-1-frame);
+      applyAction(body.motions['00']?'00':'01',info,null,0,bodyPose(frame).x);
+      if(remaining)advance(remaining);
       return;
     }
-    if(!el('loop').checked){
+    if(!loop){
       seek(duration-1,offset,duration-1-frame);
       setPlaying(false);
       return;
@@ -285,13 +305,15 @@ export function createUnitActionPreview(panel,read){
       const data=read(),ready=queued?.value;
       if(ready&&data){
         queued=null;
-        applyAction(mode,info,ready,Math.min(next-duration,ready.frames.length-1),offset);
+        applyAction(mode,info,ready,Math.min(next-period,ready.frames.length-1),offset);
         preloadAttack(data);
         return;
       }
       if(queued?.error&&data)preloadAttack(data);
     }
-    seek(next%duration,mode==='00'?offset+Math.floor(next/duration)*duration*movement():offset,steps);
+    const passed=Math.floor(next/period)*period;
+    if(mode==='01'||mode==='00')poseClock+=passed;
+    seek(next%period,mode==='00'?offset+passed*movement():offset,steps);
   }
 
   function tick(now){
@@ -328,7 +350,7 @@ export function createUnitActionPreview(panel,read){
       if(queued===attack)queued=null;
       const worldX=body?bodyPose(frame).x:0,initial=!body;
       nextInfo.distribution??=buildDistanceDamage(nextInfo.geometry,nextInfo.damage,[]);
-      applyAction(clip,nextInfo,nextAttack,refresh?frame:0,worldX);
+      applyAction(clip,nextInfo,nextAttack,refresh?frame:0,worldX,refresh);
       showStatus();
       if(initial)await fit();
       if(version!==loadVersion)return;
@@ -380,6 +402,7 @@ export function createUnitActionPreview(panel,read){
   play.addEventListener('click',()=>{
     if(!playing&&frame===duration-1){
       if(mode==='02'){choose('02',true);return;}
+      if(mode==='00'||mode==='01')poseClock+=duration;
       if(mode==='00')seek(0,bodyPose(frame).x);
       else jump(0);
     }

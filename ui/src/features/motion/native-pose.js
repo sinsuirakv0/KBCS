@@ -15,28 +15,64 @@ export async function decodeMotionProject(resource,files,nativeRequest){
 }
 
 // 原本の姿勢評価は共通C++へ渡す。ここではGPU用のUVだけを対応付ける。
+function unpack(buffer){
+  const words=new Int32Array(buffer),frames=new Map();
+  if(words[0]!==0x31504d4b||words[1]<1||words[1]>64)throw Error('姿勢データの形式が不正です。');
+  let at=2;
+  for(let frame=0;frame<words[1];frame++){
+    if(at+2>words.length)throw Error('姿勢データが途切れています。');
+    const number=words[at++],count=words[at++];
+    if(count<0||at+count*12>words.length)throw Error('姿勢データが途切れています。');
+    const packets=[];
+    for(let part=0;part<count;part++,at+=12){
+      packets.push({part:words[at],cut:words[at+1],blend:words[at+2],opacity:words[at+3]/255,points:words.subarray(at+4,at+12)});
+    }
+    frames.set(number,packets);
+  }
+  if(at!==words.length)throw Error('姿勢データの長さが不正です。');
+  return frames;
+}
+
+const blockKey=(project,clip,frame,facing)=>clip+':'+facing+':'+Math.floor(frame/(project.poseBatchSize??16));
 export function prefetchMotionPose(project,clip,frame,facing=1){
   frame=Math.max(0,Math.floor(frame));
-  const first=Math.floor(frame/16)*16,key=clip+':'+facing+':'+first;
+  const size=project.poseBatchSize??16,key=blockKey(project,clip,frame,facing);
   const cache=project.nativePoses??=new Map();
   if(!cache.has(key)){
-    const limit=project.poseBatchLimit??Math.max(1,Math.min(8,Math.floor(8192/Math.max(1,project.model.parts.length*16))));
+    const limit=project.poseBatchLimit??Math.max(1,Math.min(8,Math.floor(8192/Math.max(1,project.model.parts.length*size))));
     if(cache.size>=limit)cache.delete(cache.keys().next().value);
-    const frames=Array.from({length:Math.min(16,1000001-first)},(_,i)=>first+i);
-    cache.set(key,fetch('/api/motion-pose',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...project.nativeRequest,resource:project.key,clip,frames,facing})}).then(async response=>{const value=await response.json();if(!response.ok)throw Error(value.error||'姿勢を読み込めませんでした。');return {frames:value.frames,packets:new Map()};}).catch(error=>{cache.delete(key);throw error;}));
+    const first=Math.floor(frame/size)*size,frames=Array.from({length:Math.min(size,1000001-first)},(_,index)=>first+index);
+    const entry={};
+    cache.set(key,entry);
+    entry.promise=fetch('/api/motion-pose',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({...project.nativeRequest,resource:project.key,clip,frames,facing}),
+    }).then(async response=>{
+      if(!response.ok)throw Error((await response.json()).error||'姿勢を読み込めませんでした。');
+      const raw=project.nativeRequest.packed?unpack(await response.arrayBuffer()):(await response.json()).frames;
+      entry.frames=new Map(frames.map(at=>[at,texturePackets(project,raw instanceof Map?raw.get(at):raw[at])]));
+    }).catch(error=>{if(cache.get(key)===entry)cache.delete(key);throw error;});
   }
-  return cache.get(key);
+  return cache.get(key).promise;
+}
+
+function texturePackets(project,packets){
+  const width=project.image.naturalWidth,height=project.image.naturalHeight;
+  const uv=project.nativeUv??=project.imgcut.cuts.map(cut=>[
+    cut.x/width,cut.y/height,cut.x/width,(cut.y+cut.height)/height,
+    (cut.x+cut.width)/width,(cut.y+cut.height)/height,(cut.x+cut.width)/width,cut.y/height,
+  ]);
+  return packets.map(packet=>({partIndex:packet.part,blendMode:packet.blend,opacity:packet.opacity,positions:packet.points,uvs:uv[packet.cut]}));
+}
+
+export function cachedNativePackets(project,clip,frame,facing=1){
+  return project.nativePoses?.get(blockKey(project,clip,frame,facing))?.frames?.get(frame);
 }
 
 export async function nativePackets(project,clip,frame,facing=1){
   frame=Math.max(0,Math.floor(frame));
-  const batch=await prefetchMotionPose(project,clip,frame,facing);
-  if(batch.packets.has(frame))return batch.packets.get(frame);
-  const width=project.image.naturalWidth,height=project.image.naturalHeight;
-  const packets=batch.frames[frame].map(packet=>{
-    const cut=project.imgcut.cuts[packet.cut];
-    return {partIndex:packet.part,blendMode:packet.blend,opacity:packet.opacity,positions:packet.points,uvs:[cut.x/width,cut.y/height,cut.x/width,(cut.y+cut.height)/height,(cut.x+cut.width)/width,(cut.y+cut.height)/height,(cut.x+cut.width)/width,cut.y/height]};
-  });
-  batch.packets.set(frame,packets);
-  return packets;
+  const key=blockKey(project,clip,frame,facing);
+  const pending=prefetchMotionPose(project,clip,frame,facing),entry=project.nativePoses.get(key);
+  await pending;
+  return entry.frames.get(frame);
 }

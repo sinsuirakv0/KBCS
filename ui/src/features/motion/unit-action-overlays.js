@@ -1,6 +1,5 @@
 ﻿import {loadStageDatabase} from '../../shared/game/stages.js';
-import {loadStageScene,paintStageScene} from '../stages/native-media.js';
-import {NativeWebGLRenderer} from './native-webgl-renderer.js';
+import {loadStageScene,prepareStagePaint} from '../stages/native-media.js';
 
 // 戦闘内部10刻みを描画1、4刻みを図鑑の距離1として扱う。味方の前方は左。
 const pixelsPerDistance=.4,stageOrigin=[10000,460];
@@ -23,23 +22,23 @@ export function actionProjection(width,height,camera){
 }
 
 export function createUnitActionOverlays(panel,schedule){
-  const back=panel.querySelector('[data-action-background]'),sheet=panel.querySelector('[data-action-overlay]');
+  const sheet=panel.querySelector('[data-action-overlay]');
   const menu=panel.querySelector('[data-action-stage]'),legend=panel.querySelector('[data-action-legend]');
   const coordinates=panel.querySelector('[data-action-coordinates]'),board=panel.querySelector('[data-action-distance]');
   const chart=panel.querySelector('[data-action-chart]'),chartCaption=panel.querySelector('[data-action-damage-caption]');
   const tip=panel.querySelector('[data-action-damage-tip]');
   const labels=Array.from({length:3},()=>document.createElement('span'));
   coordinates.append(...labels);
-  let chartKey,chartData,hover,effectCount=0;
+  let chartKey,chartData,hover,tipPaint,tipWidth=0,tipRaw,tipDistribution,effectCount=0;
+  let legendDistribution,damageKinds=[];
   const backgroundStatus=panel.querySelector('[data-action-background-status]');
   const inputs=new Map([...panel.querySelectorAll('[data-action-layer]')].map(input=>[input.dataset.actionLayer,input]));
   const show=key=>inputs.get(key).checked;
   const backgrounds=new Map();
-  let scene,backgroundRenderer,backgroundVersion=0,renderKey,catalog,legendKey;
+  let scene,backgroundVersion=0,catalog,legendKey,sceneKey;
 
   function background(){
     menu.disabled=!show('background');
-    back.hidden=true;
     backgroundStatus.textContent='';
     const version=++backgroundVersion;
     if(!show('background'))return;
@@ -49,10 +48,10 @@ export function createUnitActionOverlays(panel,schedule){
       backgrounds.set(id,loadStageScene({background:id,width:50000,castle:null,castleSet:3,enemyCastle:null},{
         center:stageOrigin[0],zoom:.09,focus:4,viewportWidth:1920,
         showEnemy:false,showPlayer:false,showEffects:false,
-      }).catch(error=>{backgrounds.delete(id);throw error;}));
+      }).then(async result=>({layout:result.layout,draw:await prepareStagePaint(result)}))
+        .catch(error=>{backgrounds.delete(id);throw error;}));
     }
     scene=null;
-    renderKey=null;
     backgrounds.get(id).then(result=>{
       if(version!==backgroundVersion)return;
       scene=result;
@@ -75,29 +74,14 @@ export function createUnitActionOverlays(panel,schedule){
     if(!scene&&show('background'))background();
   }
 
-  function paintBackground(view,pixelSize){
+  function paintBackground(renderer,view){
     if(!show('background')||!scene)return;
-    const {width,height,x,y}=view,layout=scene.layout;
-    // 背景の地形は描画座標960ごとに繰り返す。
+    const {width,x,y}=view,layout=scene.layout;
+    // 背景も個体と同じ描画先へ先に出す。加算・乗算は背景色を受けて合成する。
     const center=view.fromX(width/2),phase=((center%960)+960)%960;
-    const key=[menu.value,width,height,phase,y(0),pixelSize[0],pixelSize[1],view.zoom].join(':');
-    if(renderKey===key)return;
-    renderKey=key;
-    sizeCanvas(back,pixelSize);
-    backgroundRenderer??=new NativeWebGLRenderer(back);
-    const version=backgroundVersion;
-    // 原本の背景命令を戦闘世界座標へ戻し、個体と同じカメラに投影する。
-    paintStageScene(back,scene,backgroundRenderer,null,{
-      logicalWidth:width,logicalHeight:height,
-      isCurrent:()=>version===backgroundVersion&&key===renderKey,
-      projectPoint:(value,axis)=>axis?
-        y((value-layout.y_origin)/layout.zoom+layout.y_origin-layout.y_offset-stageOrigin[1]):
-        x((value-layout.viewport_width/2)/layout.zoom+layout.center-stageOrigin[0]+center-phase),
-    }).then(result=>{
-      if(version===backgroundVersion&&key===renderKey&&result)back.hidden=false;
-    }).catch(error=>{
-      if(version===backgroundVersion&&key===renderKey)backgroundStatus.textContent=error.message;
-    });
+    scene.draw(renderer,(value,axis)=>axis?
+      y((value-layout.y_origin)/layout.zoom+layout.y_origin-layout.y_offset-stageOrigin[1]):
+      x((value-layout.viewport_width/2)/layout.zoom+layout.center-stageOrigin[0]+center-phase));
   }
 
   function rulerStep(zoom){
@@ -121,19 +105,13 @@ export function createUnitActionOverlays(panel,schedule){
     return lanes;
   }
 
-  function paintScene(view,pixelSize,pose,geometry,lanes){
+  function paintScene(view,pixelSize,pose,geometry){
     sizeCanvas(sheet,pixelSize);
     const ctx=sheet.getContext('2d'),{width,height,x,y}=view;
-    ctx.setTransform(pixelSize[0]/width,0,0,pixelSize[1]/height,0,0);
-    ctx.clearRect(0,0,width,height);
     const origin=x(pose.x),originY=y(pose.y);
     const place=raw=>x(pose.x+raw/10);
-    const line=(at,top,bottom,color)=>{
-      ctx.setLineDash([6,4]);
-      ctx.beginPath();ctx.moveTo(at,top);ctx.lineTo(at,bottom);
-      ctx.strokeStyle='#091322';ctx.lineWidth=4;ctx.stroke();
-      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
-    };
+    const key=[width,height,pixelSize[0],pixelSize[1],origin.toFixed(2),originY.toFixed(2),
+      view.zoom,show('sense'),show('origin'),geometry?.range,geometry?.castleRange].join(':');
     const label=(index,text,at,top,color)=>{
       const element=labels[index];
       element.hidden=!text;
@@ -143,7 +121,21 @@ export function createUnitActionOverlays(panel,schedule){
       element.style.top=Math.round(top)+'px';
       element.style.color=color;
     };
-    labels.forEach(element=>{element.hidden=true;});
+    const originVisible=show('origin')&&origin>=0&&origin<=width;
+    const coords='原点   X '+fmt.format(Math.round(pose.x*10))+' / Y '+fmt.format(Math.round(pose.y*10));
+    label(2,originVisible?coords:'',Math.max(83,Math.min(width-83,origin)),Math.max(8,Math.min(height-23,originY+13)),'#fff');
+    if(key===sceneKey)return;
+    sceneKey=key;
+    ctx.setTransform(pixelSize[0]/width,0,0,pixelSize[1]/height,0,0);
+    ctx.clearRect(0,0,width,height);
+    const line=(at,top,bottom,color)=>{
+      ctx.setLineDash([6,4]);
+      ctx.beginPath();ctx.moveTo(at,top);ctx.lineTo(at,bottom);
+      ctx.strokeStyle='#091322';ctx.lineWidth=4;ctx.stroke();
+      ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
+    };
+    labels[0].hidden=true;
+    labels[1].hidden=true;
     if(show('sense')&&geometry){
       for(const [index,name,range,color,top] of [[0,'感知',geometry.range,receive,9],[1,'城感知',geometry.castleRange,castle,35]]){
         if(index===1&&geometry.castleRange===geometry.range)continue;
@@ -153,31 +145,47 @@ export function createUnitActionOverlays(panel,schedule){
         label(index,name+' '+distance(-range),Math.max(55,Math.min(width-55,at)),top,color);
       }
     }
-    if(show('origin')&&origin>=0&&origin<=width){
+    if(originVisible){
       line(origin,8,height,'#e1ebf8');
       ctx.setLineDash([]);
       ctx.beginPath();ctx.moveTo(origin-6,originY);ctx.lineTo(origin+6,originY);ctx.moveTo(origin,originY-6);ctx.lineTo(origin,originY+6);
       ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
-      const coords='原点   X '+fmt.format(Math.round(pose.x*10))+' / Y '+fmt.format(Math.round(pose.y*10));
-      label(2,coords,Math.max(83,Math.min(width-83,origin+83)),Math.max(8,Math.min(height-27,originY-26)),'#fff');
     }
-    ctx.setLineDash([]);
-    for(const {color,bands,active} of lanes)if(active)for(const {left,right} of bands){
-      const a=place(left),b=place(right);
-      ctx.fillStyle='#091322';ctx.fillRect(a-1,originY+4,Math.max(4,b-a+2),8);
-      ctx.fillStyle=color;ctx.fillRect(a,originY+5,Math.max(2,b-a),6);
+  }
+
+  function paintBands(renderer,view,pose,lanes){
+    const bottom=view.y(pose.y)+5;
+    for(const {color,bands,active} of lanes){
+      const rgb=[1,3,5].map(start=>parseInt(color.slice(start,start+2),16)/255);
+      const top=bottom-(active?48:25);
+      for(const {left,right} of bands){
+        const a=view.x(pose.x+left/10),b=view.x(pose.x+right/10);
+        if(b<0||a>view.width)continue;
+        const points=[a,top,a,bottom,Math.max(a+2,b),bottom,Math.max(a+2,b),top];
+        renderer.drawColorGeometry(points,[...rgb,active ? .35 : .18],renderer.gl.TRIANGLE_FAN);
+        renderer.drawColorGeometry(points,[...rgb,active?1:.82],renderer.gl.LINE_LOOP);
+      }
     }
   }
 
   function showTip(){
-    if(!hover||!chartData?.enabled){tip.hidden=true;return;}
+    tipPaint=0;
+    if(hover===undefined||!chartData?.enabled||board.hidden){tip.hidden=true;return;}
     const {width,origin,zoom,distribution}=chartData;
     const raw=Math.round((hover-origin)*10/zoom);
-    const section=distribution.find(item=>item.left<=raw&&raw<item.right);
-    const parts=section?.parts.flatMap((value,index)=>value?[(index?effectNames[index-1]:'通常')+' '+fmt.format(value)]:[]);
-    tip.textContent='距離 '+distance(raw)+'  /  合計 '+fmt.format(section?.total??0)+(parts?.length>1?'（'+parts.join(' / ')+'）':'');
+    if(tipRaw!==raw||tipDistribution!==distribution){
+      tipRaw=raw;
+      tipDistribution=distribution;
+      const section=distribution.find(item=>item.left<=raw&&raw<item.right);
+      const parts=section?.parts.flatMap((value,index)=>value?[(index?effectNames[index-1]:'通常')+' '+fmt.format(value)]:[]);
+      tip.textContent='距離 '+distance(raw)+'  /  合計 '+fmt.format(section?.total??0)+(parts?.length>1?'（'+parts.join(' / ')+'）':'');
+    }
     tip.hidden=false;
-    tip.style.left=Math.max(4,Math.min(width-tip.offsetWidth-4,hover+12))+'px';
+    tip.style.transform='translateX('+Math.max(4,Math.min(width-tipWidth-4,hover+12))+'px)';
+  }
+
+  function scheduleTip(){
+    if(!tipPaint)tipPaint=requestAnimationFrame(showTip);
   }
 
   function paintChart(view,pixelSize,pose,geometry,lanes,distribution){
@@ -189,6 +197,7 @@ export function createUnitActionOverlays(panel,schedule){
     chartData={width,origin,zoom:view.zoom,distribution,enabled:showDamage};
     board.hidden=!showDamage&&!lanes.length&&!ruler;
     chartCaption.hidden=!showDamage;
+    if(hover!==undefined)scheduleTip();
     if(board.hidden)return;
     const directLanes=show('ranges')||show('hit')?geometry?.hitCount??0:0;
     const laneSlots=directLanes+(show('secondary')?effectCount:0);
@@ -250,19 +259,21 @@ export function createUnitActionOverlays(panel,schedule){
         if(at>20&&at<width-20)ctx.fillText(fmt.format(value||0),at,baseline+17);
       }
     }
-    showTip();
   }
 
-  function paint(view,pixelSize,pose,geometry,row,distribution){
-    paintBackground(view,pixelSize);
+  function paint(renderer,view,pixelSize,pose,geometry,row,distribution){
     const lanes=segments(geometry,row);
-    paintScene(view,pixelSize,pose,geometry,lanes);
+    paintBands(renderer,view,pose,lanes);
+    paintScene(view,pixelSize,pose,geometry);
     paintChart(view,pixelSize,pose,geometry,lanes,distribution);
     const entries=lanes.map(({color,name})=>[color,name]);
-    const effects=new Set(distribution.flatMap(item=>item.parts.flatMap((amount,index)=>index&&amount?[index-1]:[])));
     if(show('damage')){
+      if(legendDistribution!==distribution){
+        legendDistribution=distribution;
+        damageKinds=effectNames.map((_,index)=>index).filter(index=>distribution.some(item=>item.parts[index+1]));
+      }
       entries.unshift([directColor,'通常攻撃']);
-      for(const kind of effects)if(!entries.some(([,name])=>name===effectNames[kind]))entries.push([effectColors[kind],effectNames[kind]]);
+      for(const kind of damageKinds)if(!entries.some(([,name])=>name===effectNames[kind]))entries.push([effectColors[kind],effectNames[kind]]);
     }
     const key=JSON.stringify(entries);
     if(legendKey!==key){
@@ -284,14 +295,18 @@ export function createUnitActionOverlays(panel,schedule){
     return values;
   }
 
-  chart.addEventListener('pointermove',event=>{hover=event.clientX-chart.getBoundingClientRect().left;showTip();});
-  chart.addEventListener('pointerleave',()=>{hover=undefined;showTip();});
+  new ResizeObserver(([entry])=>{
+    tipWidth=entry.borderBoxSize[0].inlineSize;
+    if(hover!==undefined)scheduleTip();
+  }).observe(tip,{box:'border-box'});
+  chart.addEventListener('pointermove',event=>{hover=event.offsetX;scheduleTip();});
+  chart.addEventListener('pointerleave',()=>{hover=undefined;scheduleTip();});
   for(const [key,input] of inputs)input.addEventListener('change',()=>{
     if(key==='background')background();
     chartKey=undefined;schedule();
   });
   menu.addEventListener('change',background);
-  return {open,paint,distances,setEffectCount(count){effectCount=count;chartKey=undefined;}};
+  return {open,paintBackground,paint,distances,setEffectCount(count){effectCount=count;chartKey=undefined;}};
 }
 
 function sizeCanvas(canvas,[width,height]){

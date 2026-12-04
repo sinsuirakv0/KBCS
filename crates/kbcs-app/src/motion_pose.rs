@@ -18,6 +18,8 @@ pub struct Input {
     pub facing: i32,
     #[serde(default)]
     pub battle: bool,
+    #[serde(default)]
+    pub packed: bool,
 }
 impl Input {
     pub fn key(&self) -> String {
@@ -78,22 +80,56 @@ pub fn model(database: &Database, region: &str, input: &Input) -> Result<Model> 
     };
     resource_model(&manifest, &input.resource, &input.clip)
 }
-pub fn frames(model: Arc<Model>, input: &Input) -> Result<Value> {
+pub fn validate_frames(input: &Input) -> Result<()> {
     ensure!(
         !input.frames.is_empty()
-            && input.frames.len() <= 32
+            && input.frames.len() <= if input.packed { 64 } else { 32 }
             && input.frames.iter().all(|v| (0..=1000000).contains(v)),
         "表示フレームが範囲外です"
     );
+    Ok(())
+}
+
+fn frame_pose(
+    model: &Model,
+    input: &Input,
+    frame: i32,
+) -> Result<Vec<kbcs_bridge::render::Packet>> {
+    if input.battle && input.kind == "unit" {
+        model.pose_config(frame, 0, input.facing)
+    } else {
+        model.pose(frame, false, !input.battle, input.facing)
+    }
+    .map_err(|code| anyhow::anyhow!("姿勢計算エラー: {code}"))
+}
+
+pub fn frames(model: Arc<Model>, input: &Input) -> Result<Value> {
+    validate_frames(input)?;
     let mut frames = BTreeMap::new();
-    for frame in &input.frames {
-        let packets = if input.battle && input.kind == "unit" {
-            model.pose_config(*frame, 0, input.facing)
-        } else {
-            model.pose(*frame, false, !input.battle, input.facing)
-        }
-        .map_err(|code| anyhow::anyhow!("姿勢計算エラー: {code}"))?;
-        frames.insert(*frame, packets);
+    for &frame in &input.frames {
+        frames.insert(frame, frame_pose(&model, input, frame)?);
     }
     Ok(json!({"frames":frames,"core":"C++","ruleset":kbcs_bridge::ruleset_version()}))
+}
+
+pub fn packed_frames(model: Arc<Model>, input: &Input) -> Result<Vec<u8>> {
+    validate_frames(input)?;
+    // KMP1、フレーム数、各フレームの番号と枚数に続き、頂点と分割IDを整数で送る。
+    let mut bytes = b"KMP1".to_vec();
+    bytes.extend((input.frames.len() as u32).to_le_bytes());
+    for &frame in &input.frames {
+        let packets = frame_pose(&model, input, frame)?;
+        bytes.extend(frame.to_le_bytes());
+        bytes.extend((packets.len() as u32).to_le_bytes());
+        for packet in packets {
+            let opacity = (packet.opacity * 255.).round() as i32;
+            for value in [packet.part, packet.cut, packet.blend, opacity]
+                .into_iter()
+                .chain(packet.points)
+            {
+                bytes.extend(value.to_le_bytes());
+            }
+        }
+    }
+    Ok(bytes)
 }
