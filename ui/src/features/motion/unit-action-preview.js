@@ -134,7 +134,6 @@ export function createUnitActionPreview(panel,read){
     const key=available.map(([name])=>name).join(',');
     if(key===optionsKey)return;
     optionsKey=key;
-    overlays.setEffectCount(available.length);
     el('effects').hidden=!available.length;
     options.replaceChildren(...available.map(([name,label])=>{
       const field=document.createElement('label'),checkbox=document.createElement('input');
