@@ -95,7 +95,7 @@ export function createUnitActionOverlays(panel,schedule){
     if(geometry)geometry.ranges.slice(0,geometry.hitCount).forEach(([left,right],index)=>{
       if(show('ranges')||active===index+1){
         const name=geometry.hitCount===1?'攻撃範囲':'第'+(index+1)+'撃';
-        lanes.push({color:hitColors[index],name:name+' '+distance(right)+'〜'+distance(left),
+        lanes.push({color:hitColors[index],name,
           bands:[{left,right}],active:active===index+1});
       }
     });
@@ -124,15 +124,15 @@ export function createUnitActionOverlays(panel,schedule){
     const key=[width,height,pixelSize[0],pixelSize[1],origin.toFixed(2),originY.toFixed(2),
       view.zoom,show('sense'),show('origin'),geometry?.range,geometry?.castleRange].join(':');
     const originVisible=show('origin')&&origin>=0&&origin<=width;
-    const coords='原点   X '+fmt.format(Math.round(pose.x*10))+' / Y '+fmt.format(Math.round(pose.y*10));
-    label(labels[2],originVisible?coords:'',Math.max(83,Math.min(width-83,origin)),Math.max(8,Math.min(height-23,originY+13)),'#fff');
+    label(labels[2],originVisible?'原点':'',Math.max(26,Math.min(width-26,origin)),Math.max(8,Math.min(height-23,originY+13)),'#fff');
     if(key===sceneKey)return;
     sceneKey=key;
     ctx.setTransform(pixelSize[0]/width,0,0,pixelSize[1]/height,0,0);
     ctx.clearRect(0,0,width,height);
-    const line=(at,top,bottom,color)=>{
+    const guideLength=56;
+    const line=(at,top,color)=>{
       ctx.setLineDash([6,4]);
-      ctx.beginPath();ctx.moveTo(at,top);ctx.lineTo(at,bottom);
+      ctx.beginPath();ctx.moveTo(at,top);ctx.lineTo(at,top+guideLength);
       ctx.strokeStyle='#091322';ctx.lineWidth=4;ctx.stroke();
       ctx.strokeStyle=color;ctx.lineWidth=2;ctx.stroke();
     };
@@ -143,12 +143,12 @@ export function createUnitActionOverlays(panel,schedule){
         if(index===1&&geometry.castleRange===geometry.range)continue;
         const at=place(-range);
         if(at<0||at>width)continue;
-        line(at,top+21,top+37,color);
-        label(labels[index],name+' '+distance(-range),Math.max(55,Math.min(width-55,at)),top,color);
+        line(at,top+21,color);
+        label(labels[index],name,Math.max(32,Math.min(width-32,at)),top,color);
       }
     }
     if(originVisible){
-      line(origin,originY-31,originY-9,'#e1ebf8');
+      line(origin,originY-9-guideLength,'#e1ebf8');
       ctx.setLineDash([]);
       ctx.beginPath();ctx.moveTo(origin-6,originY);ctx.lineTo(origin+6,originY);ctx.moveTo(origin,originY-6);ctx.lineTo(origin,originY+6);
       ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
@@ -186,7 +186,7 @@ export function createUnitActionOverlays(panel,schedule){
       }
       if(visibleLeft>visibleRight)continue;
       const element=rangeLabels[row]??=coordinates.appendChild(document.createElement('span'));
-      const inset=Math.min(68,width/2);
+      const inset=Math.min(36,width/2);
       label(element,name,Math.max(inset,Math.min(width-inset,(visibleLeft+visibleRight)/2)),first+row*23,color);
       row++;
     }
