@@ -12,7 +12,13 @@
   <canvas data-action-background aria-hidden="true" hidden></canvas>
   <canvas data-action-sprite aria-label="キャラクターの動作プレビュー"></canvas>
   <canvas data-action-overlay aria-hidden="true"></canvas>
+  <div data-action-coordinates aria-hidden="true"></div>
   <p data-action-status role="status" hidden></p>
+</div>
+<div class="unit-action-distance" data-action-distance>
+  <div class="unit-action-distance-caption" data-action-damage-caption>距離別ダメージ <small>1周期・基本ダメージ／追加攻撃はプレビューの発動結果</small></div>
+  <canvas data-action-chart role="img" aria-label="距離別ダメージと攻撃範囲"></canvas>
+  <output data-action-damage-tip hidden></output>
 </div>
 <div class="unit-action-clock">
   <input data-action-frame type="range" min="0" max="0" value="0" aria-label="再生フレーム">
@@ -36,6 +42,7 @@
   </div>
   <div class="db-toolbar unit-action-controls">
     <label><input type="checkbox" data-action-layer="sense" checked>感知射程</label>
+    <label><input type="checkbox" data-action-layer="damage" checked>距離別ダメージ</label>
     <label><input type="checkbox" data-action-layer="ranges" checked>攻撃範囲</label>
     <label><input type="checkbox" data-action-layer="hit" checked>現在フレームの攻撃判定</label>
     <label><input type="checkbox" data-action-layer="secondary" checked>波動・小波動・烈波・小烈波・爆波の判定</label>
