@@ -143,12 +143,12 @@ export function createUnitActionOverlays(panel,schedule){
         if(index===1&&geometry.castleRange===geometry.range)continue;
         const at=place(-range);
         if(at<0||at>width)continue;
-        line(at,top+19,height,color);
+        line(at,top+21,top+37,color);
         label(labels[index],name+' '+distance(-range),Math.max(55,Math.min(width-55,at)),top,color);
       }
     }
     if(originVisible){
-      line(origin,8,height,'#e1ebf8');
+      line(origin,originY-31,originY-9,'#e1ebf8');
       ctx.setLineDash([]);
       ctx.beginPath();ctx.moveTo(origin-6,originY);ctx.lineTo(origin+6,originY);ctx.moveTo(origin,originY-6);ctx.lineTo(origin,originY+6);
       ctx.lineWidth=2;ctx.strokeStyle='#fff';ctx.stroke();
@@ -156,36 +156,38 @@ export function createUnitActionOverlays(panel,schedule){
   }
 
   function paintBands(renderer,view,pose,geometry,lanes){
-    const {x,width,height}=view;
+    const {x,width,y}=view,bottom=y(pose.y)+5;
     const first=show('sense')&&geometry?(geometry.castleRange===geometry.range?37:63):9;
     let row=0;
     for(const {color,name,bands,active} of lanes){
       const rgb=[1,3,5].map(start=>parseInt(color.slice(start,start+2),16)/255);
-      const top=first+row*23;
-      const edge=top+18;
+      const top=bottom-(active?48:25);
       let visibleLeft=width,visibleRight=0;
       for(const {left,right} of bands){
-        const a=x(pose.x+left/10),b=x(pose.x+right/10);
+        const a=x(pose.x+left/10),b=Math.max(a+2,x(pose.x+right/10));
         if(b<0||a>width)continue;
         visibleLeft=Math.min(visibleLeft,Math.max(0,a));
         visibleRight=Math.max(visibleRight,Math.min(width,b));
-        const fillBottom=active?height:edge+6;
-        renderer.drawColorGeometry([a,edge,a,fillBottom,b,fillBottom,b,edge],[...rgb,active ? .38 : .78],renderer.gl.TRIANGLE_FAN);
-        // WebGLの線幅に依存せず、明るい背景にも置ける縁付きの括弧を描く。
-        const bracket=(half,color)=>{
-          const inner=Math.min(half,(b-a)/2);
+        renderer.drawColorGeometry([a,top,a,bottom,b,bottom,b,top],[...rgb,active ? .74 : .46],renderer.gl.TRIANGLE_FAN);
+        // 枠の外寸を保ちながら、内側に暗い縁と色線を重ねる。
+        const outline=(outer,inner,color)=>{
+          const innerX=Math.min(inner,(b-a)/2),outerX=Math.min(outer,innerX/2);
           renderer.drawColorGeometry([
-            a-half,height,a+inner,height,a-half,edge-half,a+inner,edge+half,
-            b+half,edge-half,b-inner,edge+half,b+half,height,b-inner,height,
+            a+outerX,top+outer,a+innerX,top+inner,
+            a+outerX,bottom-outer,a+innerX,bottom-inner,
+            b-outerX,bottom-outer,b-innerX,bottom-inner,
+            b-outerX,top+outer,b-innerX,top+inner,
+            a+outerX,top+outer,a+innerX,top+inner,
           ],color,renderer.gl.TRIANGLE_STRIP);
         };
-        bracket(active?3.5:2.75,[.035,.075,.13,1]);
-        bracket(active?1.75:1.25,[...rgb,1]);
+        const weight=active?4:3;
+        outline(0,weight,[.035,.075,.13,1]);
+        outline(1,weight,[...rgb,1]);
       }
       if(visibleLeft>visibleRight)continue;
       const element=rangeLabels[row]??=coordinates.appendChild(document.createElement('span'));
       const inset=Math.min(68,width/2);
-      label(element,name,Math.max(inset,Math.min(width-inset,(visibleLeft+visibleRight)/2)),top,color);
+      label(element,name,Math.max(inset,Math.min(width-inset,(visibleLeft+visibleRight)/2)),first+row*23,color);
       row++;
     }
     for(const element of rangeLabels.slice(row))element.hidden=true;
