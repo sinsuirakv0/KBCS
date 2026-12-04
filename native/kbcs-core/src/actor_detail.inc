@@ -254,9 +254,9 @@ extern "C" uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile *prof
  return kbcs_core_unit_detail_estimate_variant(profile,input,conditions,base_hit,options,0,100,out,trace);
 }
 
-extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+extern "C" uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
  const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
- uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionSink frameSink,void *user){
+ uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionPosition *position,KbcsUnitActionSink frameSink,void *user){
  if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!geometry||profile->spawn.side)return 1;
  try{
   auto env=*input;KbcsActor actors[2][51]{};
@@ -264,6 +264,8 @@ extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profil
   ActorPool pool{actors,{},slot+1};ActorPoolScope scope(pool);
   auto &words=actors[0][slot].words;
   const int originX=words[3]/10,originY=words[4]/10+words[5]*4;
+  // 006dda04の敵側通常攻撃が、味方のXに足して比較する両端。
+  if(position)*position={{words[15],words[14]},originY};
   const auto &motion=profile->motion;
   Context ctx{profile->definition,env,actors,profile->spawn,seed};
   KbcsUnitActionGeometry result{};
@@ -332,4 +334,10 @@ extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profil
   }
   return 2;
  }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+ const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
+ uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionSink frameSink,void *user){
+ return kbcs_core_unit_detail_action_position(profile,input,conditions,waveRules,areaRules,seed,enabled,geometry,nullptr,frameSink,user);
 }

@@ -96,6 +96,9 @@ typedef struct {int32_t kind,left,right,hit,pulse,rate;} KbcsUnitActionBand;
 typedef void (*KbcsUnitActionSink)(void*,int32_t,int32_t,int32_t,const KbcsBattleVisual*,int32_t,const KbcsUnitActionBand*,int32_t);
 uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
  const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionSink,void*);
+typedef struct {int32_t hurt_range[2],origin_y;} KbcsUnitActionPosition;
+uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
+ const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionPosition*,KbcsUnitActionSink,void*);
 typedef struct { int32_t gauges[10][5],health[2][3];double anchors[2][2],scale;int32_t title[2],summons[10][5]; } KbcsBattleHud;
 // id >= 0: 再生、id < 0: ~idの音源を停止（00459bb4）。負の値は音源番号ではない。
 typedef struct {int32_t frame,id;} KbcsBattleSound;

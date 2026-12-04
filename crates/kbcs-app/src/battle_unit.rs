@@ -1,6 +1,6 @@
 use super::{catalog, cells, inputs, integer, native};
 use anyhow::{Context, Result, ensure};
-use kbcs_bridge::{actor, battle, production};
+use kbcs_bridge::{actor, battle, production, render};
 use kbcs_data::combos::Combo;
 use kbcs_data::{
     equipment, formations::Member, model::Form, store::Database, support::Precision,
@@ -677,7 +677,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 }
             }
             let (waves, areas) = super::secondary_rules(&constants)?;
-            let (geometry, frames) = native(battle::detail::action(
+            let (geometry, position, frames) = native(battle::detail::action(
                 &profile,
                 &env,
                 &conditions,
@@ -716,7 +716,25 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     damage.push((kind, rate, value.selected));
                 }
             }
-            return Ok(json!({"geometry":geometry,"frames":frames,"damage":damage}));
+            let ground_y = if action.geometry_only {
+                let layout = native(render::layout(&render::SceneInput {
+                    width: 50_000.,
+                    center: 0.,
+                    zoom: 1.,
+                    cut_height: 1,
+                    castle: [0; 3],
+                    focus: 0,
+                    viewport_width: 960,
+                    battle_rows: 2,
+                }))?;
+                Some(
+                    layout.y_origin
+                        + (f64::from(position.origin_y) - layout.y_origin + layout.y_offset) * layout.zoom,
+                )
+            } else {
+                None
+            };
+            return Ok(json!({"geometry":geometry,"position":position,"groundY":ground_y,"frames":frames,"damage":damage}));
         }
         apply_price_combos(
             &mut profile.price,

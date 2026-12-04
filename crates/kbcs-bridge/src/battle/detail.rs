@@ -288,6 +288,14 @@ pub struct ActionGeometry {
 }
 
 #[repr(C)]
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionPosition {
+    pub hurt_range: [i32; 2],
+    pub origin_y: i32,
+}
+
+#[repr(C)]
 #[derive(Clone, Copy, Serialize)]
 pub struct ActionBand {
     pub kind: i32,
@@ -327,7 +335,7 @@ pub fn action(
     seed: u32,
     effects: u32,
     geometry_only: bool,
-) -> Result<(ActionGeometry, Vec<ActionFrame>), u32> {
+) -> Result<(ActionGeometry, ActionPosition, Vec<ActionFrame>), u32> {
     // 一時的なC++側の描画配列はコールバックの呼び出し中にコピーする。
     unsafe extern "C" fn append(
         user: *mut std::ffi::c_void,
@@ -360,8 +368,9 @@ pub fn action(
     }
     let mut frames = Vec::new();
     let mut geometry = ActionGeometry::default();
+    let mut position = ActionPosition::default();
     let status = unsafe {
-        kbcs_core_unit_detail_action(
+        kbcs_core_unit_detail_action_position(
             profile,
             environment,
             conditions,
@@ -370,19 +379,20 @@ pub fn action(
             seed,
             effects,
             &mut geometry,
+            &mut position,
             (!geometry_only).then_some(append),
             (&mut frames as *mut Vec<ActionFrame>).cast(),
         )
     };
     if status == 0 {
-        Ok((geometry, frames))
+        Ok((geometry, position, frames))
     } else {
         Err(status)
     }
 }
 
 unsafe extern "C" {
-    fn kbcs_core_unit_detail_action(
+    fn kbcs_core_unit_detail_action_position(
         profile: *const Profile,
         environment: *const actor::Environment,
         conditions: *const Conditions,
@@ -391,6 +401,7 @@ unsafe extern "C" {
         seed: u32,
         effects: u32,
         geometry: *mut ActionGeometry,
+        position: *mut ActionPosition,
         sink: Option<ActionSink>,
         user: *mut std::ffi::c_void,
     ) -> u32;
