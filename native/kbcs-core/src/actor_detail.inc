@@ -268,6 +268,8 @@ extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profil
   Context ctx{profile->definition,env,actors,profile->spawn,seed};
   KbcsUnitActionGeometry result{};
   result.range=words[13];
+  // 006eb8c0の通常移動。味方は内部Xの負方向へ進む。
+  result.move_per_frame=-int32_t(n_00a943dc(ctx,0,slot));
   result.castle_range=n_00a97f6c(ctx,0,slot,0)?int32_t(n_00a980b8(ctx,0,slot,0)):result.range;
   result.hit_count=n_00a95b24(ctx,0,slot);
   for(int hit=0;hit<result.hit_count;++hit){

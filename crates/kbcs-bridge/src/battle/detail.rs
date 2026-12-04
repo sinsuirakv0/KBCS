@@ -284,6 +284,7 @@ pub struct ActionGeometry {
     pub castle_range: i32,
     pub hit_count: i32,
     pub ranges: [[i32; 2]; 3],
+    pub move_per_frame: i32,
 }
 
 #[repr(C)]
@@ -292,6 +293,9 @@ pub struct ActionBand {
     pub kind: i32,
     pub left: i32,
     pub right: i32,
+    pub hit: i32,
+    pub pulse: i32,
+    pub rate: i32,
 }
 
 #[derive(Serialize)]

@@ -91,8 +91,8 @@ typedef struct {
 } KbcsBattleConfig;
 /* kind: 0..4=二次攻撃、5=砲、6=独立演出、7=状態、8=衝撃波、9=反射待ち、10=死亡時烈波の魂。 */
 typedef struct {int32_t kind,side,slot,phase,frame,x,y,layer,root[2];} KbcsBattleVisual;
-typedef struct {int32_t range,castle_range,hit_count,ranges[3][2];} KbcsUnitActionGeometry;
-typedef struct {int32_t kind,left,right;} KbcsUnitActionBand;
+typedef struct {int32_t range,castle_range,hit_count,ranges[3][2],move_per_frame;} KbcsUnitActionGeometry;
+typedef struct {int32_t kind,left,right,hit,pulse,rate;} KbcsUnitActionBand;
 typedef void (*KbcsUnitActionSink)(void*,int32_t,int32_t,int32_t,const KbcsBattleVisual*,int32_t,const KbcsUnitActionBand*,int32_t);
 uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
  const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionSink,void*);

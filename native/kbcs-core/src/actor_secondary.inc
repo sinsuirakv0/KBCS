@@ -66,7 +66,7 @@ void stepSurges(KbcsActorAreas &areas,Context &context,KbcsActorSecondarySink si
     if(elapsed==cycle*period){areas.events.push_back({1,2});areas.events.push_back({0,0x70});}
     const int other=1-value.side;
     const int center=value.x+(value.side==1?offset:-offset);
-    const KbcsUnitActionBand band{value.mini?3:2,center-width/2,center+width/2};
+    const KbcsUnitActionBand band{value.mini?3:2,center-width/2,center+width/2,value.hit,cycle,100};
     if(context.actionBands)context.actionBands->push_back(band);
     for(int target=1;target<actorEnd();++target){
      if(!n_00a93f08(context,other,target)||!n_00a94484(context,other,target,value.slot))continue;
@@ -117,7 +117,7 @@ void stepExplosions(KbcsActorAreas &areas,Context &context,const KbcsActorAreaRu
    KbcsUnitActionBand bands[2]{};
    for(int half=0;half<halves;++half){
     const int center=value.x-distance/2+half*distance;
-    bands[half]={4,center-width,center+width};
+    bands[half]={4,center-width,center+width,value.hit,phase+(half?2:0),rules.explosion_damage[phase]};
     if(context.actionBands)context.actionBands->push_back(bands[half]);
    }
    for(int target=1;target<actorEnd();++target){

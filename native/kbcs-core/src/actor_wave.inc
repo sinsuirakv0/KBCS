@@ -10,7 +10,7 @@ int waveElapsed(const KbcsActorWave &wave,const KbcsActorWaveSegment &part,const
 }
 KbcsUnitActionBand waveBand(const KbcsActorWave &wave,const KbcsActorWaveSegment &part,int width){
  const int center=part.x+(wave.state==1?0:width);
- return {wave.mini?1:0,center-width,center+width};
+ return {wave.mini?1:0,center-width,center+width,wave.hit,0,100};
 }
 bool waveContact(Context &context,const KbcsActorWave &wave,const KbcsActorWaveSegment &part,int target,int width){
  const auto band=waveBand(wave,part,width);

@@ -687,7 +687,36 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 action.effects,
                 action.geometry_only,
             ))?;
-            return Ok(json!({"geometry":geometry,"frames":frames}));
+            let mut damage = Vec::new();
+            if action.geometry_only && geometry.hit_count > 0 {
+                let (stats, _) =
+                    native(battle::detail::table_stats(&profile, &env, &conditions, 0))?;
+                let rows = stats.abilities;
+                let kinds = [(0, 100)]
+                    .into_iter()
+                    .chain((rows[12][0] > 0).then_some((1, 100)))
+                    .chain((rows[13][0] > 0).then_some((2, 100)))
+                    .chain(
+                        areas
+                            .explosion_damage
+                            .into_iter()
+                            .filter(|_| rows[14][0] > 0)
+                            .map(|rate| (3, rate)),
+                    );
+                for (kind, rate) in kinds {
+                    let (value, _) = native(battle::detail::estimate(
+                        &profile,
+                        &env,
+                        &conditions,
+                        &hit,
+                        [0, 0],
+                        [kind, rate],
+                        0,
+                    ))?;
+                    damage.push((kind, rate, value.selected));
+                }
+            }
+            return Ok(json!({"geometry":geometry,"frames":frames,"damage":damage}));
         }
         apply_price_combos(
             &mut profile.price,
