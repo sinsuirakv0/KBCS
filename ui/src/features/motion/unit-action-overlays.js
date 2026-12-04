@@ -139,12 +139,13 @@ export function createUnitActionOverlays(panel,schedule){
     labels[0].hidden=true;
     labels[1].hidden=true;
     if(show('sense')&&geometry){
-      for(const [index,name,range,color,top] of [[0,'感知',geometry.range,receive,9],[1,'城感知',geometry.castleRange,castle,35]]){
+      for(const [index,name,range,color] of [[0,'感知',geometry.range,receive],[1,'城感知',geometry.castleRange,castle]]){
         if(index===1&&geometry.castleRange===geometry.range)continue;
         const at=place(-range);
         if(at<0||at>width)continue;
-        line(at,top+21,color);
-        label(labels[index],name,Math.max(32,Math.min(width-32,at)),top,color);
+        const start=originY-9-guideLength-index*23;
+        line(at,start,color);
+        label(labels[index],name,Math.max(32,Math.min(width-32,at)),start-21,color);
       }
     }
     if(originVisible){
