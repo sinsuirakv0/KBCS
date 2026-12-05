@@ -1,14 +1,26 @@
 .abyss-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .abyss-layout fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
-.abyss-controls, .abyss-observations { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-block: 8px; }
+.abyss-controls, .abyss-observations:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-block: 8px; }
 .abyss-controls label { display: grid; gap: 3px; }
 .abyss-controls .abyss-query { flex: 1 1 140px; }
 .abyss-query input { min-width: 0; }
+.abyss-floor-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-block: 4px; }
+.abyss-floor-trigger { position: relative; min-width: 0; min-height: 38px; padding: 4px 14px 4px 4px; text-align: center; }
+.abyss-floor-trigger::after { content: ''; position: absolute; right: 5px; top: 13px; width: 5px; height: 5px; border-right: 1px solid; border-bottom: 1px solid; transform: rotate(45deg); }
+.abyss-floor-trigger[aria-expanded="true"]::after { top: 16px; transform: rotate(225deg); }
+.abyss-floor-trigger.has-selection, .abyss-floor-trigger[aria-expanded="true"] { border-color: var(--color-accent); }
+.abyss-floor-selection { display: block; font-size: .85em; overflow-wrap: anywhere; }
+.abyss-floor-selection:empty { display: none; }
+.abyss-picker { margin-block: 6px; padding: 8px; border: 1px solid var(--color-accent); background: var(--color-control); }
+.abyss-picker-heading { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+.abyss-picker .db-meta:empty { display: none; }
 .abyss-candidates { display: grid; gap: 4px; max-height: 330px; overflow: auto; margin-block: 8px; }
-.abyss-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid var(--color-border); padding: 4px 8px; }
-.abyss-candidate label { display: flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
-.abyss-candidate span { overflow-wrap: anywhere; }
-.abyss-candidate:has(:checked) { border-color: var(--color-accent); background: var(--color-control); }
+.abyss-candidate { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; border: 1px solid var(--color-border); padding: 4px; background: var(--color-surface); }
+.abyss-candidate label { display: grid; grid-template-columns: auto auto minmax(0, 1fr); gap: 2px 4px; align-items: center; cursor: pointer; }
+.abyss-stage-id { white-space: nowrap; }
+.abyss-enemy-icons { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; }
+.abyss-stage-details { grid-column: 2 / -1; overflow-wrap: anywhere; }
+.abyss-candidate:has(:checked) { border-color: var(--color-accent); }
 .abyss-progress:not([hidden]) { display: grid; gap: 4px; margin-block: 8px; }
 .abyss-progress progress { width: 100%; accent-color: var(--color-accent); }
 .abyss-layout details, .abyss-predictions { margin-block: 8px; }

@@ -1,9 +1,10 @@
 ﻿import {readPageParams,writePageParams} from './native-state.js';
 import {loadStageVariant} from './src/shared/game/stages.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
+import {enemyImageHtml} from './src/shared/game/enemy-view.js';
 import {initializeStageMedia,stageMediaHtml} from './src/features/stages/native-media.js';
 
-const page='abyss-stage-seeker', api='/api/abyss', seedMax=0xffffffff;
+const page='abyss-stage-seeker', api='/api/abyss', seedMax=0xffffffff, quickFloorCount=15;
 const el=id=>document.getElementById('abyss-'+id);
 const number=new Intl.NumberFormat('ja-JP');
 const displayNumber=value=>number.format(value);
@@ -19,9 +20,9 @@ const button=(label,action)=>{
 };
 
 let config,catalog,enemyData,job,preview;
-let templates=new Map(),floorMusic=new Map(),enemyNames=new Map();
-let pending=false,poll,previewRequest=0;
-const observations=new Map();
+let templates=new Map(),floorMusic=new Map(),enemiesById=new Map();
+let activeFloor,pending=false,poll,previewRequest=0;
+const observations=new Map(),floorControls=new Map();
 const media=initializeStageMedia(el('media'),()=>preview);
 
 async function request(path='',options){
@@ -56,17 +57,67 @@ function restore(input){
 }
 
 function save(){
-  writePageParams(page,new URLSearchParams({floor:el('floor').value,input:JSON.stringify(capture())}));
+  writePageParams(page,new URLSearchParams({input:JSON.stringify(capture())}));
 }
 
-function chooseFloor(floor,query=''){
-  el('floor').value=floor;
-  el('query').value=query;
+function closePicker(restoreFocus=false){
+  if(activeFloor===undefined)return;
+  const control=floorControls.get(activeFloor)?.trigger;
+  control?.setAttribute('aria-expanded','false');
+  if(!control)el('floor').value='';
+  activeFloor=undefined;
+  el('picker').hidden=true;
+  if(restoreFocus)(control??el('floor')).focus();
+}
+
+function chooseFloor(floor,focus=false){
+  closePicker();
+  const picker=el('picker'),control=floorControls.get(floor);
+  if(control){
+    control.trigger.setAttribute('aria-expanded','true');
+    control.row.after(picker);
+  }else{
+    el('later-floors').open=true;
+    el('later-floors').append(picker);
+    el('floor').value=floor;
+  }
+  activeFloor=floor;
+  el('query').value='';
+  el('picker-title').textContent=floorLabel(floor)+'の候補';
+  picker.hidden=false;
   renderCandidates();
-  save();
+  if(focus)picker.focus();
 }
 
-function enemyName(id){return enemyNames.get(id)||'敵ID '+id;}
+function createFloorControls(){
+  const groups=el('quick-floors');
+  // 開いた候補一覧は、その階がある行の下に表示する。
+  const columns=5;
+  for(let first=1;first<=quickFloorCount;first+=columns){
+    const row=document.createElement('div');
+    row.className='abyss-floor-row';
+    for(let floor=first;floor<first+columns;floor++){
+      const trigger=button(floorLabel(floor),event=>{
+        if(activeFloor===floor)closePicker(true);else chooseFloor(floor,event.detail===0);
+      });
+      trigger.className='abyss-floor-trigger';
+      trigger.setAttribute('aria-controls','abyss-picker');
+      trigger.setAttribute('aria-expanded','false');
+      const selection=document.createElement('span');
+      selection.className='abyss-floor-selection';
+      trigger.append(selection);
+      floorControls.set(floor,{trigger,selection,row});
+      row.append(trigger);
+    }
+    groups.append(row);
+  }
+  el('floor').append(...config.candidates.slice(quickFloorCount).map((_,index)=>{
+    const floor=index+quickFloorCount+1;
+    return new Option(floorLabel(floor),floor);
+  }));
+}
+
+function enemyName(id){return enemiesById.get(id)?.name||'敵ID '+id;}
 
 function musicLabels(floor){
   return (floorMusic.get(floor)??[]).map(({id})=>{
@@ -78,18 +129,25 @@ function musicLabels(floor){
 function stageLabels(template){
   if(!template)return [];
   const {background,castle,enemyCastle,castleHealth}=template;
-  const castleName=enemyCastle!=null?enemyName(enemyCastle):castle!=null?'敵城 '+castle:'敵城';
+  const castleName=enemyCastle!=null?'敵城ID '+enemyCastle:castle!=null?'敵城 '+castle:'敵城';
   return ['背景 '+background,castleName+'（耐久 '+displayNumber(castleHealth)+'）'];
 }
 
 function renderSelection(){
-  const floor=Number(el('floor').value);
-  const selected=observations.get(floor);
-  el('selection').textContent=floorLabel(floor)+(selected?'の選択 '+[...selected].map(stageLabel).join('・'):'は未観測');
-  el('clear-floor').disabled=!selected;
-  const rows=capture().observations;
+  for(const [floor,{trigger,selection}] of floorControls){
+    const ids=observations.get(floor);
+    selection.textContent=!ids?'':ids.size===1?stageLabel(ids.values().next().value):ids.size+'件選択';
+    trigger.classList.toggle('has-selection',!!ids);
+  }
+  if(activeFloor!==undefined){
+    const selected=observations.get(activeFloor);
+    el('selection').textContent=selected?'選択中 '+[...selected].map(stageLabel).join('・'):'';
+    el('clear-floor').disabled=!selected;
+  }
+  const rows=capture().observations.filter(({floor})=>floor>quickFloorCount);
+  el('observations').hidden=!rows.length;
   el('observations').replaceChildren(...rows.map(({floor,ids})=>button(
-    floorLabel(floor)+' '+ids.map(stageLabel).join('・'),()=>{chooseFloor(floor);el('floor').focus();},
+    floorLabel(floor)+' '+ids.map(stageLabel).join('・'),()=>chooseFloor(floor,true),
   )));
   const firstEight=config.candidates.slice(0,8).map((_,index)=>observations.get(index+1));
   const used=new Set(firstEight.flatMap(ids=>ids?[...ids]:[]));
@@ -99,20 +157,39 @@ function renderSelection(){
   el('inferred').textContent=inferred===undefined?'':'1〜8階で使われなかった '+stageLabel(inferred)+' を9階に補完します。';
 }
 
+function enemyIcons(ids){
+  const icons=document.createElement('span');
+  icons.className='abyss-enemy-icons';
+  for(const id of ids){
+    const enemy=enemiesById.get(id);
+    const icon=document.createElement('span');
+    icon.setAttribute('role','img');
+    icon.setAttribute('aria-label',enemyName(id));
+    if(enemy?.icon){
+      icon.innerHTML=enemyImageHtml(enemyData,enemy,32);
+      icon.querySelector('img').addEventListener('error',()=>{icon.textContent='#'+id;},{once:true});
+    }else icon.textContent='#'+id;
+    icons.append(icon);
+  }
+  return icons;
+}
+
 function renderCandidates(){
-  const floor=Number(el('floor').value);
+  if(activeFloor===undefined)return;
+  const floor=activeFloor;
   const terms=normalize(el('query').value).trim().split(/\s+/).filter(Boolean);
   const floorTracks=musicLabels(floor);
   const nodes=[];
   for(const id of config.candidates[floor-1]){
     const template=templates.get(id), details=stageLabels(template);
-    const enemies=[...new Set((template?.enemies??[]).map(enemy=>enemyName(enemy.id)))];
-    const termsForStage=[stageLabel(id),...details,...enemies,...floorTracks].map(normalize);
+    const enemies=[...new Set((template?.enemies??[]).map(enemy=>enemy.id))];
+    const termsForStage=[stageLabel(id),...details,...enemies.map(enemyName),...floorTracks].map(normalize);
     if(!terms.every(term=>termsForStage.some(value=>value.includes(term))))continue;
     const row=document.createElement('div');
     row.className='abyss-candidate';
     const label=document.createElement('label'),check=document.createElement('input');
     check.type='checkbox';
+    check.setAttribute('aria-label',stageLabel(id));
     check.checked=observations.get(floor)?.has(id)??false;
     check.addEventListener('change',()=>{
       const selected=observations.get(floor)??new Set();
@@ -121,12 +198,17 @@ function renderCandidates(){
       renderSelection();
       edited();
     });
-    label.append(check,stageLabel(id));
+    const identity=document.createElement('span');
+    identity.className='abyss-stage-id';
+    identity.textContent=stageLabel(id);
+    label.append(check,identity,enemyIcons(enemies));
     row.append(label);
     if(template){
       const summary=document.createElement('span');
-      summary.textContent=[...details,...enemies].join('・');
-      row.append(summary,button('照合',()=>inspect(floor,id,template)));
+      summary.className='db-meta abyss-stage-details';
+      summary.textContent=details.join('・');
+      label.append(summary);
+      row.append(button('照合',()=>inspect(floor,id,template)));
     }
     nodes.push(row);
   }
@@ -214,7 +296,7 @@ function renderResult(){
     for(const [id,count] of choices){
       candidates.append(button(stageLabel(id)+'（'+displayNumber(count)+'）',()=>{
         chooseFloor(floor);
-        if(templates.has(id))inspect(floor,id,templates.get(id));else el('floor').focus();
+        if(templates.has(id))inspect(floor,id,templates.get(id));else el('picker').focus();
       }));
     }
     row.insertCell().textContent=job.full?(choices.length===1?'確定':'複数'):'暫定';
@@ -257,23 +339,32 @@ try{
   const [configuration,previous]=await Promise.all([request(),request('/search')]);
   config=configuration;
   el('version').textContent='地底迷宮グランドアビス / 日本版 v'+config.version+' の解析モデル';
-  el('floor').replaceChildren(...config.candidates.map((_,index)=>new Option(floorLabel(index+1),index+1)));
+  createFloorControls();
   const saved=readPageParams(page);
   let previousInput;
   try{previousInput=JSON.parse(saved.get('input'));}catch{}
   restore((previous?.phase==='running'?previous:previousInput??previous)??{});
-  const floor=Number(saved.get('floor'));
-  chooseFloor(config.candidates[floor-1]?floor:1);
+  renderSelection();
   update(previous);
 
   el('form').addEventListener('submit',event=>{event.preventDefault();operate('POST');});
   el('stop').addEventListener('click',()=>operate('DELETE'));
-  el('floor').addEventListener('change',event=>chooseFloor(Number(event.target.value)));
+  el('floor').addEventListener('change',event=>{
+    const floor=Number(event.target.value);
+    if(floor)chooseFloor(floor);else closePicker();
+  });
+  el('later-floors').addEventListener('toggle',()=>{
+    if(!el('later-floors').open&&activeFloor>quickFloorCount)closePicker();
+  });
+  el('close-picker').addEventListener('click',()=>closePicker(true));
+  el('picker').addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();closePicker(true);}
+  });
   el('query').addEventListener('input',renderCandidates);
-  el('clear-floor').addEventListener('click',()=>{observations.delete(Number(el('floor').value));renderCandidates();edited();});
+  el('clear-floor').addEventListener('click',()=>{observations.delete(activeFloor);renderCandidates();edited();});
   el('start').addEventListener('input',edited);
   el('end').addEventListener('input',edited);
-  el('recommend').addEventListener('click',()=>{chooseFloor(job.recommendedFloor);el('floor').focus();});
+  el('recommend').addEventListener('click',()=>chooseFloor(job.recommendedFloor,true));
   el('inspect-close').addEventListener('click',()=>el('inspect').close());
   el('inspect').addEventListener('close',()=>{previewRequest++;preview=null;media.clear();el('media').replaceChildren();});
 
@@ -285,7 +376,7 @@ try{
   }).catch(()=>{});
   loadEnemyDatabase().then(value=>{
     enemyData=value;
-    enemyNames=new Map(value.enemies.filter(Boolean).map(enemy=>[enemy.id,enemy.name]));
+    enemiesById=new Map(value.enemies.filter(Boolean).map(enemy=>[enemy.id,enemy]));
     renderCandidates();
   }).catch(()=>{});
 }catch(error){

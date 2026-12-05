@@ -11,15 +11,27 @@
     <form id="abyss-form" class="table-section-body">
       <p>階層ごとに該当する定義を選択します。区別できない定義は複数選択でき、未観測の階は空欄にできます。</p>
       <fieldset id="abyss-input" disabled>
-        <div class="abyss-controls">
-          <label>階層 <select id="abyss-floor"></select></label>
-          <label class="abyss-query">候補を絞る <input id="abyss-query" type="search" placeholder="定義ID・敵名・背景・城"></label>
-          <button id="abyss-clear-floor" type="button">この階をクリア</button>
+        <div id="abyss-quick-floors" role="group" aria-label="1〜15階の観測"></div>
+        <details id="abyss-later-floors">
+          <summary>16階以降を入力</summary>
+          <div class="abyss-controls">
+            <label>階層 <select id="abyss-floor"><option value="">階層を選択</option></select></label>
+          </div>
+          <div id="abyss-observations" class="abyss-observations" aria-label="16階以降の入力済みの階層" hidden></div>
+        </details>
+        <div id="abyss-picker" class="abyss-picker" role="group" aria-labelledby="abyss-picker-title" tabindex="-1" hidden>
+          <div class="abyss-picker-heading">
+            <strong id="abyss-picker-title"></strong>
+            <button id="abyss-close-picker" type="button">閉じる</button>
+          </div>
+          <div class="abyss-controls">
+            <label class="abyss-query">候補を絞る <input id="abyss-query" type="search" placeholder="定義ID・背景・城"></label>
+            <button id="abyss-clear-floor" type="button">この階をクリア</button>
+          </div>
+          <p id="abyss-catalog" class="db-meta"></p>
+          <p id="abyss-selection" class="db-meta"></p>
+          <div id="abyss-candidates" class="abyss-candidates"></div>
         </div>
-        <p id="abyss-catalog" class="db-meta"></p>
-        <p id="abyss-selection" class="db-meta"></p>
-        <div id="abyss-candidates" class="abyss-candidates"></div>
-        <div id="abyss-observations" class="abyss-observations" aria-label="入力済みの階層"></div>
         <p id="abyss-inferred" class="db-meta" hidden></p>
         <details>
           <summary>探索するシード範囲</summary>
