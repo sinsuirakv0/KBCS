@@ -41,15 +41,29 @@ async function raster(canvas,result,direct,supplied,options={}){
   }
   const loaded=paths.size?new Map(await Promise.all([...paths].map(async path=>{try{return [path,await image(path)];}catch{return [path,null];}}))):null;
   const textureFor=index=>{const path=result.textures[index];return supplied?.get(path)??loaded?.get(path);};
+  if(options.isCurrent&&!options.isCurrent())return false;
   if(!direct&&(!renderer||renderer.gl.isContextLost())){if(renderer)renderers.delete(renderer);renderer=new NativeWebGLRenderer(document.createElement('canvas'));renderers.add(renderer);}
   const active=direct||renderer;
   if(active.gl.isContextLost())return false;
   if(active.canvas.width!==canvas.width)active.canvas.width=canvas.width;if(active.canvas.height!==canvas.height)active.canvas.height=canvas.height;
-  active.beginFrame(result.layout.viewport_width||960,options.transparent?canvas.height:640,[0,0,0,options.transparent?0:1]);
+  active.beginFrame(options.logicalWidth??(result.layout.viewport_width||960),options.logicalHeight??(options.transparent?canvas.height:640),[0,0,0,options.transparent?0:1]);
+  drawStageCommands(active,result.commands,textureFor,options.projectPoint);
+  if(!direct){const context=canvas.getContext('2d');context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(active.canvas,0,0);}
+  if(loaded)for(const [path,texture]of loaded)if(texture&&!decoded.has(path))active.releaseTexture(texture);
+  return true;
+}
+function drawStageCommands(active,commands,textureFor,projectPoint,clip=false){
   let batchTexture=null,batch=[];
   const flush=()=>{if(batch.length)active.drawPackets(batchTexture,batch);batch=[];};
-  for(const command of result.commands){
-    const positions=command.points.subarray?command.points.subarray(0,command.count*2):command.points.slice(0,command.count*2);
+  for(const command of commands){
+    let positions=command.points.subarray?command.points.subarray(0,command.count*2):command.points.slice(0,command.count*2);
+    if(projectPoint){
+      positions=Array.from(positions,(value,index)=>projectPoint(value,index%2));
+      if(clip){
+        const xs=positions.filter((_,index)=>index%2===0);
+        if(xs.every(x=>x<0)||xs.every(x=>x>active.logicalWidth))continue;
+      }
+    }
     if(command.texture===-2){flush();batchTexture=null;active.drawColorGeometry(positions,[...Array.from(command.colors.slice(0,3),v=>v/255),command.opacity],active.gl.TRIANGLE_FAN,command.blend);continue;}
     const texture=command.texture===-1?gradient(command.colors):textureFor(command.texture);if(!texture)continue;
     const width=texture.naturalWidth||texture.width,height=texture.naturalHeight||texture.height;
@@ -59,10 +73,17 @@ async function raster(canvas,result,direct,supplied,options={}){
     batch.push({tint,tintKey:tint?.join(),blendMode:command.blend,opacity:command.opacity,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
   }
   flush();
-  if(!direct){const context=canvas.getContext('2d');context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(active.canvas,0,0);}
-  if(loaded)for(const [path,texture]of loaded)if(texture&&!decoded.has(path))active.releaseTexture(texture);
-  return true;
 }
+
+// 戦闘と同じコマンド描画を使い、背景のテクスチャ待ちは再生前に済ませる。
+export async function prepareStagePaint(result){
+  const indices=new Set(result.commands.map(command=>command.texture).filter(index=>result.textures[index]));
+  const textures=new Map(await Promise.all([...indices].map(async index=>{
+    try{return [index,await image(result.textures[index])];}catch{return [index,null];}
+  })));
+  return (active,projectPoint)=>drawStageCommands(active,result.commands,index=>textures.get(index),projectPoint,true);
+}
+
 async function frame(stage,view,signal){
   const response=await fetch('/api/stage-scene',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(stageSceneInput(stage,view)),signal});
   const value=await response.json();if(!response.ok)throw Error(value.error||'背景を読み込めませんでした。');return value;

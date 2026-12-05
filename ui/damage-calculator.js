@@ -1,115 +1,157 @@
-﻿import {calculateNative} from './native-calculation.js';
-import {catalog} from './simulation-profile.js';
-import {loadEnemyDatabase} from './src/shared/game/enemies.js';
-import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
+﻿import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
+import {detailOrbArt} from './unit-detail-equipment.js';
+import {damageFormulaHtml,defenseFormulaHtml,damageFactorsHtml} from './unit-damage-formula.js';
 
-const specialFlags=[['witch-killer','witch',32,'魔女'],['eva-killer','eva',64,'使徒'],['colossus','colossus',128,'超生命体'],['behemoth','behemoth',256,'超獣'],['sage','sage',512,'超賢者'],['villain','villain',1024,'怪人']];
-const stages=['元の一撃','クリティカル','攻撃力上昇','撃破後の強化玉','弱体化','渾身','めっぽう強い','超ダメージ／打たれ強い','極ダメージ／超打たれ強い','魔女','使徒','超生命体','超獣','超賢者','怪人特効','加算玉／攻撃耐性','軽減玉','土台','装飾','メタル','無効'];
+const labels={witch:'魔女',eva:'使徒',colossus:'超生命体',behemoth:'超獣',sage:'超賢者',villain:'怪人',
+  wave:'波動','mini-wave':'小波動',surge:'烈波','mini-surge':'小烈波',blast:'爆波'};
+const orbTraits=['red','floating','black','metal','angel','alien','zombie','relic','white','witch','eva','aku'];
+const ratio=new Intl.NumberFormat('ja-JP',{maximumFractionDigits:4});
+const sum=values=>values.reduce((total,value)=>total+value,0);
+const metric=(label,number,suffix='')=>'<span class="unit-damage-metric">'+label+' <strong>'+formatNumber(number)+'</strong>'+suffix+'</span>';
+const hasResistance=effect=>effect.defense.every(step=>step.numerator>0);
 
-export function createDamageCalculator(database,unit,readCurrent){
-  const panel=document.createElement('details');panel.id='unit-damage-panel';panel.className='unit-related';
-  panel.innerHTML='<summary>ダメージ・被ダメージ</summary><div class="unit-damage-results" role="status"></div><details><summary>計算の内訳</summary><div class="unit-damage-stages db-table-wrap"></div></details><details><summary>計算対象</summary><p class="db-meta">各段の直接攻撃を個別に整数計算。波動・烈波・爆波の追加発生、バリア・悪魔シールド・回避・生き残り・再生は別の命中／状態処理です。メタルキラーは入力した現在HPに対する有効な1撃を表示します。</p></details>';
-  document.getElementById('unit-growth-panel').before(panel);
-  const host=document.createElement('details');host.className='simulation-section unit-damage-settings';
-  host.innerHTML='<summary>ダメージ計算の条件</summary><label>形態<select data-damage-form>'+unit.forms.map(form=>'<option value="'+form.code+'">'+escapeHtml(form.name)+'</option>').join('')+'</select></label><label>相手を検索<input type="search" list="damage-enemy-list" data-enemy-query placeholder="敵名・ID" autocomplete="off"></label><datalist id="damage-enemy-list"></datalist><button type="button" data-apply-enemy>相手の属性を適用</button><div class="unit-damage-targets">'+database.targets.map(target=>'<label title="'+escapeHtml(target.label)+'"><input type="checkbox" data-target="'+target.key+'">'+propertyIconHtml(database,target.key,target.label,18,false)+'<span>'+escapeHtml(target.label)+'</span></label>').join('')+'</div><div class="unit-damage-specials">'+specialFlags.map(([key,target,,label])=>'<label><input type="checkbox" data-special="'+target+'">'+(database.propertyAtlas.icons[key]?propertyIconHtml(database,key,label,18,false):'')+escapeHtml(label)+'</label>').join('')+'</div><label><input type="checkbox" data-castle>城</label><label><input type="checkbox" data-cursed>古代の呪い</label><label><input type="checkbox" data-strengthen>攻撃力上昇を発動</label><label><input type="checkbox" data-critical>クリティカルを発動</label><label><input type="checkbox" data-savage>渾身の一撃を発動</label><label>弱体化後の攻撃力（%）<input type="number" data-weaken min="0" max="100" step="1" value="100"></label><label>相手の一撃<input type="number" data-incoming min="0" max="100000000" step="1" value="1000"></label><label data-target-hp-label>相手の現在HP<input type="number" data-target-hp min="1" max="10000000" step="1" value="100000"></label><label><input type="checkbox" data-incoming-critical>相手のクリティカル</label><label>相手の攻撃<select data-incoming-type><option value="normal">直接攻撃</option><option value="wave">波動</option><option value="surge">烈波</option><option value="blast">爆波</option><option value="toxic">毒撃</option></select></label><label data-poison-label hidden>毒撃（最大HPの%）<input type="number" data-poison min="1" max="100" step="1" value="20"></label>';
-  document.getElementById('workspace-right').querySelector('.workspace-panel-content').prepend(host);
-  const outline=document.querySelector('.workspace-outline[aria-label="キャラ詳細の項目"]');
-  const link=document.createElement('a');link.href='#unit-damage-panel';link.textContent='ダメージ計算';link.addEventListener('click',()=>{panel.open=true;});outline?.prepend(link);
-  const results=panel.querySelector('.unit-damage-results'),trace=panel.querySelector('.unit-damage-stages');
-  let revision=0,enemies,lookup;
-  const storageKey='kbcs:damage:'+unit.id;
-  const controls=[...host.querySelectorAll('input,select')];
-  for(const field of controls){const [key,value]=Object.entries(field.dataset)[0];field.name=key+(value?':'+value:'');}
-  let saved={};try{saved=JSON.parse(sessionStorage.getItem(storageKey)||'{}');}catch{}
-  for(const field of controls)if(saved[field.name]!=null){if(field.type==='checkbox')field.checked=saved[field.name]===true;else if(field.tagName!=='SELECT'||[...field.options].some(option=>option.value===saved[field.name]))field.value=saved[field.name];}
-  const save=()=>{try{sessionStorage.setItem(storageKey,JSON.stringify(Object.fromEntries(controls.map(field=>[field.name,field.type==='checkbox'?field.checked:field.value]))));}catch{}};
-  const selected=selector=>host.querySelector(selector).checked;
-  const number=selector=>Number(host.querySelector(selector).value);
-  const formSelect=host.querySelector('[data-damage-form]');
-  if(!saved.damageForm)formSelect.value=readCurrent().form.code;
-  async function loadEnemies(){
-    if(enemies)return;
-    const data=await loadEnemyDatabase();enemies=data.enemies;
-    host.querySelector('datalist').innerHTML=enemies.map(enemy=>'<option value="'+escapeHtml(enemy.id+' '+enemy.name)+'"></option>').join('');
+export function createDamageCalculator(database,forms,initial,readCurrent,readOrbItems){
+  const panels=forms.map(form=>createEstimate(database,form,readCurrent,readOrbItems));
+  let selected;
+  function select(form){
+    for(const entry of panels)entry.root.id='unit-damage-panel-'+entry.form.code;
+    selected=panels.find(entry=>entry.form===form);
+    selected.root.id='unit-damage-panel';
   }
-  host.addEventListener('toggle',()=>{if(host.open)loadEnemies().catch(error=>{results.textContent=error.message;});});
-  host.querySelector('[data-apply-enemy]').addEventListener('click',async()=>{
-    try{
-      await loadEnemies();const query=host.querySelector('[data-enemy-query]').value.trim();
-      const enemy=enemies.find(enemy=>query===String(enemy.id)||query===enemy.name||query===enemy.id+' '+enemy.name);
-      if(!enemy){results.textContent='候補から相手を選択してください。';return;}
-      for(const input of host.querySelectorAll('[data-target]'))input.checked=enemy.attributes.includes(input.dataset.target);
-      for(const input of host.querySelectorAll('[data-special]'))input.checked=enemy.attributes.includes(input.dataset.special)||enemy.species.includes(input.dataset.special)||enemy.abilities.some(ability=>ability.key===input.dataset.special);
-      lookup=enemy;save();panel.open=true;update();
-    }catch(error){results.textContent=error.message;}
-  });
-  host.addEventListener('input',event=>{save();if(event.target.matches('[data-enemy-query]'))return;if(event.target.matches('[data-target],[data-special]'))lookup=null;panel.open=true;update();});
-  panel.addEventListener('toggle',()=>{if(panel.open){host.open=true;update();}});
-  function request(profile,current,incoming=false){
-    const abilities=profile.form.abilities,ability=key=>abilities.find(value=>value.key===key);
-    const targets=[...host.querySelectorAll('[data-target]:checked')].map(input=>input.dataset.target);
-    const cursed=selected('[data-cursed]')&&(ability('curse-immune')?.resistance||0)<100;
-    const matches=!selected('[data-castle]')&&!cursed&&targets.some(key=>profile.form.targets.includes(key));
-    const combos=current.combos||{},hit={abilities:0,weaken:incoming||(ability('weaken-immune')?.resistance||0)>=100?100:number('[data-weaken]'),
-      fruit:matches?Math.max(0,...targets.filter(key=>profile.form.targets.includes(key)).map(key=>current.settings.fruitByTarget?.[key]||0)):0,
-      castle:Number(!incoming&&selected('[data-castle]')),castleBreaker:Number(Boolean(ability('castle'))),
-      metal:Number(incoming?Boolean(ability('metal-body')):targets.includes('metal')),
-      blocked:Number(!incoming&&!selected('[data-castle]')&&Boolean(ability('target-only'))&&!matches),
-      strongCombo:combos.strong||0,massiveCombo:combos.massive||0,resistantCombo:combos.resistant||0,
-      witchCombo:combos['witch-killer']||0,evaCombo:combos['eva-killer']||0,villainRate:combos.villain||0,
-      behemothRate:catalog.combatParameters[incoming?'battle_super_beast_hunter_df':'battle_super_beast_hunter'],
-      sageRate:catalog.combatParameters[incoming?'battle_super_sage_hunter_damage2':'battle_super_sage_hunter_damage1']};
-    if(matches)for(const [key,flag] of [['strong',1],['massive',2],['extreme',4],['resistant',8],['super-resistant',16]])if(ability(key))hit.abilities|=flag;
-    for(const [key,target,flag] of specialFlags)if(ability(key)&&selected('[data-special="'+target+'"]'))hit.abilities|=flag;
-    if(combos.villain>0&&selected('[data-special="villain"]'))hit.abilities|=1024;
-    if(incoming){
-      const type=host.querySelector('[data-incoming-type]').value;
-      hit.attack=type==='toxic'?0:number('[data-incoming]');hit.rawAttack=0;hit.critical=Number(selected('[data-incoming-critical]'));
-      hit.resistance=type==='toxic'?0:ability(type+'-immune')?.resistance||0;
-      const base=catalog.cannonParts.base.find(part=>part.id===current.settings.cannonBase);
-      const decoration=catalog.cannonParts.decoration.find(part=>part.id===current.settings.cannonDecoration);
-      hit.baseReduction=type!=='toxic'&&base&&targets.includes(base.effect)?base.rates[current.settings.cannonBaseLevel]||0:0;
-      hit.decorationReduction=type!=='toxic'&&decoration?.effect===type?decoration.rates[current.settings.cannonDecorationLevel]||0:0;
-      hit.immune=Number(type==='wave'&&Boolean(ability('wave-block'))||hit.resistance>=100);
-    }else{
-      hit.strengthen=selected('[data-strengthen]')&&ability('strengthen')?ability('strengthen').power-100+(combos.strengthen||0):0;
-      hit.savage=ability('savage')?.power?ability('savage').power-100:0;
-    }
-    return hit;
+  select(initial);
+  selected.root.open=location.hash==='#unit-damage-panel';
+  const outline=document.querySelector('.workspace-outline[aria-label="キャラ詳細の項目"]');
+  const link=document.createElement('a');
+  link.href='#unit-damage-panel';link.textContent='属性別の攻撃力・体力';
+  link.addEventListener('click',()=>{selected.root.open=true;});
+  outline?.prepend(link);
+  return {select,mount(){
+    for(const entry of panels)document.querySelector('[data-estimate-host="'+entry.form.code+'"]').append(entry.root);
+  },update(){for(const entry of panels)entry.update();},updateHealth(){for(const entry of panels)entry.updateHealth();}};
+}
+
+function createEstimate(database,form,readCurrent,readOrbItems){
+  const root=document.createElement('details');root.className='unit-estimate';
+  root.innerHTML='<summary>属性別の攻撃力・体力</summary><div class="unit-damage-panel">'+
+    '<div class="unit-damage-base"></div><div class="unit-estimate-orbs" hidden></div>'+
+    '<details><summary>Lv1からの計算式</summary><div data-base-formulas></div></details>'+
+    '<div class="unit-damage-results"></div><p class="unit-damage-status db-meta" role="status"></p></div>';
+  const base=root.querySelector('.unit-damage-base'),orbs=root.querySelector('.unit-estimate-orbs');
+  const baseFormulas=root.querySelector('[data-base-formulas]');
+  const results=root.querySelector('.unit-damage-results'),status=root.querySelector('.unit-damage-status');
+  const icon=key=>propertyIconHtml(database,key,labels[key]??database.targets.find(target=>target.key===key)?.label??key,18,false);
+  const keyOf=current=>JSON.stringify([current.growthKey,current.calculate(form).stats.level]);
+  let active,rendered,raw;
+
+  function showBase(profile){
+    const {hp,attack,level}=profile.stats;
+    const group=(...metrics)=>'<span class="unit-damage-metric-group">'+metrics.join('')+'</span>';
+    base.innerHTML='<div class="unit-damage-metrics"><strong>Lv'+level+'</strong>'+
+      (raw?group(metric('Lv1体力',raw.hp),metric('Lv1攻撃力',raw.attack)):'')+
+      group(metric('補正後の体力',hp),metric('補正後の攻撃力',attack))+'</div>';
+  }
+
+  function showEstimates(profile,{stats,base:ordinary,rows,orbStage},items){
+    const {hp,attacks,attack}=profile.stats, hitCount=attacks.length;
+    raw={hp:stats[0].base,attack:sum(stats.slice(1,1+hitCount).map(trace=>trace.base))};
+    showBase(profile);
+    const art=item=>'<span class="unit-estimate-orb-art" role="img" aria-label="'+escapeHtml(item.name)+'" title="'+escapeHtml(item.name)+'">'+detailOrbArt(database,item,19)+'</span>';
+    const orbIcon=(keys=[],kind)=>step=>{
+      const types={5:[orbStage],8:[18],17:[10],21:[0],24:[1],30:[2,4],23:[{wave:6,surge:23,blast:25}[kind]],37:kind==='death'?[5]:[]}[step.effect];
+      return types?items.filter(({equipment})=>types.includes(equipment.content)&&
+        (equipment.content>4||keys.includes(orbTraits[equipment.attribute]))).map(art).join(''):'';
+    };
+    const stageNames={9:'レジェンド',16:'真レジェンド'};
+    orbs.hidden=!items.length;
+    orbs.innerHTML=items.length?'<strong>本能玉</strong> '+items.map(item=>{
+      const {content,value}=item.equipment, stage=stageNames[content];
+      const rate=(value,base=100)=>ratio.format(value/base);
+      const multiplier=stage?stage+(content===orbStage?'発動':'')+' / 体力＋'+value[0]+'% / 攻撃＋'+value[1]+'%':{
+        0:()=> 'Lv1攻撃力×'+rate(value[0])+'を加算',
+        1:()=> '被ダメージ×'+rate(100-value[0]),
+        2:()=> '攻撃倍率＋'+rate(value[0],1000)+' / 被ダメージ×'+rate(100-value[1]),
+        3:()=> '攻撃倍率＋'+rate(value[0],300),
+        4:()=> '被ダメージ×'+rate(100-value[0]),
+        6:()=> '波動ダメージ×'+rate(100-value[0]),
+        10:()=> '超生命体に攻撃×'+rate(value[0])+' / 被ダメージ×'+rate(value[1]),
+        18:()=> '撃破後に攻撃×'+rate(100+value[0]),
+        23:()=> '烈波ダメージ×'+rate(100-value[0]),
+        25:()=> '爆波ダメージ×'+rate(100-value[0]),
+      }[content]?.();
+      return '<span class="unit-formula-effect">'+art(item)+(multiplier?'（'+multiplier+'）':'')+'</span>';
+    }).join(' '):'';
+    const hitLabel=index=>hitCount>1?'第'+(index+1)+'撃':'攻撃力';
+    const attackMetric=(label,values)=>metric(label,sum(values),
+      hitCount>1?' <span class="unit-estimate-hits">('+values.slice(0,hitCount).join(', ')+')</span>':'');
+    const attackFormulas=(outgoing,showOrb)=>outgoing.slice(0,hitCount).map((trace,index)=>
+      trace.base||trace.steps.length?damageFormulaHtml(database,hitLabel(index),trace,showOrb):'').join('');
+    baseFormulas.innerHTML=damageFormulaHtml(database,'体力',stats[0],orbIcon())+attackFormulas(stats.slice(1),orbIcon());
+    const open=new Set([...results.querySelectorAll('details[data-keys][open]')].map(detail=>detail.dataset.keys));
+    const entries=sum(ordinary.attacks)!==attack||ordinary.defense.length||ordinary.secondary.length||ordinary.resistance.some(hasResistance)?[ordinary,...rows]:rows;
+    results.innerHTML=entries.length?'<ul class="unit-estimate-list">'+entries.map(row=>{
+      const key=row.keys.join('+'),showOrb=orbIcon(row.keys);
+      const target=row.keys.length?row.keys.map(icon).join('<span aria-hidden="true">＋</span>'):'基本';
+      const totalAttack=sum(row.attacks),health=effectiveHealth(hp,row.defense);
+      const attackFactors=damageFactorsHtml(database,row.outgoing.flatMap(trace=>trace.steps),showOrb);
+      const defenseFactors=health==null?'':damageFactorsHtml(database,row.defense,showOrb);
+      const totals=(label,factors,total)=>'<span class="unit-estimate-value">'+label+' '+(factors?factors+' → ':'')+'<strong>'+total+'</strong></span>';
+      const variants=row.secondary.map(effect=>{
+        const extraOrb=orbIcon(row.keys,effect.label==='死亡時'?'death':effect.key);
+        return '<section><h4>'+icon(effect.key)+' '+escapeHtml(effect.label)+' '+attackMetric('追加攻撃力',effect.attacks)+
+          (effect.probability?' <small>発動 '+effect.probability+'%</small>':'')+
+          (effect.hits>1?' <small>1回分 / 最大'+effect.hits+'回</small>':'')+'</h4>'+
+          '<div class="unit-estimate-formulas">'+attackFormulas(effect.outgoing,extraOrb)+'</div></section>';
+      }).join('')+row.resistance.filter(hasResistance).map(effect=>{
+        const resist=effectiveHealth(hp,effect.defense),resistOrb=orbIcon(row.keys,effect.key);
+        return '<section><h4>'+icon(effect.key)+' '+metric('体力',resist)+' '+damageFactorsHtml(database,effect.defense,resistOrb)+'</h4>'+
+          defenseFormulaHtml(database,hp,effect.defense,resist,resistOrb)+'</section>';
+      }).join('');
+      return '<li><details data-keys="'+key+'"'+(open.has(key)?' open':'')+'><summary><span class="unit-estimate-target">'+target+'</span>'+
+        '<span class="unit-estimate-lines"><span class="unit-estimate-factors">'+
+        totals('攻撃',attackFactors,attack?ratio.format(totalAttack/attack)+'倍':'—')+
+        totals(defenseFactors?'被ダメージ補正':'体力',defenseFactors,health==null||!hp?'—':ratio.format(health/hp)+'倍')+'</span>'+
+        '<span class="unit-estimate-results">'+attackMetric('攻撃力',row.attacks)+metric('体力',health)+'</span></span></summary>'+
+        '<div class="unit-estimate-detail"><div class="unit-estimate-formulas">'+attackFormulas(row.outgoing,showOrb)+defenseFormulaHtml(database,hp,row.defense,health,showOrb)+'</div>'+
+        (variants?'<div class="unit-estimate-secondary">'+variants+'</div>':'')+'</div></details></li>';
+    }).join('')+'</ul>':'<p class="db-meta">属性による攻撃力・体力の補正なし</p>';
+  }
+
+  function updateHealth(){
+    const current=readCurrent();
+    if(root.open&&current)showBase(current.calculate(form));
   }
   async function update(){
-    if(!panel.open)return;
-    const version=++revision;
+    const current=readCurrent();
+    if(!root.open||!current)return;
+    const key=keyOf(current);
+    if((active?.key===key&&!active.controller.signal.aborted)||rendered===key)return;
+    active?.controller.abort();
+    const controller=new AbortController();
+    active={key,controller};
+    updateHealth();
+    status.textContent='';
+    results.setAttribute('aria-busy','true');
     try{
-      const current=readCurrent(),form=unit.forms.find(form=>form.code===formSelect.value)||current.form;
-      const profile=current.calculate(form),ability=key=>profile.form.abilities.find(value=>value.key===key);
-      for(const [selector,key] of [['[data-strengthen]','strengthen'],['[data-critical]','critical'],['[data-savage]','savage']])host.querySelector(selector).disabled=!ability(key);
-      host.querySelector('[data-weaken]').disabled=(ability('weaken-immune')?.resistance||0)>=100;
-      const type=host.querySelector('[data-incoming-type]').value;
-      host.querySelector('[data-poison-label]').hidden=type!=='toxic';
-      const checks=['[data-weaken]',type==='toxic'?'[data-poison]':'[data-incoming]'];
-      if(selected('[data-target="metal"]')&&ability('metal-killer')&&!selected('[data-castle]'))checks.push('[data-target-hp]');
-      if(checks.map(selector=>host.querySelector(selector)).some(input=>!input.disabled&&(!input.checkValidity()||input.value===''))){results.textContent='入力値を確認してください。';return;}
-      const hit=request(profile,current),critical=Math.min(100,(ability('critical')?.probability||0)+(ability('critical')?.probability?current.combos?.critical||0:0)),savage=ability('savage')?.probability||0;
-      const unitDamage=profile.stats.attacks.map((attack,index)=>({hit:{...hit,attack,rawAttack:form.attacks[index]},criticalChance:profile.form.abilityHits?.[index]===0?0:critical,savageChance:profile.form.abilityHits?.[index]===0?0:savage,forceCritical:selected('[data-critical]'),forceSavage:selected('[data-savage]')}));
-      const incoming=request(profile,current,true);
-      const enemyDamage=[{hit:incoming,criticalChance:incoming.critical?100:0,savageChance:0,forceCritical:false,forceSavage:false}];
-      const metalPercent=ability('metal-killer')?.percent||0;
-      const metalActive=hit.metal&&!hit.blocked&&!hit.castle&&metalPercent>0;
-      host.querySelector('[data-target-hp-label]').hidden=!metalActive;
-      const metalHit=profile.stats.attacks.findIndex((_,index)=>profile.form.abilityHits?.[index]!==0);
-      const percentages=metalActive&&metalHit>=0?[metalPercent]:[];
-      const metalKiller=percentages.length?[{hp:number('[data-target-hp]'),percentages}]:[];
-      const decoration=catalog.cannonParts.decoration.find(part=>part.id===current.settings.cannonDecoration);
-      const poison=type==='toxic'?[{maxHp:profile.stats.hp,percent:number('[data-poison]'),resistance:ability('toxic-immune')?.resistance||0,decorationReduction:decoration?.effect==='toxic'?decoration.rates[current.settings.cannonDecorationLevel]||0:0,immune:Number((ability('toxic-immune')?.resistance||0)>=100)}]:[];
-      const response=await calculateNative({unitDamage,enemyDamage,metalKiller,poison});if(version!==revision)return;
-      const outgoing=response.unitDamage,received=type==='toxic'?response.poison[0].damage:response.enemyDamage[0].selected.damage;
-      const extra=response.metalKiller[0]?.damage.reduce((sum,value)=>sum+value,0)||0;
-      const total=key=>outgoing.reduce((sum,row)=>sum+(key==='selected'?row.selected.damage:row[key]),0),cycle=profile.stats.attackCycle;
-      const row=(label,value)=>'<tr><th>'+label+'</th><td>'+formatNumber(value)+'</td></tr>';
-      results.innerHTML='<div class="unit-damage-heading">'+escapeHtml(form.name)+(lookup?' / '+escapeHtml(lookup.name):'')+'</div><table class="db-table"><tbody>'+row('体力',profile.stats.hp)+row('通常の直接ダメージ',total('normal'))+row('選択条件の直接ダメージ',total('selected'))+row('直接ダメージの期待値',total('expected'))+row('選択条件の直接DPS',cycle>0?total('selected')*30/cycle:null)+row('直接DPSの期待値',cycle>0?total('expected')*30/cycle:null)+(metalActive?row('メタルキラー（有効な1撃）',extra)+row('有効な1撃の合計',(outgoing[metalHit]?.selected.damage||0)+extra):'')+row('受ける一撃',received)+'</tbody></table>';
-      trace.innerHTML=type==='toxic'?'<table class="db-table"><tbody>'+['味方の最大HP','最大HPの割合・最低1','毒撃耐性・最低1','毒撃用の装飾'].map((label,index)=>'<tr><th>'+label+'</th><td>'+formatNumber(response.poison[0].stages[index])+'</td></tr>').join('')+'</tbody></table>':'<table class="db-table"><thead><tr><th>段階</th>'+outgoing.map((_,index)=>'<th>第'+(index+1)+'撃</th>').join('')+'<th>被ダメージ</th></tr></thead><tbody>'+stages.map((label,index)=>'<tr><th>'+label+'</th>'+outgoing.map(row=>'<td>'+formatNumber(row.selected.stages[index])+'</td>').join('')+'<td>'+formatNumber(response.enemyDamage[0].selected.stages[index])+'</td></tr>').join('')+'</tbody></table>';
-    }catch(error){if(version===revision)results.textContent=error.message;}
+      const estimates=await current.estimates(form,controller.signal);
+      const items=(await readOrbItems(estimates.orbs))??[];
+      if(controller.signal.aborted||keyOf(readCurrent())!==key)return;
+      showEstimates(current.calculate(form),estimates,items);
+      rendered=key;
+    }catch(error){
+      if(!controller.signal.aborted)status.textContent=error.message;
+    }finally{
+      if(active?.controller===controller){active=null;results.removeAttribute('aria-busy');}
+    }
   }
-  return {update};
+  root.addEventListener('toggle',()=>{if(root.open)update();else active?.controller.abort();});
+  return {form,root,update,updateHealth};
+}
+
+function effectiveHealth(hp,steps){
+  let numerator=BigInt(hp),denominator=1n;
+  for(const step of steps){
+    numerator*=BigInt(step.denominator);
+    denominator*=BigInt(step.numerator);
+  }
+  return denominator>0n?Number((numerator+denominator/2n)/denominator):null;
 }

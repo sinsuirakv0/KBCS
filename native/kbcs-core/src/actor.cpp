@@ -2,6 +2,7 @@
 #include <algorithm>
 #include "kbcs_battle.h"
 #include <array>
+#include <bit>
 #include <climits>
 #include <cmath>
 #include <cstdint>
@@ -17,9 +18,24 @@
 struct KbcsActorHits {
  std::map<int32_t,std::vector<int32_t>> metal,credits;
  bool failed=false;
+ KbcsDetailFormula *formula=nullptr;
+ KbcsDetailFormula *poison=nullptr;
+ bool attribute_estimate=false;
 };
 
 namespace {
+enum DetailEffect { Growth, Treasure, StatCombo, Talent, ExtraTalent, TalentOrb,
+ Critical, Strengthen, DefeatOrb, Weaken, Savage, Castle, Strong, Massive, Extreme,
+ Witch, Eva, Colossus, Behemoth, Sage, Villain, AttackOrb, Metal, Resistance,
+ DefenseOrb, Foundation, Decoration, Resistant, SuperResistant, TraitCombo, TraitOrb,
+ Nullify, Miss, Poison, PoisonResist, PoisonDecoration, Clamp, SecondaryRate };
+enum DetailOp { Scale, Add, Set, Rounded, Bonus, Minimum, AddProduct };
+void detailStep(KbcsDetailFormula *formula,DetailEffect effect,DetailOp operation,int64_t numerator,int64_t denominator,int64_t result,int64_t subject=0){
+ if(!formula)return;
+ if(formula->count>=40)throw std::range_error("detail steps");
+ formula->steps[formula->count++]={result,numerator,denominator,subject,effect,operation};
+}
+
 enum class OrbAggregation { Target, Highest, Sum, Invalid };
 
 constexpr OrbAggregation orbAggregation(int effect) {
@@ -81,6 +97,15 @@ struct Context {
  KbcsActorEffectEvents *events=nullptr;
  const KbcsActorHitContext *hit=nullptr;
  KbcsActorHits *hits=nullptr;
+ KbcsDetailFormula *stat_formulas=nullptr;
+ void damageStep(DetailEffect effect,DetailOp operation,int64_t numerator,int64_t denominator,int64_t result,int64_t subject=0) const {
+  detailStep(hits?hits->formula:nullptr,effect,operation,numerator,denominator,result,subject);
+ }
+ uint64_t damageScale(DetailEffect effect,uint64_t value,int64_t numerator,int64_t denominator) const {
+  const auto result=int64_t(value*numerator)/denominator;
+  damageStep(effect,Scale,numerator,denominator,result);
+  return result;
+ }
  void reserveMetal(int slot,int rate){if(!hits)throw std::out_of_range("hit owner");hits->metal[slot].push_back(rate);if(activeInspector)activeInspector->reserveMetal(slot,activeInspectorSource);}
  void creditHit(int source,int target){
   if(!hits)throw std::out_of_range("hit owner");
@@ -97,7 +122,8 @@ struct Context {
  const KbcsActorRetirement *retirement=nullptr;
  KbcsActorRetirementResult *retirementResult=nullptr;
  int32_t intentBlocked=0;
- KbcsActorAttackSink attackSink=nullptr;void *attackUser=nullptr;int32_t attackEmitted=0;
+ KbcsActorAttackSink attackSink=nullptr;void *attackUser=nullptr;int32_t attackEmitted=0;bool previewHit=false;
+ std::vector<KbcsUnitActionBand> *actionBands=nullptr;
  int limit() const {return actorCount(actors);}
  void selectAttack(int32_t side,int32_t slot,int32_t hit);
  int enemyCredit(int side,int slot){
@@ -294,6 +320,13 @@ int32_t n_00aa68ec(Context &c,int32_t,int32_t,int32_t,int32_t){
 #include "actor_generated.inc"
 
 void Context::selectAttack(int32_t side,int32_t slot,int32_t hit){
+ if(previewHit){
+  // 解析ビューでは命中後の発生処理だけ呼び、実際に被弾する個体は作らない。
+  KbcsActorAttackSelection selection{};selection.side=side;selection.slot=slot;selection.hit=hit;
+  const auto code=attackSink(attackUser,actors,&seed,&selection);
+  if(code||!seed)throw AttackFailure{code?code:1};
+  return;
+ }
  struct Target {int32_t slot,metric;};
  std::array<Target,51> regular{};std::vector<Target> extra;Target *candidates=regular.data();if(limit()>51){extra.resize(limit());candidates=extra.data();}int count=0;
  for(int target=0;target<actorEnd();++target){
@@ -356,10 +389,19 @@ int Context::stat(int index,bool castle) const {
   int64_t growth=100;
   for(int level=1;level<request.level_index+1&&level<200;++level)growth+=definition.growth[level/10];
   int talentBonus=talent(index?31:32,0);
-  if(request.form>=2&&environment.orb_stage)talentBonus+=orbValue(environment.orb_stage,index?1:0);
+  const int orbBonus=request.form>=2&&environment.orb_stage?orbValue(environment.orb_stage,index?1:0):0;
+  talentBonus+=orbBonus;
   KbcsStatInput input{base,int32_t(growth),environment.treasures[index?10:9],combo(index?0:1,request.raw-2),talentBonus,talent(index?70:71,0)};
   KbcsStatOutput output{};
   if(growth>INT32_MAX||kbcs_core_stat(&input,&output))throw std::range_error("unit stat");
+  if(stat_formulas){
+   auto &row=stat_formulas[index];row.base=base;row.count=0;
+   detailStep(&row,Growth,Rounded,input.growth,100,output.stages[0]);
+   if(input.treasure)detailStep(&row,Treasure,Bonus,input.treasure,100,output.stages[1]);
+   if(input.combo)detailStep(&row,StatCombo,Scale,100+input.combo,100,output.stages[2]);
+   if(input.talent)detailStep(&row,orbBonus?TalentOrb:Talent,Scale,100+input.talent,100,output.stages[3]);
+   if(input.extra)detailStep(&row,ExtraTalent,Scale,100+input.extra,100,output.stages[4]);
+  }
   return int(output.stages[5]);
  }
  if(environment.stage_kind<3&&!environment.zombie)return int32_t((int64_t(base)*(environment.chapter_rate+10)+5)/10);
@@ -456,9 +498,9 @@ void Context::write(int64_t address,int width,uint64_t value){
 }
 }
 
-extern "C" uint32_t kbcs_core_actor_initialize(const KbcsActorDefinition *definition,
+static uint32_t actorInitialize(const KbcsActorDefinition *definition,
     KbcsActorEnvironment *environment,KbcsActor actors[2][51],const KbcsSpawnRequest *request,
-    uint32_t *seed,int32_t *slot){
+    uint32_t *seed,int32_t *slot,KbcsDetailFormula *stats){
  if(!definition||!environment||!actors||!request||!seed||!*seed||!slot)return 1;
  if(request->side<0||request->side>1||(request->raw<2&&request->raw!=-1)||request->form<0||request->form>3||request->level_index<0||request->level_index>199||request->row<0||request->row>4095||definition->count<0||definition->count>119||environment->stage_width<2800)return 1;
  if(int64_t(request->layer_max)-request->layer_min>INT32_MAX-1||int64_t(request->layer_max)-request->layer_min<INT32_MIN)return 2;
@@ -468,8 +510,11 @@ extern "C" uint32_t kbcs_core_actor_initialize(const KbcsActorDefinition *defini
  const auto backup=free_slot>0?actorAt(actors,request->side,free_slot):KbcsActor{};
  const auto previous_seed=*seed;const int32_t counts[]={environment->spawned[0],environment->spawned[1]};
  const auto restore=[&]{if(free_slot>0)actorAt(actors,request->side,free_slot)=backup;*seed=previous_seed;std::copy_n(counts,2,environment->spawned);};
- try{Context context{*definition,*environment,actors,*request,*seed};*slot=int32_t(n_009f1e64(context,0,request->side,request->raw,request->level_index,request->layer_min,request->layer_max,request->form,request->row));return 0;}
+ try{Context context{*definition,*environment,actors,*request,*seed};context.stat_formulas=stats;*slot=int32_t(n_009f1e64(context,0,request->side,request->raw,request->level_index,request->layer_min,request->layer_max,request->form,request->row));return 0;}
  catch(const std::range_error &){restore();return 2;}catch(...){restore();return 3;}
+}
+extern "C" uint32_t kbcs_core_actor_initialize(const KbcsActorDefinition *definition,KbcsActorEnvironment *environment,KbcsActor actors[2][51],const KbcsSpawnRequest *request,uint32_t *seed,int32_t *slot){
+ return actorInitialize(definition,environment,actors,request,seed,slot,nullptr);
 }
 extern "C" int64_t kbcs_core_actor_last_error(){return failureAddress;}
 
@@ -510,6 +555,34 @@ extern "C" uint32_t kbcs_core_actor_hit(KbcsActorHits *owner,KbcsActor actors[2]
  }catch(...){owner->failed=true;return 3;}
 }
 
+namespace {
+struct AreaPlacement {int32_t x,bound,step;};
+AreaPlacement areaPlacement(Context &context,int side,int slot,int32_t offset,int32_t span){
+ // CNEGのINT_MINも32bitのまま保持。0/負の抽選範囲はRNGを進めない。
+ const int32_t bound=span<0?-span:span;
+ const int32_t x=n_00a9482c(context,side,slot);
+ return {side?x+offset:x-offset,bound,(side?span<1:span>0)?-1:1};
+}
+AreaPlacement surgePlacement(Context &context,int side,int slot){
+ return areaPlacement(context,side,slot,n_00a988c4(context,side,slot),n_00a98950(context,side,slot));
+}
+AreaPlacement explosionPlacement(Context &context,int side,int slot){
+ return areaPlacement(context,side,slot,n_00a98ffc(context,side,slot),n_00a99088(context,side,slot));
+}
+int secondaryChance(Context &context,int side,int slot,int hit,int kind){
+ if(!n_00a95f08(context,side,slot,hit))return 0;
+ if(kind==0)return n_00a97b38(context,side,slot);
+ if(kind==1)return n_00a98838(context,side,slot);
+ return n_00a98f70(context,side,slot);
+}
+void initializeWave(Context &context,KbcsActorWave &wave,int side,int slot,int hit){
+ wave.side=side+1;wave.slot=slot;wave.state=side+1;wave.frame=0;
+ wave.x=n_00a9482c(context,side,slot);wave.level=n_00a97b78(context,side,slot);wave.hit=hit;
+ wave.mini=n_00a97a14(context,side,slot)==1;
+}
+bool miniSurge(Context &context,int side,int slot){return n_00a987f8(context,side,slot)!=0;}
+}
+
 extern "C" uint32_t kbcs_core_actor_emit_area(const KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
     const KbcsActorAttackSelection *source,const KbcsActorEmission *emission,uint32_t *seed,KbcsActorAreaEmission *out){
  static_assert(sizeof(KbcsActorSurge)==48&&sizeof(KbcsActorExplosion)==36);
@@ -519,29 +592,24 @@ extern "C" uint32_t kbcs_core_actor_emit_area(const KbcsActor actors[2][51],cons
   KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};
   Context context{definition,copy,const_cast<KbcsActor (*)[51]>(actors),request,*seed};KbcsActorAreaEmission result{};
   const int side=source->side,actor=source->slot,hit=source->hit;
-  if(n_00a95f08(context,side,actor,hit)){
-   const auto position=[&](int32_t offset,int32_t span){
-    // CNEGのINT_MINも32bitのまま保持。0/負の抽選範囲はRNGを進めない。
-    const int32_t bound=span<0?-span:span;
-    const int32_t x=n_00a9482c(context,side,actor);
-    const int32_t draw=n_0044a8d8(context,bound);
-    const int32_t delta=(side?span<1:span>0)?-draw:draw;
-    return (side?x+offset:x-offset)+delta;
+  {
+   const auto position=[&](const AreaPlacement &placement){
+    return placement.x+placement.step*n_0044a8d8(context,placement.bound);
    };
    const auto flags=[&](uint8_t *target){
     for(int i=0;i<12;++i)target[i]=uint8_t(emission->flags[storedProcOrder[i]]);
    };
-   if(int32_t(n_00a98838(context,side,actor))>0&&n_0044a8d8(context,100)<int32_t(n_00a98838(context,side,actor))){
+   if(const int chance=secondaryChance(context,side,actor,hit,1);chance>0&&n_0044a8d8(context,100)<chance){
     auto &surge=result.surge;result.surge_present=1;
     surge.side=side;surge.slot=actor;surge.hit=hit;
-    surge.x=position(n_00a988c4(context,side,actor),n_00a98950(context,side,actor));
+    surge.x=position(surgePlacement(context,side,actor));
     surge.level=n_00a989dc(context,side,actor);flags(surge.flags);
-    surge.parameter=side?0:emission->parameter;surge.mini=n_00a987f8(context,side,actor)!=0;
+    surge.parameter=side?0:emission->parameter;surge.mini=miniSurge(context,side,actor);
    }
-   if(int32_t(n_00a98f70(context,side,actor))>0&&n_0044a8d8(context,100)<int32_t(n_00a98f70(context,side,actor))){
+   if(const int chance=secondaryChance(context,side,actor,hit,2);chance>0&&n_0044a8d8(context,100)<chance){
     auto &explosion=result.explosion;result.explosion_present=1;
     explosion.side=side;explosion.slot=actor;explosion.hit=hit;
-    explosion.x=position(n_00a98ffc(context,side,actor),n_00a99088(context,side,actor));
+    explosion.x=position(explosionPlacement(context,side,actor));
     flags(explosion.flags);explosion.parameter=side?0:emission->parameter;
    }
   }
@@ -558,14 +626,13 @@ extern "C" uint32_t kbcs_core_actor_emit_wave(const KbcsActor actors[2][51],cons
   KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};
   Context context{definition,copy,const_cast<KbcsActor (*)[51]>(actors),request,*seed};int result= -1;
   const int side=source->side,actor=source->slot,hit=source->hit;
-  if(n_00a95f08(context,side,actor,hit)&&int32_t(n_00a97b38(context,side,actor))>0){
+  if(const int chance=secondaryChance(context,side,actor,hit,0);chance>0){
    const int roll=n_0044a8d8(context,100);
-   if(roll<int32_t(n_00a97b38(context,side,actor)))for(int i=0;i<200;++i){
+   if(roll<chance)for(int i=0;i<200;++i){
     auto &wave=waves->records[i];if(wave.side||wave.state)continue;
-    wave.side=side+1;wave.slot=actor;wave.state=side+1;wave.frame=0;
-    wave.x=n_00a9482c(context,side,actor);wave.level=n_00a97b78(context,side,actor);wave.hit=hit;
+    initializeWave(context,wave,side,actor,hit);
     for(int j=0;j<12;++j)wave.flags[j]=uint8_t(emission->flags[storedProcOrder[j]]);
-    wave.parameter=side?0:emission->parameter;wave.mini=n_00a97a14(context,side,actor)==1;
+    wave.parameter=side?0:emission->parameter;
     for(auto &row:waves->hits)row[i]=0;if(activePool)for(auto &row:activePool->extra)row.waves[i]=0;
     result=i;break;
    }
@@ -883,6 +950,7 @@ extern "C" uint32_t kbcs_core_battle_equipment(const KbcsBattleOrb *orbs,const i
 }
 
 #include "actor_battle.inc"
+#include "actor_detail.inc"
 #include "actor_sniper.inc"
 
 #include "actor_cannon_draw.inc"

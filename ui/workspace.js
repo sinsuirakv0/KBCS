@@ -7,7 +7,6 @@ const move=(selector,target)=>{const node=typeof selector==='string'?document.qu
 
 import {createSimulationSettings} from './simulation-settings.js';
 import {openSiteSettings} from './src/shared/browser/game-settings.js';
-import {createLevelControl} from './src/shared/browser/level-control.js';
 
 export function initializeWorkspace(){
   const shell=document.querySelector('.site-shell'),main=element('main');
@@ -138,17 +137,8 @@ export function initializeWorkspace(){
   }else if(page==='unit-detail'){
     move('#unit-form-tabs',left.content);
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','キャラ詳細の項目');left.content.append(outline);
-    for(const [id,label] of [['unit-growth-panel','成長'],['unit-form-comparison-panel','形態比較'],['unit-combo-section','にゃんコンボ'],['unit-team-builder','コンボ編成'],['unit-source-panel','元データ']])addOutline(outline,id,label);
+    for(const [id,label] of [['unit-action-panel','キャラクター解析'],['unit-growth-panel','成長'],['unit-form-comparison-panel','形態比較'],['unit-combo-section','にゃんコンボ'],['unit-source-panel','元データ']])addOutline(outline,id,label);
     move('#unit-detail-settings',settingsGroup);
-    const level=element('detail-level'),label=level.closest('label');
-    const levelbar=create('div','workspace-levelbar','<span>Lv</span>');
-    level.setAttribute('form','unit-detail-settings');levelbar.append(level);label.remove();
-    viewbar.append(levelbar);
-    const control=createLevelControl(level,'キャラLv');
-    for(const [index,button] of [...level.closest('.db-level-control').querySelectorAll('button')].entries())button.textContent=['−10','−1','＋1','＋10'][index];
-    levelbar.append(element('unit-summary'));
-    level.addEventListener('kbcs:level-sync',()=>control.sync());
-    new MutationObserver(()=>control.sync()).observe(level,{attributes:true,attributeFilter:['max','min','disabled']});
     move('#unit-capture-status',information);
   }else if(page==='tunit-detail'){
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','敵詳細の項目');left.content.append(outline);
@@ -207,14 +197,17 @@ export function initializeWorkspace(){
     const version=element('unit-data-version')||element('unit-detail-version')||element('enemy-version')||element('stage-version');
     element('workspace-status').textContent=count?.textContent||document.title.replace(/ \| KBCS?$/,'');
     element('workspace-version').textContent=version?.textContent||'';
-    const ready=page==='unit-search'?!element('unit-export').disabled:page==='tunit-search'?!element('enemy-filters').hidden:page==='unit-detail'?!element('unit-detail-content').hidden:page==='tunit-detail'?!element('enemy-content').hidden:true;
+    const ready=page==='unit-search'?!element('unit-search-form').inert:page==='tunit-search'?!element('enemy-filters').inert:page==='unit-detail'?!element('unit-detail-content').hidden:page==='tunit-detail'?!element('enemy-content').hidden:true;
     left.content.inert=!ready;right.content.inert=!ready;
     const current=page.endsWith('detail')?document.title.replace(/ \| KBCS?$/,''):title;
     viewbar.firstElementChild.textContent=current;
   };
   const observer=new MutationObserver(updateStatus);
-  for(const id of ['unit-result-count','unit-data-version','unit-detail-version','unit-summary','enemy-count','enemy-version','stage-count','stage-version','data-state','unit-export','enemy-filters','unit-detail-content','enemy-content']){
+  for(const id of ['unit-result-count','unit-data-version','unit-detail-version','unit-summary','enemy-count','enemy-version','stage-count','stage-version','data-state','unit-detail-content','enemy-content']){
     const node=element(id);if(node)observer.observe(node,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','disabled']});
+  }
+  for(const id of ['unit-search-form','enemy-filters']){
+    const form=element(id);if(form)observer.observe(form,{attributes:true,attributeFilter:['inert']});
   }
   observer.observe(document.querySelector('title'),{childList:true});updateStatus();apply();
 }

@@ -32,6 +32,66 @@ extern "C" uint32_t kbcs_core_actor_summon(const KbcsSummonInput *input,KbcsSumm
   *out=result;return 0;
  }catch(...){return 3;}
 }
+namespace {
+bool productionOrb(int produced,int kind,int period){
+ int32_t enabled=0;const auto code=kbcs_core_production_condition(produced,kind,period,&enabled);
+ if(code)throw AttackFailure{code};return enabled!=0;
+}
+int unitPrice(const KbcsBattleProfile &p,bool orb){
+ if(!p.price.enabled)return p.cost;
+ auto price=p.price;price.orb_enabled=p.spawn.form>=2&&orb;
+ int32_t value=0;const auto code=kbcs_core_production_cost(&price,&value);
+ if(code)throw AttackFailure{code};return value;
+}
+int unitWait(const KbcsBattleProfile &p,const KbcsActor &actor,int recharge,bool orb){
+ if(!orb)return recharge;
+ const int solid=actor.words[250],rate=solid>0?solid:p.spawn.form>=2?p.definition.orbs[19][0]:0;
+ int32_t value=0;const auto code=kbcs_core_production_wait(recharge,rate,&value);
+ if(code)throw AttackFailure{code};return value;
+}
+int metalDamage(int rate,int hp){return std::max(1,(rate*hp)/100);}
+
+uint32_t unitTargets(Context &source,int id,int form){
+ const uint64_t traits[]={n_00aa30a8(source,0,id,form,0),n_00aa3168(source,0,id,form,0),
+  n_00aa3228(source,0,id,form,0),n_00aa32e8(source,0,id,form,0),n_00aa33a8(source,0,id,form,0),
+  n_00a9f838(source,0,id,form,0),n_00aa3468(source,0,id,form,0),n_00aa3528(source,0,id,form,0),
+  n_00aa35e8(source,0,id,form,0),n_00aa4b70(source,0,id,form,0),n_00aa4c30(source,0,id,form,0),
+  n_00aa3bec(source,0,id,form,0)};
+ uint32_t mask=0;for(int i=0;i<12;++i)if(traits[i])mask|=1U<<i;
+ return mask;
+}
+void unitHitContext(KbcsActorHitContext &context,const KbcsBattleProfile &p,KbcsActorEnvironment &environment,KbcsActor actors[2][51],int enemy,uint32_t &seed){
+ context.form=p.spawn.form;
+ Context source{p.definition,environment,actors,p.spawn,seed};const int id=p.spawn.raw-2,form=p.spawn.form;
+ context.effects.target_count=std::max(1,std::popcount(unitTargets(source,id,form)));
+ std::copy_n(p.raw_attack,3,context.raw_attack);
+ std::copy_n(&p.definition.orbs[0][0],KBCS_ACTOR_ORBS*4,&context.orbs[0][0]);
+ std::copy_n(p.definition.orb_present,KBCS_ACTOR_ORBS,context.orb_present);
+ const KbcsActorDefinition empty{};const KbcsSpawnRequest request{};
+ Context adapter{empty,environment,actors,request,seed};
+ const bool traits[]={n_00a96a38(adapter,1,enemy),n_00a96b18(adapter,1,enemy),n_00a96bf8(adapter,1,enemy),n_00a96cd8(adapter,1,enemy),n_00a96e38(adapter,1,enemy),n_00a96f18(adapter,1,enemy),n_00a96ff8(adapter,1,enemy),n_00a97148(adapter,1,enemy),n_00a96d58(adapter,1,enemy),n_00a97068(adapter,1,enemy),n_00a970d8(adapter,1,enemy),n_00a971b8(adapter,1,enemy)};
+ uint32_t mask=0;for(int i=0;i<12;++i)if(traits[i])mask|=1U<<i;
+ targetOrbs(p.orbs,p.orb_count,mask,context.targeted_orbs);
+}
+}
+static uint32_t emitSecondaryAttacks(KbcsActor (*actors)[51],const KbcsActorEnvironment &env,
+ const KbcsActorAttackSelection &source,uint32_t &seed,KbcsActorWaves &waves,KbcsActorAreas &areas,
+ KbcsActorHitSink direct,void *user,uint32_t enabled){
+ KbcsActorEmission proc{};
+ auto code=kbcs_core_actor_emit_direct(actors,&env,&source,&seed,direct,user,&proc);
+ if(code)return code;
+ int32_t slot=-1;
+ code=kbcs_core_actor_emit_wave(actors,&env,&source,&proc,&waves,&seed,&slot);
+ if(code)return code;
+ if(slot>=0&&!(enabled&(1u<<(waves.records[slot].mini?1:0))))waves.records[slot]={};
+ KbcsActorAreaEmission area{};
+ code=kbcs_core_actor_emit_area(actors,&env,&source,&proc,&seed,&area);
+ if(code)return code;
+ if(!(enabled&(1u<<(area.surge.mini?3:2))))area.surge_present=0;
+ if(!(enabled&16u))area.explosion_present=0;
+ return kbcs_core_actor_areas_append(&areas,&area);
+}
+
 struct KbcsBattle {
  BattleInspector inspector;
  KbcsBattleRewardRules reward_rules=[]{KbcsBattleRewardRules r{};r.music[0]=-1;r.music[1]=-1;r.start_sound=-1;return r;}();KbcsBattleRewards rewards{};KbcsBattleEnding ending{};bool popup_release=false,ending_clicked=false,map_pressed=false,map_clicked=false;
@@ -110,8 +170,7 @@ struct KbcsBattle {
   check(kbcs_core_battle_screen_step(&config.screen,&screen,&input,&copy,&layout));screen.money=layout.wallet_max;production.money=screen.money;
  }
  bool productionCondition(int slot) const {
-  int32_t enabled=0;const auto code=kbcs_core_production_condition(production.produced[slot],config.rules.production_kind,config.rules.production_periods[config.rules.slot_rarity[slot]],&enabled);
-  if(code)throw AttackFailure{code};return enabled!=0;
+  return productionOrb(production.produced[slot],config.rules.production_kind,config.rules.production_periods[config.rules.slot_rarity[slot]]);
  }
  KbcsBattleDeployment deployment(const KbcsBattleScreenState &screen) const {
   KbcsBattleDeployment out{};out.total=production.total;std::copy_n(warning,2,out.warning);
@@ -301,7 +360,7 @@ struct KbcsBattle {
  }
  int cost(const KbcsBattleProfile &p) const {
   if(p.deployment_slot<0||p.deployment_slot>9)return p.cost;
-  const int i=p.deployment_slot;int base=p.cost;if(p.price.enabled){auto price=p.price;price.orb_enabled=p.spawn.form>=2&&productionCondition(i);const auto code=kbcs_core_production_cost(&price,&base);if(code)throw AttackFailure{code};}
+  const int i=p.deployment_slot,base=unitPrice(p,p.price.enabled&&p.spawn.form>=2&&productionCondition(i));
   KbcsProductionPrice input{base,production.last_cost[i],config.price_rule[0],{config.price_rule[1],config.price_rule[2],config.price_rule[3]}};
   int32_t value=0;const auto code=kbcs_core_production_price(&input,&value);if(code)throw AttackFailure{code};return value;
  }
@@ -350,18 +409,8 @@ struct KbcsBattle {
  KbcsActorHitContext hitContext(const KbcsActorSecondaryHit &call){
   auto context=config.hit;const auto &hit=call.hit;const int unit_slot=hit.side?hit.target:hit.slot;
   if(unit_slot){
-   const auto &p=profile(0,unit_slot);context.form=p.spawn.form;
-   auto environment=config.environment;Context source{p.definition,environment,actors,p.spawn,seed};const int id=p.spawn.raw-2,form=p.spawn.form;
-   context.effects.target_count=std::max(1,int(n_00aa30a8(source,0,id,form,0))+int(n_00aa3168(source,0,id,form,0))+int(n_00aa3228(source,0,id,form,0))+int(n_00aa32e8(source,0,id,form,0))+int(n_00aa35e8(source,0,id,form,0))+int(n_00aa33a8(source,0,id,form,0))+int(n_00a9f838(source,0,id,form,0))+int(n_00aa3468(source,0,id,form,0))+int(n_00aa4b70(source,0,id,form,0))+int(n_00aa4c30(source,0,id,form,0))+int(n_00aa3528(source,0,id,form,0))+int(n_00aa3bec(source,0,id,form,0)));
-   std::copy_n(p.raw_attack,3,context.raw_attack);
-   std::copy_n(&p.definition.orbs[0][0],KBCS_ACTOR_ORBS*4,&context.orbs[0][0]);
-   std::copy_n(p.definition.orb_present,KBCS_ACTOR_ORBS,context.orb_present);
-   const int enemy=hit.side?hit.slot:hit.target;
-   const KbcsActorDefinition empty{};const KbcsSpawnRequest request{};
-   Context adapter{empty,environment,actors,request,seed};
-   const bool traits[]={n_00a96a38(adapter,1,enemy),n_00a96b18(adapter,1,enemy),n_00a96bf8(adapter,1,enemy),n_00a96cd8(adapter,1,enemy),n_00a96e38(adapter,1,enemy),n_00a96f18(adapter,1,enemy),n_00a96ff8(adapter,1,enemy),n_00a97148(adapter,1,enemy),n_00a96d58(adapter,1,enemy),n_00a97068(adapter,1,enemy),n_00a970d8(adapter,1,enemy),n_00a971b8(adapter,1,enemy)};
-   uint32_t mask=0;for(int i=0;i<12;++i)if(traits[i])mask|=1U<<i;
-   targetOrbs(p.orbs,p.orb_count,mask,context.targeted_orbs);
+   const auto &p=profile(0,unit_slot);
+   auto environment=config.environment;unitHitContext(context,p,environment,actors,hit.side?hit.slot:hit.target,seed);
   }else{
    context.form=0;context.effects.target_count=1;std::fill_n(context.raw_attack,3,0);for(auto &orb:context.targeted_orbs)std::fill_n(orb,2,0);
   }
@@ -377,11 +426,8 @@ struct KbcsBattle {
   const KbcsActorSecondaryHit hit{*call,0};return secondary(user,actors,random,&hit,applied);
  }
  static uint32_t attack(void *user,KbcsActor (*)[51],uint32_t*,const KbcsActorAttackSelection *selection){
-  auto &battle=*static_cast<KbcsBattle*>(user);KbcsActorEmission emission{};
-  battle.check(kbcs_core_actor_emit_direct(battle.actors,&battle.config.environment,selection,&battle.seed,direct,&battle,&emission));
-  int32_t slot;battle.check(kbcs_core_actor_emit_wave(battle.actors,&battle.config.environment,selection,&emission,&battle.waves,&battle.seed,&slot));
-  KbcsActorAreaEmission area{};battle.check(kbcs_core_actor_emit_area(battle.actors,&battle.config.environment,selection,&emission,&battle.seed,&area));
-  return kbcs_core_actor_areas_append(&battle.areas,&area);
+  auto &battle=*static_cast<KbcsBattle*>(user);
+  return emitSecondaryAttacks(battle.actors,battle.config.environment,*selection,battle.seed,battle.waves,battle.areas,direct,&battle,31);
  }
  void deathSurge(int side,int slot,bool unit_route,const KbcsBattleProfile &p,KbcsBattleScreenState &screen){
   auto &words=actorAt(actors,side,slot).words;
@@ -512,7 +558,7 @@ struct KbcsBattle {
    if(side){
     const auto metal=hits.metal.find(slot);if(metal!=hits.metal.end()){
      int basis=words[8];size_t index=0;const auto *sources=size_t(slot)<inspector.metal.size()?&inspector.metal[slot]:nullptr;
-     for(int rate:metal->second){InspectorSourceScope source_scope(sources&&index<sources->size()?(*sources)[index]:KbcsBattleInspectionSource{});++index;const int damage=std::max(1,(rate*basis)/100);KbcsActorDamageContext context{config.guard_enabled,{notice[0],notice[1]},rows.data(),states.data(),int32_t(rows.size())};check(kbcs_core_actor_damage(actors,&config.environment,&context,side,slot,damage));std::copy_n(context.notice,2,notice);basis=std::max(0,basis-damage);}
+     for(int rate:metal->second){InspectorSourceScope source_scope(sources&&index<sources->size()?(*sources)[index]:KbcsBattleInspectionSource{});++index;const int damage=metalDamage(rate,basis);KbcsActorDamageContext context{config.guard_enabled,{notice[0],notice[1]},rows.data(),states.data(),int32_t(rows.size())};check(kbcs_core_actor_damage(actors,&config.environment,&context,side,slot,damage));std::copy_n(context.notice,2,notice);basis=std::max(0,basis-damage);}
     }
    }
    KbcsActorProtection protection{};check(kbcs_core_actor_protect(actors,side,slot,&protection));shieldHit(side,slot)=protection.shield_hit;
@@ -598,9 +644,7 @@ struct KbcsBattle {
   if(result.slot>0){
    // 009f53b0: 手動生産の成功でも自動操作の保留を解除し、精霊召喚枠を候補から除外し直す。
    computer.action=0;
-   if(productionCondition(slot)&&!config.rules.recharge_fixed){int rate=actorAt(actors,0,result.slot).words[250];if(rate<1)rate=found->spawn.form>=2?found->definition.orbs[19][0]:0;
-    int32_t wait=0;check(kbcs_core_production_wait(recharge(*found),rate,&wait));production.wait[slot]=production.maximum[slot]=wait;
-   }
+   if(productionCondition(slot)&&!config.rules.recharge_fixed)production.wait[slot]=production.maximum[slot]=unitWait(*found,actorAt(actors,0,result.slot),recharge(*found),true);
    const auto &rule=config.rules.extra_rule;const int count=(uint32_t(rule[0])&(1U<<config.rules.slot_rarity[slot]))?std::max(0,rule[1]):0;
    const auto begin=extras.size();extras.resize(begin+count);int32_t scheduled=0;check(kbcs_core_production_extra_plan(rule,config.rules.slot_rarity[slot],slot,count?extras.data()+begin:nullptr,count,&scheduled));
    if(config.rules.score_type==3){const int value=(config.rules.cost_chapter+2)*(found->definition.cells[6]/100)/2;const KbcsPointInput point{0,1,{value,0},this->result.timer,config.rules.time_limit};check(kbcs_core_battle_point_add(&config.rules.point,&points,&point));this->result.score=points.score;}
@@ -915,28 +959,34 @@ extern "C" uint32_t kbcs_core_battle_hud(const KbcsBattle *battle,const KbcsScen
  *out=value;return 0;
 }
 
+static void appendSecondaryVisuals(std::vector<KbcsBattleVisual> &list,const KbcsActor (*actors)[51],
+ const KbcsActorWaves &waves,const KbcsActorWaveSegments &segments,const KbcsActorAreas &areas,
+ const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules){
+  // 005d3910/005d3f6c/005d57d0。描画時計を戦闘時計から作り、RNGを消費しない。
+  for(int i=0;i<200;++i){const auto &wave=waves.records[i];if(wave.state<1||wave.state>2)continue;
+   const int side=wave.state-1,layer=actorAt(actors,side,wave.slot).words[5];
+   for(const auto &part:segments.records[i])if(part.frame){
+    const int offset=wave.side==2?160*5-540:0;
+    list.push_back({wave.mini?1:0,side,wave.slot,0,waveRules.motion_frames[wave.mini!=0]-1-part.frame,(part.x+offset)/10,460+layer*4,layer,{}});
+   }
+  }
+  for(const auto &entry:areas.surges){const auto &value=entry.record;const int start=15,period=value.level*20;int phase=0,frame=value.frame;
+   if(frame>=start){frame-=start;phase=frame<period?1:2;if(phase==2)frame-=period;}
+   const int layer=actorAt(actors,value.side,value.slot).words[5];list.push_back({value.mini?3:2,value.side,value.slot,phase,frame,value.x/10,460+layer*4,layer,{}});
+  }
+  for(const auto &value:areas.reflections){const int layer=actorAt(actors,value.side,value.slot).words[5];list.push_back({9,value.side,value.slot,0x29d8+value.side*0x38,value.frame,value.x/10,460+layer*4,layer,{}});}
+  for(const auto &entry:areas.explosions){const auto &value=entry.record;if(value.frame<0)continue;
+   const int phase=value.frame<areaRules.explosion_frames[0]?0:1,layer=actorAt(actors,value.side,value.slot).words[5];
+   list.push_back({4,value.side,value.slot,phase,value.frame-phase*areaRules.explosion_frames[0],value.x/10,460+layer*4,layer,{}});
+  }
+}
+
 extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattleVisual **out,int32_t *count){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
  if(!battle||!out||!count)return 1;
  try{
   auto &list=battle->visuals;list.clear();
-  // 005d3910/005d3f6c/005d57d0。描画時計を戦闘時計から作り、RNGを消費しない。
-  for(int i=0;i<200;++i){const auto &wave=battle->waves.records[i];if(wave.state<1||wave.state>2)continue;
-   const int side=wave.state-1,layer=actorAt(battle->actors,side,wave.slot).words[5];
-   for(const auto &part:battle->segments.records[i])if(part.frame){
-    const int offset=wave.side==2?160*5-540:0;
-    list.push_back({wave.mini?1:0,side,wave.slot,0,battle->config.waves.motion_frames[wave.mini!=0]-1-part.frame,(part.x+offset)/10,460+layer*4,layer});
-   }
-  }
-  for(const auto &entry:battle->areas.surges){const auto &value=entry.record;const int start=15,period=value.level*20;int phase=0,frame=value.frame;
-   if(frame>=start){frame-=start;phase=frame<period?1:2;if(phase==2)frame-=period;}
-   const int layer=actorAt(battle->actors,value.side,value.slot).words[5];list.push_back({value.mini?3:2,value.side,value.slot,phase,frame,value.x/10,460+layer*4,layer});
-  }
-  for(const auto &value:battle->areas.reflections){const int layer=actorAt(battle->actors,value.side,value.slot).words[5];list.push_back({9,value.side,value.slot,0x29d8+value.side*0x38,value.frame,value.x/10,460+layer*4,layer,{}});}
-  for(const auto &entry:battle->areas.explosions){const auto &value=entry.record;if(value.frame<0)continue;
-   const int phase=value.frame<battle->config.areas.explosion_frames[0]?0:1,layer=actorAt(battle->actors,value.side,value.slot).words[5];
-   list.push_back({4,value.side,value.slot,phase,value.frame-phase*battle->config.areas.explosion_frames[0],value.x/10,460+layer*4,layer});
-  }
+  appendSecondaryVisuals(list,battle->actors,battle->waves,battle->segments,battle->areas,battle->config.waves,battle->config.areas);
   for(int side=0;side<2;++side){const auto &w=actorAt(battle->actors,side,0).words;const int action=w[9],frame=w[10],x=w[3]/10+(side?-27:27),y=w[4]/10-160;
    const auto model=[&](int phase,int at,int px,int py,int sx=1000,int sy=1000){list.push_back({5,side,0,phase,at,px,py,0,{sx,sy}});};
    if(action==4||action==7)model(1,frame,w[3]/10+85,130);

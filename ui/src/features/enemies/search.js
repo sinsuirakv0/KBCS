@@ -1,15 +1,19 @@
 ﻿import {readEnemySettings,writeEnemySettings} from '/native-enemy-statistics.js';
 import {prepareEnemyStatistics} from '/native-enemy-statistics.js';
-import {readPageParams,writePageParams,clearPageParams,bindDetailNavigation} from "/native-state.js";
+import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {enemyDetailUrl} from '../../shared/game/enemy-stats.js';
 import {escapeHtml,formatNumber,formatTime,iconChoiceHtml,bindIconHints} from '../../shared/game/database-view.js';
-import {rangeFields,selectEnemyRows} from './model.js';
+import {rangeFields,selectEnemyCandidates,selectEnemyRows} from './model.js';
 import {enemyImageHtml,enemyAttributesHtml,enemyAbilitiesHtml} from './view.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {createPagination} from '../../shared/browser/pagination.js';
-const element=id=>document.getElementById(id),params=readPageParams("enemy-search");
-const state={...readEnemySettings(params,readGameSettings()),query:params.get('q')||'',attributes:(params.get('attributes')||'').split(',').filter(Boolean),abilities:(params.get('abilities')||'').split(',').filter(Boolean),attributeMode:params.get('attributeMode')==='all'?'all':'any',abilityMode:params.get('abilityMode')==='any'?'any':'all',attackType:['単体','範囲'].includes(params.get('attackType'))?params.get('attackType'):'',negate:params.get('negate')==='true',ranges:Object.fromEntries(rangeFields.map(([key])=>[key,[params.get(key+'Min')||'',params.get(key+'Max')||'']])),sort:['id','name',...rangeFields.map(([key])=>key)].includes(params.get('sort'))?params.get('sort'):'id',direction:params.get('direction')==='desc'?'desc':'asc'};
+import {bindSearchFilters} from '../../shared/browser/search-filters.js';
+const element=id=>document.getElementById(id),form=element('enemy-filters');
+function searchState(params,settings){
+  return {...readEnemySettings(params,settings),query:params.get('q')||'',attributes:(params.get('attributes')||'').split(',').filter(Boolean),abilities:(params.get('abilities')||'').split(',').filter(Boolean),attributeMode:params.get('attributeMode')==='all'?'all':'any',abilityMode:params.get('abilityMode')==='any'?'any':'all',attackType:['単体','範囲'].includes(params.get('attackType'))?params.get('attackType'):'',negate:params.get('negate')==='true',ranges:Object.fromEntries(rangeFields.map(([key])=>[key,[params.get(key+'Min')||'',params.get(key+'Max')||'']])),sort:['id','name',...rangeFields.map(([key])=>key)].includes(params.get('sort'))?params.get('sort'):'id',direction:params.get('direction')==='desc'?'desc':'asc'};
+}
+const state=searchState(readPageParams('enemy-search'),readGameSettings());
 let database,rows=[],page=1,revision=0;
 const pagination=createPagination(element('enemy-prev').parentElement,value=>{page=value;renderRows();});
 const columns=[['id','ID'],['icon',''],['name','名前'],['attributes','属性・種族'],['abilities','特性'],['hp','体力'],['attack','攻撃力'],['dps','DPS'],['range','射程'],['knockbacks','KB'],['speed','速度'],['drop','お金'],['attackCycle','攻撃頻度'],['foreswing','攻撃発生']];
@@ -44,8 +48,22 @@ function readControls() {
   state.seconds=element('enemy-time').value==='seconds';
   for(const [key] of rangeFields)state.ranges[key]=['min','max'].map(direction=>element('enemy-'+key+'-'+direction).value);
 }
-async function update(){readControls();const current=++revision;page=1;try{await prepareEnemyStatistics(database.enemies.map(enemy=>({enemy,settings:state})));if(current!==revision)return;}catch(error){if(current===revision){element('enemy-status').textContent=error.message;element('enemy-status').hidden=false;}return;}rows=selectEnemyRows(database,state);saveState();renderRows();}
-function initialize() {
+async function render(){
+  const current=++revision,settings=structuredClone(state);
+  page=1;
+  try{
+    const candidates=selectEnemyCandidates(database,settings);
+    await prepareEnemyStatistics(candidates.map(enemy=>({enemy,settings})));
+    if(current!==revision)return;
+    rows=selectEnemyRows(candidates,settings);
+    element('enemy-status').hidden=true;
+    renderRows();
+  }catch(error){
+    if(current===revision){element('enemy-status').textContent=error.message;element('enemy-status').hidden=false;}
+  }
+}
+function updateSearch(){saveState();render();}
+function initializeControls() {
   const chips=options=>options.map(({key,label})=>iconChoiceHtml(database,{key,label,checked:(state.attributes.includes(key)||state.abilities.includes(key))})).join('');
   state.attributes=state.attributes.filter(key=>[...database.attributes,...database.species].some(item=>item.key===key));state.abilities=state.abilities.filter(key=>database.abilities.some(item=>item.key===key));
   element('enemy-attributes').innerHTML=chips(database.attributes);element('enemy-species').innerHTML=chips(database.species);
@@ -57,28 +75,40 @@ function initialize() {
   element('enemy-negate').checked=state.negate;
   for(const [id,key] of [['attribute-mode','attributeMode'],['ability-mode','abilityMode']])for(const input of element('enemy-'+id).querySelectorAll('input'))input.checked=input.value===state[key];
   for(const [key,bounds] of Object.entries(state.ranges))for(const [index,direction] of ['min','max'].entries())element('enemy-'+key+'-'+direction).value=bounds[index];
-  element('enemy-version').textContent='JP データv'+database.gameVersion;element('enemy-status').hidden=true;element('enemy-filters').inert=false;element('enemy-results').inert=false;
-  bindIconHints(element('enemy-filters'),element('enemy-filter-hint'));update();
 }
 initializeGameSettings(element('enemy-query').parentElement,()=>state,values=>{
   Object.assign(state,readEnemySettings(new URLSearchParams(),{...state,...values}));
   for(const key of ['alien','starred'])element('enemy-'+key).value=state[key];
   element('enemy-page-size').value=values.pageSize;element('enemy-time').value=state.seconds?'seconds':'frames';
-  if(database)update();
+  if(database)updateSearch();
 });
-element('enemy-filters').addEventListener('submit',event=>event.preventDefault());
-document.addEventListener('input',event=>{if(event.target.form===element('enemy-filters'))update();});
-document.addEventListener('change',event=>{if(event.target.form===element('enemy-filters'))update();});
-element('enemy-reset').addEventListener('click',()=>{clearPageParams('enemy-search');location.href='/pages/tunit-search/';});
+bindIconHints(form,element('enemy-filter-hint'));
+bindSearchFilters(form,()=>{readControls();saveState();},render);
+element('enemy-reset').addEventListener('click',()=>{
+  Object.assign(state,searchState(new URLSearchParams(),state));
+  initializeControls();
+  element('enemy-filter-hint').textContent='';
+  updateSearch();
+});
 element('enemy-page-size').value=readGameSettings().pageSize;
 element('enemy-page-size').addEventListener('change',()=>{page=1;renderRows();});
 element('enemy-show-properties').addEventListener('change',event=>element('enemy-table-wrap').classList.toggle('hide-properties',!event.target.checked));
-element('enemy-table').addEventListener('click',event=>{const button=event.target.closest('[data-sort]');if(!button)return;state.direction=state.sort===button.dataset.sort&&state.direction==='asc'?'desc':'asc';state.sort=button.dataset.sort;update();});
+element('enemy-table').addEventListener('click',event=>{const button=event.target.closest('[data-sort]');if(!button||!database)return;state.direction=state.sort===button.dataset.sort&&state.direction==='asc'?'desc':'asc';state.sort=button.dataset.sort;updateSearch();});
 document.addEventListener('error',event=>{if(event.target.matches?.('[data-enemy-image]')){event.target.hidden=true;event.target.parentElement.title='画像未収録';}},true);
-async function load(){element('enemy-retry').hidden=true;try{database=await loadEnemyDatabase();initialize();}catch(error){element('enemy-status').textContent=error.message;element('enemy-retry').hidden=false;}}
+async function load(){
+  element('enemy-retry').hidden=true;
+  try{
+    database=await loadEnemyDatabase();
+    initializeControls();
+    element('enemy-version').textContent='JP データv'+database.gameVersion;
+    form.inert=false;
+    element('enemy-results').inert=false;
+    render();
+  }catch(error){element('enemy-status').textContent=error.message;element('enemy-retry').hidden=false;}
+}
 renderHeading();
 element('enemy-retry').addEventListener('click',load);load();
 
 bindDetailNavigation('enemy-detail','/pages/tunit-detail/',()=>writeEnemySettings(new URLSearchParams(),state));
 
-window.addEventListener('kbcs:simulation-change',event=>{Object.assign(state,event.detail);for(const key of ['alien','starred'])element('enemy-'+key).value=state[key];if(database)update();});
+window.addEventListener('kbcs:simulation-change',event=>{Object.assign(state,event.detail);for(const key of ['alien','starred'])element('enemy-'+key).value=state[key];if(database)updateSearch();});

@@ -16,6 +16,7 @@ pub struct CameraLimits {
     pub rows: i32,
 }
 
+pub mod detail;
 #[cfg(test)]
 mod tests;
 #[repr(C)]

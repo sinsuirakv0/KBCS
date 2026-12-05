@@ -97,6 +97,12 @@
 #unit-radar-values .db-name .db-meta { display: block; }
 .unit-growth-series { fill: none; stroke-width: 2; }
 .unit-growth-current { stroke: var(--color-muted); stroke-dasharray: 4 3; }
+.unit-growth-selected { stroke: var(--color-primary); stroke-opacity: .55; }
+#unit-growth-chart .unit-growth-dot { stroke: var(--color-surface); stroke-width: 1.5; }
+#unit-growth-chart .unit-growth-value rect { fill: var(--color-surface); }
+#unit-growth-chart .unit-growth-value text { fill: inherit; stroke: none; font-weight: 700; }
+#unit-growth-chart .unit-growth-value.series-0 text { fill: var(--color-primary); }
+#unit-growth-chart .unit-growth-value.series-1 text { fill: var(--color-accent); }
 #unit-growth-chart svg { display: block; width: 100%; }
 #unit-growth-chart text { fill: var(--color-text); font-size: var(--font-size-body); }
 #unit-growth-level { width: min(240px,100%); }

@@ -12,9 +12,9 @@ export function mountUnitSearchForm(host){
  else if(!form.childElementCount)form.innerHTML=unitSearchFormHtml.slice(unitSearchFormHtml.indexOf('>')+1,unitSearchFormHtml.lastIndexOf('</form>'));
  return form;
 }
-export function createUnitSearchState(params=new URLSearchParams()){
+export function createUnitSearchState(params=new URLSearchParams(),settings=readGameSettings()){
 return {
-  ...readUnitSettings(params,readGameSettings()), query: params.get("q") || "", exclude: params.get("exclude") || "",
+  ...readUnitSettings(params,settings), query: params.get("q") || "", exclude: params.get("exclude") || "",
   form: ["last", "all", "f", "c", "s", "u"].includes(params.get("form")) ? params.get("form") : "last",
   rarities: (params.get("rarity") || "").split(",").filter(Boolean).map(Number).filter(value => value >= 0 && value <= 5),
   targets: (params.get("targets") || "").split(",").filter(Boolean), abilities: (params.get("abilities") || "").split(",").filter(Boolean),

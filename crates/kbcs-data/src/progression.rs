@@ -2,9 +2,10 @@
     import::read_asset,
     model::{csv_rows, numeric_rows, plain_text, required},
     source::{Dataset, Source},
+    store::Database,
 };
 use anyhow::{Context, Result};
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -44,6 +45,8 @@ pub struct Stage {
     pub series: String,
     pub map_name: String,
     pub stage_name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map_key: Option<String>,
     #[serde(skip)]
     source_path: String,
     #[serde(skip)]
@@ -59,6 +62,7 @@ pub struct Material {
 }
 
 #[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Progression {
     pub form: usize,
     pub description: String,
@@ -66,6 +70,8 @@ pub struct Progression {
     pub xp: i64,
     pub materials: Vec<Material>,
     pub stages: Vec<Stage>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub unlock_stages: Vec<Stage>,
 }
 
 fn load(
@@ -207,6 +213,7 @@ pub(crate) fn import(
                     .unwrap_or_else(|| format!("ステージ {}", stage + 1)),
                 source_path: path.clone(),
                 source_row,
+                map_key: None,
             };
             // 追加報酬と通常報酬だけを扱い、時刻報酬を通常ドロップへ混ぜない。
             for column in std::iter::once(5).chain((9..row.len().saturating_sub(3)).step_by(3)) {
@@ -351,6 +358,69 @@ pub(crate) fn import(
     Ok(())
 }
 
+pub(crate) fn unlock_stages(
+    database: &Database,
+    region: &str,
+) -> Result<BTreeMap<(u32, usize), Vec<Stage>>> {
+    let path = "Data/unlockPopup.tsv";
+    let connection = &database.connection;
+    if !connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM source_file WHERE path=?1 UNION ALL SELECT 1 FROM asset_reference WHERE path=?1)",
+        [path],
+        |row| row.get::<_, bool>(0),
+    )? {
+        return Ok(BTreeMap::new());
+    }
+    let (_, _, _, bytes) = database.source(path)?;
+    let mut stages = BTreeMap::<_, Vec<Stage>>::new();
+    let mut lookup = connection.prepare(
+        "SELECT m.series,m.map_index,m.name,s.name FROM stage_map m JOIN stage s ON s.region=m.region AND s.map_id=m.id WHERE m.region=? AND m.id=? AND s.stage_index=?",
+    )?;
+    for (index, line) in std::str::from_utf8(&bytes)?.lines().enumerate().skip(1) {
+        let columns: Vec<_> = line.split('\t').collect();
+        if columns.get(1..3) != Some(&["1", "0"])
+            || columns.get(4..6) != Some(&["-1", "0"])
+            || columns.get(8) != Some(&"0")
+        {
+            continue;
+        }
+        // ステージクリア型のキャラ指定はID×10＋形態。ステージIDの下2桁は面番号。
+        for value in &columns[6..8] {
+            let Ok(character) = value.parse::<u32>() else {
+                continue;
+            };
+            let form = (character % 10) as usize;
+            if !(1..=3).contains(&form) {
+                continue;
+            }
+            let encoded: i64 = columns[3].parse()?;
+            if encoded < 0 {
+                continue;
+            }
+            let (map, stage) = (encoded / 100, encoded % 100);
+            if let Some(entry) = lookup
+                .query_row(params![region, map, stage], |row| {
+                    let series: String = row.get(0)?;
+                    Ok(Stage {
+                        map,
+                        stage: stage as usize,
+                        map_key: Some(crate::stages::map_key(&series, row.get(1)?)),
+                        map_name: row.get(2)?,
+                        stage_name: row.get(3)?,
+                        series: String::new(),
+                        source_path: path.into(),
+                        source_row: index + 1,
+                    })
+                })
+                .optional()?
+            {
+                add_stage(stages.entry((character / 10, form)).or_default(), &entry);
+            }
+        }
+    }
+    Ok(stages)
+}
+
 pub fn read(connection: &Connection, region: &str, id: u32) -> Result<Vec<Progression>> {
     let mut statement = connection.prepare("SELECT form_index,description,level,xp FROM progression WHERE region=? AND unit_id=? ORDER BY form_index")?;
     let mut rows = statement.query(params![region, id])?;
@@ -359,8 +429,26 @@ pub fn read(connection: &Connection, region: &str, id: u32) -> Result<Vec<Progre
         let form: u32 = row.get(0)?;
         let materials = connection.prepare("SELECT m.id,m.name,m.icon_path,e.count FROM evolution_material e JOIN material m ON m.region=e.region AND m.id=e.material_id WHERE e.region=? AND e.unit_id=? AND e.form_index=? ORDER BY e.position")?
             .query_map(params![region,id,form],|row|Ok(Material{id:row.get(0)?,name:row.get(1)?,icon:row.get(2)?,count:row.get(3)?}))?.collect::<rusqlite::Result<_>>()?;
-        let stages = connection.prepare("SELECT map_id,stage_index,series,map_name,stage_name,source_path,source_row FROM progression_stage WHERE region=? AND unit_id=? AND form_index=? ORDER BY position")?
-            .query_map(params![region,id,form],|row|Ok(Stage{map:row.get(0)?,stage:row.get::<_,u32>(1)? as usize,series:row.get(2)?,map_name:row.get(3)?,stage_name:row.get(4)?,source_path:row.get(5)?,source_row:row.get::<_,u32>(6)? as usize}))?.collect::<rusqlite::Result<_>>()?;
+        let stages = connection.prepare_cached(
+            "SELECT p.map_id,p.stage_index,p.series,p.map_name,p.stage_name,p.source_path,p.source_row,m.series,m.map_index
+             FROM progression_stage p
+             LEFT JOIN stage s ON s.region=p.region AND s.map_id=p.map_id AND s.stage_index=p.stage_index
+             LEFT JOIN stage_map m ON m.region=s.region AND m.id=s.map_id AND m.source_path=p.source_path
+             WHERE p.region=? AND p.unit_id=? AND p.form_index=? ORDER BY p.position",
+        )?.query_map(params![region,id,form], |row| {
+            let map_series: Option<String> = row.get(7)?;
+            let map_index: Option<i64> = row.get(8)?;
+            Ok(Stage {
+                map: row.get(0)?,
+                stage: row.get::<_,u32>(1)? as usize,
+                series: row.get(2)?,
+                map_name: row.get(3)?,
+                stage_name: row.get(4)?,
+                source_path: row.get(5)?,
+                source_row: row.get::<_,u32>(6)? as usize,
+                map_key: map_series.zip(map_index).map(|(series,index)|crate::stages::map_key(&series,index)),
+            })
+        })?.collect::<rusqlite::Result<_>>()?;
         result.push(Progression {
             form: form as usize,
             description: row.get(1)?,
@@ -368,6 +456,7 @@ pub fn read(connection: &Connection, region: &str, id: u32) -> Result<Vec<Progre
             xp: row.get(3)?,
             materials,
             stages,
+            unlock_stages: Vec::new(),
         });
     }
     Ok(result)

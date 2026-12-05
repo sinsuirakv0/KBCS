@@ -10,14 +10,17 @@ export function matchesEnemyQuery(enemy,query) {
   return text.split(' ').every(word=>name.includes(word)||String(enemy.id)===word);
 }
 function matchesKeys(values,selected=[],mode='all'){return !selected.length||(mode==='any'?selected.some(key=>values.includes(key)):selected.every(key=>values.includes(key)));}
-export function selectEnemyRows(database,state) {
+export function selectEnemyCandidates(database,state) {
   return database.enemies.filter(enemy=> {
     if(!matchesEnemyQuery(enemy,state.query))return false;
     if(!matchesKeys([...enemy.attributes,...enemy.species],state.attributes,state.attributeMode))return false;
     if(state.attackType&&enemy.attackType!==state.attackType)return false;
     const abilityMatch=matchesKeys(enemy.abilities.map(ability=>ability.key),state.abilities,state.abilityMode);
     return !state.abilities?.length||(state.negate?!abilityMatch:abilityMatch);
-  }).map(enemy=>({enemy,stats:calculateEnemyStats(enemy,state)})).filter(({stats})=>rangeFields.every(([key])=>{
+  });
+}
+export function selectEnemyRows(candidates,state) {
+  return candidates.map(enemy=>({enemy,stats:calculateEnemyStats(enemy,state)})).filter(({stats})=>rangeFields.every(([key])=>{
     const [min='',max='']=state.ranges?.[key]||[];
     return (min===''||stats[key]!=null&&stats[key]>=Number(min))&&(max===''||stats[key]!=null&&stats[key]<=Number(max));
   })).sort((left,right)=>{

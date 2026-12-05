@@ -77,7 +77,7 @@ fn series_label(series: &str) -> &str {
             _ => series,
         })
 }
-fn map_key(series: &str, index: i64) -> String {
+pub(crate) fn map_key(series: &str, index: i64) -> String {
     if ["EOC", "ITF", "COTC", "EOCZ", "ITFZ", "COTCZ"].contains(&series) {
         format!("{series}{}", index + 1)
     } else if series == "COTCI" {

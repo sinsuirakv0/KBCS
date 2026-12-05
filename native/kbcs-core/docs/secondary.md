@@ -13,6 +13,8 @@ JP15.7.2 / 1507021 / ARM64、SO SHA `6122e24879d58db6b0beceb43e2a6ee62d008a586fc
 
 `actor_secondary.inc`はactor.cpp内の版固定Context/getterを共有する実装。生成ファイルではない。`export_actor.py`は関数のSHAとgetter・ROMの関係をactor-bindings.jsonへ保持する。
 
+キャラ詳細の `actionDistribution` は、通常の攻撃から発動する二次攻撃の判定帯を返す。発動率は `secondaryChance`、発生位置の基準・抽選範囲・向きは `surgePlacement` / `explosionPlacement` を戦闘側と共有する。烈波と爆波はそれぞれ `surgeBand` / `explosionBand` で抽選値0の判定帯を作る。波動は `initializeWave` から `advanceWaves` / `hitWaves` を進め、命中判定が発生するフレームの区間を集める。プレビューのフレーム生成は従来どおり実際の抽選を通す。
+
 ## 所有と更新順
 
 C++のopaque `KbcsActorAreas`が烈波・反射待ち・爆波・履歴・通知を所有する。Rust `actor::Areas`は作成/破棄を対にし、各step中だけ個体配列・環境・RNGを借用する。全戦闘を所有するランタイムとは別で、GUI/HTTPへは未接続。初期状態は空。`emit_area`の記録を次の攻撃段より前にappendする。件数の独自上限で生成/RNGを省略しない。
@@ -53,8 +55,18 @@ unit_routeはunit_modesだけで推測せず、行動関数の実際の経路を
 
 ## 照合と残る範囲
 
+図鑑の `detailDamage` は波動・烈波・爆波の位置と時計を生成せず、発動段から戦闘と同じ `KbcsActorSecondaryHit` へ渡す。攻撃種別と小波動・小烈波のkind、爆波の原本倍率はランタイムと同じ。死亡烈波は第1撃と生成個体のlevel・倍率を使う。被弾も同じ命中関数の種別を評価して軽減係数を得る。
+
 `research/verify/actor_secondary.py`は96条件で0〜139Fまで連続実行し、17,424 phase更新と1,258命中呼出を比較した。全個体・烈波/反射待ち/爆波・各履歴・SE/振動・RNGが一致。両陣営、通常/反射/死亡kind、小烈波、レベル0、複数記録の消滅、対象の行動/衝突幅、applied、命中内のHP/行動/RNG変更、現版/短い時間/間隔0/負幅の入力を含む。代表11ケース258チェックポイントは既存Rust1試験へ統合し、個体は初期値からの差分で保存する。
 
 `actor_owner.py`は512条件で所有者走査の実命令を比較。波動のstateとslot、sideの追加条件なし、烈波の所有者、反射待ちの経路差、爆波だけなら保留しない分岐を確認。代表16件を同じRust1試験へ追加し、callbackエラー/panic後の再実行拒否も検証する。
 
 報告はresearch/.local/actor-secondary-1572.jsonとactor-owner-1572.jsonへDLLごとのSHAを保存。外部の原本取得・モデル/param getter・成功allocator/文字列組立・SEは明示した入力/捕捉へ制御している。生きている履歴木の検索・挿入・平衡化は原本命令を実行し、削除後の解放だけ省略した。命中関数006e4aec/006e79bc内部、波動の進行/反射、死亡烈波21の発生、全体dispatch、実プロフィール/素材取得とGUI接続を含む全戦闘の証明ではない。
+
+## キャラ詳細の接触区間
+
+`kbcs_core_unit_detail_action` の表示用 `actionBands` は、波動が実際に候補を集めるフレーム、烈波の有効区間、爆波の有効段から接触区間を取得する。`waveBand` と `bandContains` は通常戦闘でも使う。区間の左端を含み右端を含まない。対象の衝突幅は `areaPosition` で合成されるため、ビューには接触座標の区間を表示する。演出の `effects` と判定の `bands` は同じフレームを共有する。
+
+距離別ダメージの各帯は発生元の撃、波の番号に相当する単位、命中倍率を持つ。波動は発生元の撃につき1波として扱い、烈波は命中履歴と同じ周期番号、爆波は命中履歴と同じ5区画の番号を使う。移動量は生成個体の006eb8c0で使う通常時の速度を返す。
+
+`kbcs_core_unit_detail_action_position` は同じ個体生成から、描画原点のYと通常攻撃に対する被弾区間を返す。味方個体では `006dda04` の敵側通常攻撃が対象Xへ足すword14とword15が区間の両端。二次攻撃の接触点と個別の被弾可否はそれぞれの戦闘処理を使う。

@@ -28,6 +28,14 @@ export function setEquipment(member,slot,id) {
   while(member.orbs.length&&member.orbs.at(-1)===null)member.orbs.pop();
 }
 
+export function equipmentRestriction(selection,slot,item,retained){
+  if(selection.formLocked)return '第3形態以降で有効';
+  if(slot.unsupportedCondition!=null)return '未実装の解放条件（ID '+slot.unsupportedCondition+'）';
+  if(!slot.unlocked)return '合計Lv'+slot.minimumLevel+'で解放';
+  if(item?.support==='unsupported')return '未実装の本能玉';
+  return retained?'現在の形態・本能では無効':'';
+}
+
 export function equipmentRows(member,items,selection,kinds) {
   const option=(value,name,selected=false,disabled=false)=>
     '<option value="'+escape(String(value))+'"'+(selected?' selected':'')+(disabled?' disabled':'')+'>'+escape(name)+'</option>';
@@ -35,9 +43,7 @@ export function equipmentRows(member,items,selection,kinds) {
     const id=member.orbs[index],item=items.get(id),key=item&&equipmentKind(item);
     const grades=kinds.get(key),active=grades?.some(grade=>grade.id===id);
     const retained=id!=null&&!active;
-    const reason=selection.formLocked?'第3形態以降で有効':slot.unsupportedCondition!=null?
-      '未実装の解放条件（ID '+slot.unsupportedCondition+'）':!slot.unlocked?
-      '合計Lv'+slot.minimumLevel+'で解放':item?.support==='unsupported'?'未実装の本能玉':retained?'現在の形態・本能では無効':'';
+    const reason=equipmentRestriction(selection,slot,item,retained);
     const typeOptions=option('','なし',id==null)+(retained?
       option('retained',item?.kindName??'未収録 ID '+id,true,true):'')+
       [...kinds].map(([kind,rows])=>option(kind,rows[0].kindName,active&&kind===key)).join('');

@@ -15,7 +15,7 @@ async function renderSvgImage(svg,images,zoom=1) {
   try{const image=await loadImage(url),canvas=document.createElement('canvas');canvas.width=Math.ceil(rect.width*2);canvas.height=Math.ceil(rect.height*2);canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return {url:canvas.toDataURL('image/png'),width:rect.width,height:rect.height};}
   finally{URL.revokeObjectURL(url);}
 }
-export async function saveElementImage(target,filename,{expandScroll}={}) {
+export async function saveElementImage(target,filename,{expandScroll,expandTarget=false}={}) {
   if(!target||!target.getClientRects().length)throw Error('保存する表示を開いてください。');
   const {default:html2canvas}=await import('/vendor/html2canvas.js');
   const shell=target.closest('.site-shell'),zoom=shell?Number(getComputedStyle(shell).zoom)||1:1,layoutWidth=shell?.offsetWidth;
@@ -36,6 +36,10 @@ export async function saveElementImage(target,filename,{expandScroll}={}) {
     if(expandedWidth>0){
       clone.style.width=target.offsetWidth+expandedWidth+'px';
       for(const scroll of clone.querySelectorAll(expandScroll)){scroll.style.overflow='visible';scroll.scrollLeft=0;}
+    }
+    if(expandTarget){
+      clone.style.height='auto';clone.style.overflow='visible';clone.scrollTop=0;
+      for(const header of clone.querySelectorAll('thead th'))header.style.position='static';
     }
     // html2canvasが閉じたdetailsの内容を重ねて描くため、保存用の複製で明示的に隠す。
     for(const details of clone.querySelectorAll('details:not([open])'))for(const child of details.children)if(child.tagName!=='SUMMARY')child.style.setProperty('display','none','important');

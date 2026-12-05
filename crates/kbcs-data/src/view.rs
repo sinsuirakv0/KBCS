@@ -136,6 +136,11 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
     } else {
         crate::combos::read(&database.connection, region)?
     };
+    let mut unlock_stages = if search {
+        BTreeMap::new()
+    } else {
+        crate::progression::unlock_stages(database, region)?
+    };
     for summary in database.search(region, "", false)? {
         let mut forms = Vec::new();
         let mut original = None;
@@ -197,7 +202,12 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
         }
         let mut unit = json!({"id":summary.id,"aliases":[aliases],"rarity":summary.rarity,"maxLevel":original.max_level,"plusLevel":original.plus_level,"growth":curve,"forms":forms,"talents":talents,"isSpirit":original.is_spirit,"kind":if original.is_spirit{"spirit"}else{&kind}});
         if !search {
-            let progression = crate::progression::read(&database.connection, region, summary.id)?;
+            let mut progression = crate::progression::read(&database.connection, region, summary.id)?;
+            for value in &mut progression {
+                if let Some(stages) = unlock_stages.remove(&(summary.id, value.form)) {
+                    value.unlock_stages = stages;
+                }
+            }
             unit["acquisition"] = progression
                 .iter()
                 .find(|value| value.form == 0)

@@ -77,11 +77,6 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .workspace-viewbar { display:flex; align-items:stretch; flex-shrink:0; min-height:30px; border-bottom:1px solid var(--color-border); background:var(--color-surface); }
 .workspace-tab { display:flex; align-items:center; min-width:120px; max-width:100%; padding:3px 12px; border-right:1px solid var(--color-border); border-top:2px solid var(--color-primary); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; background:var(--color-bg); }
 .workspace-viewbar { flex-wrap:wrap; }
-.workspace-levelbar { display:flex; align-items:center; flex:1 1 310px; gap:6px; min-width:0; padding:3px 6px; }
-.workspace-levelbar .db-level-control { width:auto; flex:1; min-width:190px; }
-.workspace-levelbar .db-level-control input[type="range"] { min-width:40px; }
-.workspace-levelbar .db-level-control button { min-width:28px; font-size:10px; padding:2px 3px; }
-.workspace-levelbar #unit-summary { flex-shrink:0; font-size:10px; white-space:nowrap; }
 .workspace .page-main { container:kbcs-content / inline-size; }
 .workspace #unit-talent-controls .unit-calc-talents { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .workspace .unit-talent-heading label { display:grid; grid-template-columns:18px minmax(0,1fr)60px; gap:4px; align-items:center; }
@@ -180,19 +175,67 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
   .workspace .site-header { gap:5px; }
 }
 
-/* 命中計算は右で条件を選び、中央で結果と整数化の段階を確認する。 */
-.unit-damage-settings > label { display:flex; flex-wrap:wrap; align-items:center; gap:5px; margin:6px 0; }
-.unit-damage-settings select,.unit-damage-settings input[type=search] { width:100%; min-width:0; }
-.unit-damage-settings input[type=number] { width:100%; min-width:0; }
-.unit-damage-targets,.unit-damage-specials { display:grid; grid-template-columns:repeat(auto-fit,minmax(94px,1fr)); gap:5px; padding:8px 0; border-block:1px solid var(--color-border); margin:8px 0; }
-.unit-damage-targets label,.unit-damage-specials label { display:flex; align-items:center; gap:3px; white-space:nowrap; }
-.unit-damage-targets input,.unit-damage-specials input { flex-shrink:0; }
-.unit-damage-heading { padding:6px 0; font-weight:700; }
-.unit-damage-results table { width:100%; }
-.unit-damage-results th { width:60%; }
-.unit-damage-results td { text-align:right; font-variant-numeric:tabular-nums; }
-.unit-damage-stages th { min-width:130px; white-space:nowrap; }
-.unit-damage-stages td { min-width:74px; text-align:right; }
+/* 属性別の値と、戦闘コアが返した係数を同じ欄に並べる。 */
+.unit-stat-info {
+  display:inline-grid; place-items:center; width:16px; height:16px; min-height:0;
+  margin-inline-start:5px; padding:0; border:1px solid var(--color-muted);
+  border-radius:50%; color:var(--color-muted); background:transparent; font-size:10px;
+  vertical-align:middle;
+}
+.unit-stat-info:hover,.unit-stat-info:focus-visible { color:var(--color-accent); border-color:currentColor; }
+.unit-stat-dialog { max-width:min(380px,calc(100% - 24px)); }
+.unit-stat-dialog h2 { margin:0; font-size:var(--font-size-body); }
+.unit-estimate > summary { cursor:pointer; font-weight:700; }
+.unit-damage-panel { display:grid; padding:4px 0 2px; min-width:0; }
+.unit-damage-panel > :is(.unit-damage-base,.unit-estimate-orbs,details) { border-top:1px solid var(--color-border); padding:7px 6px; }
+.unit-damage-metrics,.unit-damage-metric-group { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; }
+.unit-damage-metric-group { border-inline-start:1px solid var(--color-border); padding-inline-start:10px; }
+.unit-damage-metric { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.unit-estimate-list { margin:0; padding:0; list-style:none; }
+.unit-estimate-list > li { border-top:1px solid var(--color-border); }
+.unit-estimate-list summary { display:grid; grid-template-columns:68px minmax(0,1fr) 15px; gap:8px; align-items:stretch; cursor:pointer; padding:6px 4px; }
+.unit-estimate-list summary::-webkit-details-marker { display:none; }
+.unit-estimate-list summary::after { content:'＋'; color:var(--color-muted); align-self:center; }
+.unit-estimate-list details[open] > summary::after { content:'−'; }
+.unit-estimate-target,.unit-estimate-value,.unit-estimate-orbs { display:flex; align-items:center; flex-wrap:wrap; gap:4px; }
+.unit-estimate-target { border-inline-end:1px solid var(--color-border); align-content:center; }
+.unit-estimate-orbs[hidden] { display:none; }
+.unit-estimate-lines { display:grid; gap:5px; min-width:0; }
+.unit-estimate-factors,.unit-estimate-results { display:flex; flex-wrap:wrap; gap:4px 14px; }
+.unit-estimate-factors { color:var(--color-muted); border-bottom:1px solid var(--color-border); padding-block-end:5px; }
+.unit-estimate-results .unit-damage-metric { white-space:normal; }
+.unit-estimate-results strong { font-size:1.12em; }
+.unit-estimate-hits { color:var(--color-muted); }
+.unit-formula-effect { display:inline-flex; align-items:center; gap:3px; vertical-align:middle; }
+.unit-estimate-orb-art { position:relative; display:inline-block; width:19px; height:19px; vertical-align:middle; }
+.unit-estimate-orb-art .unit-property-image { position:absolute; inset:0; }
+.unit-estimate-detail { border-top:1px solid var(--color-border); padding:2px 0 0; }
+.unit-estimate-formulas,[data-base-formulas] { display:flex; flex-wrap:wrap; gap:0 14px; padding-inline-start:6px; }
+.unit-estimate-secondary { padding:0 6px 4px; }
+.unit-estimate-secondary > section { border-top:1px solid var(--color-border); padding:6px 0; }
+.unit-estimate-secondary h4 { margin:0; font-size:inherit; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.unit-estimate-secondary small { color:var(--color-muted); }
+.unit-damage-status { margin:0; }
+.unit-damage-status:empty { display:none; }
+.unit-formula { margin-block:6px; min-width:0; border-inline-start:1px solid var(--color-border); padding-inline-start:8px; font-variant-numeric:tabular-nums; }
+.unit-formula h4 { margin:0; font-size:1em; color:var(--color-muted); }
+.unit-formula p { margin:2px 0; }
+.unit-formula ol { list-style:none; padding:0; margin:0; }
+.unit-formula li { padding-block:2px; }
+.unit-detail-combo-effects { margin:8px 0; }
+.unit-detail-combo-effects summary { cursor:pointer; }
+#unit-detail-combo-effects { display:grid; gap:6px; padding-top:6px; }
+#unit-detail-combo-effects label { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+#unit-form-comparison { height:min(360px,48vh); overflow:auto; }
+#unit-form-comparison .db-table thead th { position:sticky; top:0; z-index:1; background:var(--color-bg); }
+#unit-form-comparison .db-table .db-name a { display:flex; gap:6px; align-items:center; }
+#unit-form-comparison .unit-comparison-ability { text-align:start; vertical-align:middle; white-space:normal; }
+.unit-comparison-abilities { display:grid; gap:5px; margin:0; padding:4px 0; list-style:none; }
+.unit-comparison-abilities li { display:flex; align-items:flex-start; }
+.unit-comparison-abilities li .unit-property { flex-shrink:0; }
+.unit-comparison-ability .unit-property { margin-inline-end:4px; }
+.unit-comparison-tag { display:inline-block; margin:2px 0 2px 4px; padding:0 4px; border:1px solid currentColor; border-radius:3px; color:var(--color-accent); font-size:0.85em; }
+.unit-comparison-tag[data-change="removed"] { color:var(--color-muted); }
 
 .simulation-cannon-row { display:grid; grid-template-columns:minmax(0,1fr) 48px; align-items:end; gap:6px; padding:6px 0; }
 .simulation-cannon-row label { display:grid; gap:3px; min-width:0; }
@@ -250,3 +293,79 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .formation-drag-preview>.formation-native{display:block;width:100%;height:100%}
 .stage-search-table .stage-map-id { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .stage-map-id small { font-size:var(--font-size-small); color:var(--color-muted); }
+
+#unit-detail-levelbar:not([hidden]) {
+  flex:1 1 128px;
+  min-width:0;
+}
+#unit-detail-levelbar .db-level-control { width:100%; }
+#unit-detail-levelbar input[type="range"] { min-width:32px; }
+#unit-detail-levelbar .db-level-control button {
+  min-width:21px;
+  padding:2px;
+  border:0;
+  background:none;
+}
+#unit-detail-levelbar .db-level-control button:hover:not(:disabled) { color:var(--color-accent); }
+#unit-form-sheets .unit-sheet-level-row > td { height:38px; padding:4px 8px; }
+#unit-detail-level-readout { display:flex; flex-wrap:wrap; align-items:center; gap:8px; max-width:560px; }
+#unit-detail-level-readout > .db-meta { white-space:nowrap; }
+#unit-detail-level-readout .db-level-value {
+  display:inline-flex;
+  align-items:center;
+  padding:4px 8px;
+  border:1px solid var(--color-border);
+  border-radius:var(--radius);
+  background:var(--color-control);
+  cursor:text;
+}
+#unit-detail-level-readout .db-level-value:focus-within { outline:2px solid var(--color-accent); }
+#unit-detail-level-readout input[type="number"] {
+  width:4ch;
+  padding:0;
+  border:0;
+  outline:0;
+  background:transparent;
+  appearance:textfield;
+  text-align:center;
+}
+#unit-detail-level-readout input[type="number"]::-webkit-inner-spin-button { appearance:none; }
+#unit-form-sheets .unit-portrait > .unit-icon { max-width:100%; }
+#unit-form-sheets .unit-rarity-label { display:inline-block; margin-inline-end:4px; white-space:nowrap; }
+#unit-form-sheets .unit-attack-traits ul { gap:4px; }
+#unit-form-sheets .unit-ability-list { gap:4px 12px; padding-block:2px; }
+#unit-form-sheets .unit-ability-list .unit-property { flex:none; }
+#unit-form-sheets .unit-ability-values { color:var(--color-muted); }
+
+.unit-talent-label { display:grid; justify-items:start; align-content:start; gap:8px; }
+#unit-form-sheets th:has(.unit-talent-label) { vertical-align:top; }
+#unit-detail-orbs:not([hidden]) {
+  display:grid;
+  justify-items:start;
+  gap:4px;
+}
+.unit-detail-orb-slots, .unit-detail-orb-slots > div {
+  display:grid;
+  justify-items:center;
+  gap:2px;
+}
+.unit-detail-orb-slots small { color:var(--color-muted); text-align:center; }
+.unit-detail-orb-slots button {
+  display:grid;
+  place-items:center;
+  width:38px;
+  height:38px;
+  padding:0;
+  border:0;
+  background:none;
+}
+.unit-detail-orb-slots button:disabled .unit-detail-orb-art { opacity:.6; }
+.unit-detail-orb-art { display:inline-grid; place-items:center; width:38px; height:38px; }
+.unit-detail-orb-art > span { grid-area:1 / 1; }
+.unit-detail-orb-picker { max-width:540px; }
+.unit-detail-orb-picker h2 { font-size:var(--font-size-body); margin:0; }
+.unit-detail-orb-picker label { display:grid; min-width:0; }
+.unit-detail-orb-picker select { max-width:100%; }
+.unit-detail-orb-picker p { white-space:pre-line; }
+#unit-talent-options[hidden] { display:none; }
+#unit-talent-total { margin-block:0 4px; }

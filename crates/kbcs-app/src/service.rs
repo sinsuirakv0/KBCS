@@ -889,6 +889,13 @@ impl Service {
                 &database,
             )?));
         }
+        if path == "/api/unit-detail-calculation" {
+            ensure!(method == "POST" && body.len() <= 32768, "キャラ詳細の計算入力が不正です");
+            let database = Database::open(&self.root, &self.region)?;
+            return Ok(Reply::json(crate::battle::detail(
+                &database, &self.region, serde_json::from_slice(body)?,
+            )?));
+        }
         if path == "/api/calculate" {
             ensure!(method == "POST", "POSTが必要です");
             ensure!(body.len() <= 1_000_000, "計算入力が大きすぎます");
@@ -1142,12 +1149,8 @@ impl Service {
                 "描画入力が不正です"
             );
             let input: crate::motion_pose::Input = serde_json::from_slice(body)?;
-            ensure!(
-                !input.frames.is_empty() && input.frames.len() <= 32,
-                "表示フレームが範囲外です"
-            );
+            crate::motion_pose::validate_frames(&input)?;
             let current = kbcs_data::store::current_path(&self.root, &self.region)?;
-            let database = Database::open_path(&current)?;
             let key = format!("{}:{}", current.display(), input.key());
             let slot = cache_slot(&self.poses, key)?;
             let model = {
@@ -1155,6 +1158,7 @@ impl Service {
                     .lock()
                     .map_err(|_| anyhow::anyhow!("モデルのロック失敗"))?;
                 if cached.is_none() {
+                    let database = Database::open_path(&current)?;
                     *cached = Some(Arc::new(crate::motion_pose::model(
                         &database,
                         &self.region,
@@ -1163,6 +1167,13 @@ impl Service {
                 }
                 cached.as_ref().unwrap().clone()
             };
+            if input.packed {
+                return Ok(Reply {
+                    status: 200,
+                    mime: "application/x-kbcs-motion-poses",
+                    bytes: crate::motion_pose::packed_frames(model, &input)?,
+                });
+            }
             return Ok(Reply::json(crate::motion_pose::frames(model, &input)?));
         }
         ensure!(method == "GET", "未対応の操作です");

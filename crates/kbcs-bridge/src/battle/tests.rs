@@ -1042,3 +1042,128 @@ fn production_orb_is_visible_only_for_the_ready_eligible_deployment() {
     tick(&mut battle, wait);
     assert_eq!(battle.orb_visibility().unwrap()[0], 0);
 }
+
+#[test]
+fn unit_detail_matches_owned_spawn_recharge_and_hits() {
+    let mut raw = [0; 119];
+    for (column, value) in [
+        (0, 1200),
+        (1, 1),
+        (3, 100),
+        (4, 8),
+        (5, 300),
+        (13, 2),
+        (55, -1),
+        (63, 1),
+        (110, -1),
+    ] {
+        raw[column] = value;
+    }
+    let mut unit = profile(&raw, 0, 2);
+    unit.spawn.form = 2;
+    unit.raw_attack = [raw[3], 0, 0];
+    let orbs = [
+        Orb {
+            effect: 0,
+            mask: 1,
+            values: [20, 0, 0, 0],
+        },
+        Orb {
+            effect: 9,
+            mask: 0,
+            values: [10, 10, 0, 0],
+        },
+        Orb {
+            effect: 19,
+            mask: 0,
+            values: [25, 0, 0, 0],
+        },
+    ];
+    unit.orbs[..orbs.len()].copy_from_slice(&orbs);
+    unit.orb_count = orbs.len() as i32;
+    equipment(&orbs, &[4; 3], &mut unit.definition).unwrap();
+    let mut c = config();
+    c.environment.orb_stage = 9;
+    c.screen.present[0] = 1;
+    c.rules.production_periods = [2; 6];
+    c.hit.effects.scenario_level = 1;
+    let conditions = detail::Conditions {
+        produced: 0,
+        production_kind: 0,
+        production_period: 2,
+        kill_threshold: 10,
+    };
+    let detail = detail::stats(&unit, &c.environment, &conditions, true).unwrap();
+    let hit = detail::Hit {
+        traits: 1,
+        special: 0,
+        castle: 0,
+        cursed: 0,
+        strengthen: 0,
+        critical: 0,
+        savage: 0,
+        weaken: 100,
+        kills: 0,
+        enemy_hp: 10000,
+        incoming: 1000,
+        incoming_type: 0,
+        incoming_critical: 0,
+        poison: 20,
+    };
+    let damage = detail::damage(&unit, &c.environment, &conditions, &c.hit, &hit).unwrap();
+    let damage_other = detail::damage(
+        &unit,
+        &c.environment,
+        &conditions,
+        &c.hit,
+        &detail::Hit { traits: 2, ..hit },
+    )
+    .unwrap();
+    assert_eq!(damage.selected[0] - damage_other.selected[0], 20);
+
+    let mut enemy = [0; 113];
+    enemy[0] = 10000;
+    enemy[1] = 1;
+    enemy[10] = 1;
+    enemy[53] = -1;
+    let mut battle = Battle::new(
+        &c,
+        &[unit, profile(&enemy, 1, 37)],
+        &[stage::Row([
+            37, 1, 0, 1000, 1000, 100, 0, 0, 0, 100, 0, 100, 0, 0,
+        ])],
+    )
+    .unwrap();
+    battle
+        .advance(&battle_screen::Input {
+            control: 1000,
+            ticks: 6,
+            ..Default::default()
+        })
+        .unwrap();
+    let (actors, _) = battle.actors().unwrap();
+    let ally = &actors[0][1].words;
+    assert_eq!((detail.hp, detail.attacks[0]), (ally[7], ally[11]));
+    assert_eq!(detail.recharge, battle.production().unwrap().0.maximum[0]);
+    assert_eq!(detail.recharge, 450);
+    let x = ally[3];
+    assert_eq!(actors[1][1].words[0], 37);
+    edit(&mut battle, 1, 1, |w| w[3] = x - 100);
+
+    let mut frames = Vec::new();
+    let mut hp = 10000;
+    for frame in 0..90 {
+        tick(&mut battle, 1);
+        let current = battle.actors().unwrap().0[1][1].words[8];
+        if current < hp {
+            assert_eq!(hp - current, damage.selected[0]);
+            frames.push(frame);
+            hp = current;
+            if frames.len() == 2 {
+                break;
+            }
+        }
+    }
+    assert_eq!(frames.len(), 2);
+    assert_eq!(frames[1] - frames[0], detail.cycle);
+}

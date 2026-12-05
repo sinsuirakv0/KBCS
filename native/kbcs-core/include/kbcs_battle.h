@@ -49,6 +49,30 @@ typedef struct {
  int32_t raw_attack[3],orb_count;KbcsBattleOrb orbs[8];
  KbcsProductionCost price;
 } KbcsBattleProfile;
+/* 図鑑の標準出撃条件。producedは生成前、killsは生成後の撃破数。 */
+typedef struct {
+ int32_t produced,production_kind,production_period,kill_threshold;
+} KbcsUnitDetailConditions;
+typedef struct {
+ int32_t hp,attacks[3],knockbacks,speed,range,cycle,animation,foreswings[3],ability_hits[3],hit_count,cost,recharge,targets,abilities[30][4];
+} KbcsUnitDetailStats;
+typedef struct {
+ int32_t traits,special,castle,cursed,strengthen,critical,savage,weaken,kills,enemy_hp,incoming,incoming_type,incoming_critical,poison;
+} KbcsUnitDetailHit;
+typedef struct {
+ int32_t normal[3],selected[3],metal[3],received;double expected[3];
+} KbcsUnitDetailDamage;
+typedef struct {int64_t result,numerator,denominator,subject;int32_t effect,operation;} KbcsDetailStep;
+typedef struct {int64_t base;int32_t count;KbcsDetailStep steps[40];} KbcsDetailFormula;
+typedef struct {
+ KbcsDetailFormula stats[4],outgoing[3],incoming,poison,metal[3];
+} KbcsUnitDetailBreakdown;
+uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t,KbcsUnitDetailStats*);
+uint32_t kbcs_core_unit_detail_table_stats(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t,int32_t*,KbcsUnitDetailStats*);
+uint32_t kbcs_core_unit_detail_damage(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*);
+uint32_t kbcs_core_unit_detail_explain(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*,KbcsUnitDetailBreakdown*);
+uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*,KbcsUnitDetailBreakdown*);
+uint32_t kbcs_core_unit_detail_estimate_variant(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,int32_t,int32_t,KbcsUnitDetailDamage*,KbcsUnitDetailBreakdown*);
 typedef struct {
  KbcsActorEnvironment environment;
  KbcsBattleScreenConfig screen;
@@ -67,6 +91,20 @@ typedef struct {
 } KbcsBattleConfig;
 /* kind: 0..4=二次攻撃、5=砲、6=独立演出、7=状態、8=衝撃波、9=反射待ち、10=死亡時烈波の魂。 */
 typedef struct {int32_t kind,side,slot,phase,frame,x,y,layer,root[2];} KbcsBattleVisual;
+typedef struct {int32_t range,castle_range,hit_count,ranges[3][2],move_per_frame;} KbcsUnitActionGeometry;
+typedef struct {int32_t kind,left,right,hit,pulse,rate;} KbcsUnitActionBand;
+typedef void (*KbcsUnitActionSink)(void*,int32_t,int32_t,int32_t,const KbcsBattleVisual*,int32_t,const KbcsUnitActionBand*,int32_t);
+uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
+ const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionSink,void*);
+typedef struct {int32_t hurt_range[2],origin_y;} KbcsUnitActionPosition;
+uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
+ const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionPosition*,KbcsUnitActionSink,void*);
+/* 抽選値0の判定帯と、発生位置の抽選範囲・向き・発動率・命中周期数。 */
+typedef struct {KbcsUnitActionBand band;int32_t positions,step,chance,repeats;} KbcsUnitActionDistributionBand;
+typedef void (*KbcsUnitActionDistributionSink)(void*,const KbcsUnitActionDistributionBand*);
+uint32_t kbcs_core_unit_detail_action_distribution(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
+ const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionPosition*,
+ KbcsUnitActionSink,KbcsUnitActionDistributionSink,void*);
 typedef struct { int32_t gauges[10][5],health[2][3];double anchors[2][2],scale;int32_t title[2],summons[10][5]; } KbcsBattleHud;
 // id >= 0: 再生、id < 0: ~idの音源を停止（00459bb4）。負の値は音源番号ではない。
 typedef struct {int32_t frame,id;} KbcsBattleSound;

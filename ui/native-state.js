@@ -1,14 +1,20 @@
 ﻿const isDetail=page=>page.endsWith('-detail');
 const stateKey=(page,route)=>'kbcs:view:'+page+(isDetail(page)?':'+(route.get('id')||route.get('map')||'0'):'');
+const persistentSearch=new Set(['unit-search','enemy-search']);
 
 export function writePageParams(page,params,search=location.search){
-  try{sessionStorage.setItem(stateKey(page,new URLSearchParams(search)),params.toString());}catch{}
+  const key=stateKey(page,new URLSearchParams(search)),value=params.toString();
+  if(persistentSearch.has(page))try{localStorage.setItem(key,value);return;}catch{}
+  try{sessionStorage.setItem(key,value);}catch{}
 }
 
 export function readPageParams(page){
   const route=new URLSearchParams(location.search);
-  let params=new URLSearchParams();
-  try{params=new URLSearchParams(sessionStorage.getItem(stateKey(page,route))||'');}catch{}
+  const key=stateKey(page,route);
+  let saved;
+  if(persistentSearch.has(page))try{saved=localStorage.getItem(key);}catch{}
+  if(saved==null)try{saved=sessionStorage.getItem(key);}catch{}
+  const params=new URLSearchParams(saved||'');
   const navigation=new URLSearchParams();
   if(page==='stage-search'){
     params.delete('play');if(route.get('play')==='1'){params.set('play','1');navigation.set('play','1');}
@@ -28,7 +34,9 @@ export function readPageParams(page){
 }
 
 export function clearPageParams(page){
-  try{sessionStorage.removeItem(stateKey(page,new URLSearchParams(location.search)));}catch{}
+  const key=stateKey(page,new URLSearchParams(location.search));
+  if(persistentSearch.has(page))try{localStorage.removeItem(key);}catch{}
+  try{sessionStorage.removeItem(key);}catch{}
 }
 
 export function bindDetailNavigation(page,path,getParams){

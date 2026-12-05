@@ -86,7 +86,7 @@ export class NativeWebGLRenderer {
     gl.clear(gl.COLOR_BUFFER_BIT);
   }
 
-  drawPackets(image, packets) {
+  drawPackets(image, packets, [x, y, zoom] = [0, 0, 1]) {
     if (packets.length === 0) return;
     if (packets.length * 4 > 0xffff) {
       throw new Error("1回の描画バッチで扱えるパーツ数を超えました");
@@ -110,8 +110,8 @@ export class NativeWebGLRenderer {
       const vertexOffset = packetIndex * 20;
       for (let vertexIndex = 0; vertexIndex < 4; vertexIndex += 1) {
         const offset = vertexOffset + vertexIndex * 5;
-        vertices[offset] = packet.positions[vertexIndex * 2];
-        vertices[offset + 1] = packet.positions[vertexIndex * 2 + 1];
+        vertices[offset] = x + packet.positions[vertexIndex * 2] * zoom;
+        vertices[offset + 1] = y + packet.positions[vertexIndex * 2 + 1] * zoom;
         vertices[offset + 2] = packet.uvs[vertexIndex * 2];
         vertices[offset + 3] = packet.uvs[vertexIndex * 2 + 1];
         vertices[offset + 4] = packet.opacity;

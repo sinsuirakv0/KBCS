@@ -1,6 +1,6 @@
-﻿import {nativePackets} from './native-pose.js';
+﻿import {decodeMotionProject,nativePackets} from './native-pose.js';
 import {createEffectSequence} from './effect-sequence.js';
-import {parseImgCut,parseMaModel,parseMaAnim,evaluateMotion} from './motion-engine.js';
+import {evaluateMotion} from './motion-engine.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
 import {escapeHtml} from '../../shared/game/database-view.js';
 
@@ -39,12 +39,7 @@ async function project(resource,files){
   const nativeRequest={kind:state.kind,id:state.id,form:state.form};
   const key=JSON.stringify([nativeRequest,resource,...paths.map(path=>files.get(path)?.sha256)]);
   if(projectCache.has(key)){const cached=projectCache.get(key);projectCache.delete(key);projectCache.set(key,cached);return cached;}
-  const text=path=>files.get(path)?.text||'';
-  const image=new Image();image.src='/api/asset/'+resource.image;await image.decode();
-  const motions=Object.fromEntries(resource.animations.map(clip=>[clip.key,parseMaAnim(text(clip.path))]));
-  if(!Object.keys(motions).length)motions['static']={tracks:[],maxFrame:0,frameCount:1};
-  const result={...resource,nativeRequest,image,imgcut:parseImgCut(text(resource.cut)),model:parseMaModel(text(resource.model)),motions};
-  for(const motion of Object.values(motions))for(const track of motion.tracks)if(track.partIndex<0||track.partIndex>=result.model.parts.length)throw Error('存在しないパーツ参照: '+resource.stem);
+  const result=await decodeMotionProject(resource,files,nativeRequest);
   // デコード済み画像と解析結果を小さい範囲で再利用する。GPUのtextureは切替時に解放する。
   const cost=result.image.naturalWidth*result.image.naturalHeight*4+paths.reduce((sum,path)=>sum+(files.get(path)?.size||0),0);
   result.cacheCost=cost;

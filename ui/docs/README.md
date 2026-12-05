@@ -8,11 +8,12 @@
 - `src/features/units/search.js` / model.js / view.js / filters.js: 元Webの検索、絞込、ソート、比較、CSV、アイコン。通常の変更は上流と同期規則を確認してから行う。
 - `src/shared/game/units.js`: Rustの/api/catalogへ接続する小アダプタ。
 - `src/shared/game/unit-view.js`: 元Webの切り抜きを維持し、アイコンは/api/assetからオフライン取得。
-- `detail.js`: 元Webの表構造・共通描画/計算関数を使う詳細画面。最終形態の表に本能Lv、ON/OFF、一括操作、NP内訳を表示する。
+- `detail.js`: [キャラ詳細](unit-detail.md)の表示・条件編集。表・成長・ダメージを戦闘コアに接続する。
 - `talent-effects.js`: lab/unit-db/battle.mjsからapplyUnitTalentsと必要なヘルパーだけを同期する。手で編集せず、同期元のSHAをupstream.jsonで追跡する。
 - `talents.js`: 共通成長計算→本能による形態補正→HP/攻撃補正→DPSの表示用アダプタ。検索と詳細で共有する。
 - `home.js` / native.css: 小さい機能ボタン、データ管理、更新進捗。
-- `native-state.js`: 検索・詳細の条件をsessionStorageへ保存する。検索条件は画面ごと、詳細の計算・編成・比較条件はIDごとに復元する。詳細へ移動するときの条件引継ぎも共通化する。URLには内部移動用のID・形態だけを残す。
+- `native-state.js`: キャラ検索・敵検索の条件は画面ごとにlocalStorageで保持し、既存のsessionStorageも読み取れる。その他の条件はsessionStorageを使い、詳細の計算・編成・比較条件はIDごとに復元する。詳細へ移動するときの条件引継ぎも共通化する。URLには内部移動用のID・形態だけを残す。
+- `src/shared/browser/search-filters.js`: キャラ検索・敵検索ではフォームに属する入力とIMEの確定を受け取り、その場で条件を保存する。検索結果の更新は描画フレームにまとめる。検索欄の有効化はフォームの読込状態で判定する。クリアは検索フィルターと並び順を初期状態に戻し、計算・表示設定を引き継いで同じページで検索する。
 
 本能は第3形態以上、超本能はさらに合計Lv60以上のとき反映する。初回表示でLvを自動変更しない。超本能の明示選択・一括最大操作では元Webと同様にLv60へ調整する。低Lvへ戻すと適用を解除し、欄内に必要Lvを示す。詳細・NPは「本能詳細」で開く。設定は同じセッション内で再読込しても復元する。
 

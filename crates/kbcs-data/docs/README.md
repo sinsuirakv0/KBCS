@@ -7,6 +7,7 @@
 - `view`: 正規化済みSQLiteをWeb schema9の表示用形式へ変換。
 - `talents`: importで本能・各Lv効果・NPを正規化し、readで表示向けのTalentを組み立てる。効果IDの解釈はresources/talent-effects.json。
 - `progression`: 図鑑・unitbuy・通常報酬・drop_charaを結び、入手/進化条件と素材を保存する。代替ステージは重複を除き、元MapStageDataの行へ戻せる。
+  キャラカタログの読み出しでは、保存済みの `unlockPopup.tsv` のステージクリア型キャラ指定を解決する。ステージ列はマップID×100＋面番号、キャラ列はID×10＋形態番号。報酬経路と同様に現行ステージ索引のキーを付ける。JP 16.0.3の行125〜128は `NA047` の面4でID464・532・613・653の第3形態を解放する。キャラIDと同じスナップショットの原本を使用する。
 - `combos`: 有効コンボ・必要キャラ/形態・効果量を正規化し、read/effectsからWebの表示・編成UIへ渡す。
 - `schema.sql`: 正規化・原本・asset参照のschema8。本能の元行/列、進化素材の元列、報酬ステージの元行を保持する。
 
