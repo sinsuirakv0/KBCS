@@ -702,6 +702,47 @@ pub fn variant(
     Ok(stage.clone())
 }
 
+pub fn labyrinth_definitions(database: &Database, region: &str) -> Result<Vec<Value>> {
+    let mut statement = database.connection.prepare(
+        "SELECT path FROM stage_definition WHERE region=? AND path GLOB 'Data/stageL000_*.csv' ORDER BY path",
+    )?;
+    let paths = statement
+        .query_map([region], |row| row.get::<_, String>(0))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut templates = Vec::new();
+    for path in paths {
+        let Some(id) = path
+            .strip_prefix("Data/stageL000_")
+            .and_then(|value| value.strip_suffix(".csv"))
+            .and_then(|value| value.parse::<u8>().ok())
+        else {
+            continue;
+        };
+        // 階層の表示名やBGMを定義IDに流用しない。
+        let definition = definition(database, region, &path)?;
+        let castle = definition["rawSettings"][0]
+            .as_str()
+            .and_then(|value| value.parse::<u32>().ok());
+        let enemies: Vec<_> = definition["spawns"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|spawn| {
+                json!({
+                    "id": spawn["enemy"], "count": spawn["count"], "health": spawn["health"],
+                    "attack": spawn["attack"], "boss": spawn["boss"],
+                })
+            })
+            .collect();
+        templates.push(json!({
+            "id": id, "background": definition["background"], "castle": castle,
+            "castleHealth": definition["castleHealth"], "enemyCastle": definition["enemyCastle"],
+            "enemies": enemies,
+        }));
+    }
+    Ok(templates)
+}
+
 fn definition(database: &Database, region: &str, path: &str) -> Result<Value> {
     let connection = &database.connection;
     let (settings,header,n)=connection.query_row("SELECT settings_raw,header_raw,width,castle_hp,spawn_min,spawn_max,background,max_enemies,castle_raw,time_raw,boss_guard,no_continue FROM stage_definition WHERE region=? AND path=?",params![region,path],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,(2..12).map(|i|r.get::<_,i64>(i)).collect::<rusqlite::Result<Vec<_>>>()?)))?;

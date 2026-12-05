@@ -91,6 +91,7 @@ pub struct Service {
     recordings: Arc<crate::recording::Recordings>,
     pub phone: Arc<crate::phone::Phone>,
     phone_surface: bool,
+    abyss: Arc<crate::abyss::Searches>,
     pub persist_rewards: bool,
     pub workers: Arc<crate::workers::Workers>,
     runtime: Arc<Mutex<crate::runtime::Monitor>>,
@@ -177,6 +178,7 @@ impl Service {
             recordings: Arc::new(crate::recording::Recordings::default()),
             phone: Arc::new(crate::phone::Phone::default()),
             phone_surface: false,
+            abyss: Arc::default(),
             persist_rewards: true,
             workers: Arc::new(crate::workers::Workers::new()),
             runtime: Arc::new(Mutex::new(crate::runtime::Monitor::default())),
@@ -251,6 +253,17 @@ impl Service {
     fn route(&self, method: &str, path: &str, body: &[u8]) -> Result<Reply> {
         let url = url::Url::parse(&format!("http://kbcs.localhost{path}"))?;
         let path = url.path();
+        match (path, method) {
+            ("/api/abyss", "GET") => return Ok(Reply::json(crate::abyss::configuration())),
+            ("/api/abyss/catalog", "GET") => {
+                let database = Database::open(&self.root, "jp")?;
+                return Ok(Reply::json(crate::abyss::catalog(&database)?));
+            }
+            ("/api/abyss/search", _) => {
+                return Ok(Reply::json(self.abyss.handle(method, body)?));
+            }
+            _ => (),
+        }
         if path == "/api/phone" {
             ensure!(self.desktop, "スマホ接続はKBCSデスクトップ版で使えます");
             match method {
