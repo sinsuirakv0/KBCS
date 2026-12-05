@@ -662,7 +662,14 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     input.unit_id,
                     form.index,
                 )?;
+                let clips = manifest["body"]["animations"]
+                    .as_array()
+                    .context("モーション一覧なし")?;
                 for (index, clip) in ["00", "01", "02"].into_iter().enumerate() {
+                    // 精霊など、原本に移動・待機がない個体でも攻撃の時計は取得する。
+                    if clip != "02" && !clips.iter().any(|entry| entry["key"] == clip) {
+                        continue;
+                    }
                     let model = crate::motion_pose::resource_model(&manifest, "body", clip)?;
                     [profile.motion.encoded[index], profile.motion.plain[index]] =
                         native(model.clock_lengths())?;

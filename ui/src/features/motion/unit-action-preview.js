@@ -117,7 +117,8 @@ export function createUnitActionPreview(panel,read){
     for(const button of modeButtons){
       const clip=button.dataset.actionMode;
       button.setAttribute('aria-pressed',String(mode===clip));
-      button.disabled=!body?.motions[clip]||(clip==='02'&&!info?.geometry.hitCount);
+      button.hidden=!!body&&!body.motions[clip];
+      button.disabled=!body?.motions[clip];
     }
   }
 
@@ -173,6 +174,8 @@ export function createUnitActionPreview(panel,read){
     const x=offset+poseOffset(mode,at);
     if(mode==='03')return {clip:'03',frame:kb[at].frame,x,y:kb[at].y};
     const row=mode==='02'?attackFrames[at]:null;
+    // 待機素材がないときは攻撃の最終姿勢を保ち、存在しないモーションを要求しない。
+    if(row?.clip===1&&!body.motions['01'])return {clip:mode,frame:body.motions[mode].frameCount-1,x,y:0};
     const clip=row?.clip===1?'01':mode;
     const age=row?row.pose:poseClock+at;
     return {clip,frame:body.clocks[clip]?.frame(age)??age,x,y:0};
@@ -298,12 +301,15 @@ export function createUnitActionPreview(panel,read){
   function advance(steps){
     const next=frame+steps;
     const loop=el('loop').checked;
-    const period=mode==='02'&&loop?Math.max(1,duration-1):duration;
+    const battleAttack=mode==='02'&&attackFrames.length>0;
+    const period=battleAttack&&loop?Math.max(1,duration-1):duration;
     if(next<period){seek(next,offset,steps);return;}
     if(mode==='03'){
       const remaining=next-duration;
       seek(duration-1,offset,duration-1-frame);
-      applyAction(body.motions['00']?'00':'01',info,null,0,bodyPose(frame).x);
+      const nextClip=['00','01'].find(clip=>body.motions[clip]);
+      if(!nextClip){setPlaying(false);return;}
+      applyAction(nextClip,info,null,0,bodyPose(frame).x);
       if(remaining)advance(remaining);
       return;
     }
@@ -312,7 +318,7 @@ export function createUnitActionPreview(panel,read){
       setPlaying(false);
       return;
     }
-    if(mode==='02'){
+    if(battleAttack){
       const data=read(),ready=queued?.value;
       if(ready&&data){
         queued=null;
@@ -348,9 +354,9 @@ export function createUnitActionPreview(panel,read){
     try{
       const nextInfo=await prepared(data);
       if(version!==loadVersion)return;
-      if(!nextInfo.body.motions[clip])clip=nextInfo.body.motions['01']?'01':Object.keys(nextInfo.body.motions)[0];
-      if(clip==='02'&&!nextInfo.geometry.hitCount)clip='01';
-      const attack=clip==='02'?preloadAttack(data,refresh?seed:undefined):null;
+      const {motions}=nextInfo.body;
+      if(!motions[clip])clip=['01','00','02'].find(key=>motions[key])??Object.keys(motions)[0];
+      const attack=clip==='02'&&nextInfo.geometry.hitCount?preloadAttack(data,refresh?seed:undefined):null;
       const [nextAttack]=await Promise.all([
         attack?.promise,
         clip==='03'?prepareKB():null,
@@ -373,11 +379,11 @@ export function createUnitActionPreview(panel,read){
   }
 
   function warm(data){
-    prepareKB().catch(()=>{});
     prepared(data).then(value=>{
       if(!panel.open||value!==info)return;
+      if(value.body.motions['03'])prepareKB().catch(()=>{});
       for(const clip of ['00','01','02','03'])if(value.body.motions[clip])nativePackets(value.body,clip,0).catch(()=>{});
-      if(value.geometry.hitCount)preloadAttack(data);
+      if(value.body.motions['02']&&value.geometry.hitCount)preloadAttack(data);
     }).catch(()=>{});
   }
 
