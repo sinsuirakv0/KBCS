@@ -346,6 +346,8 @@ pub struct ActionResult {
     pub distribution_bands: Vec<ActionDistributionBand>,
 }
 
+// C++の呼び出しに渡す入力と出力方式を明示するため、この入口だけ引数数の制限を緩和する。
+#[allow(clippy::too_many_arguments)]
 pub fn action(
     profile: &Profile,
     environment: &actor::Environment,
