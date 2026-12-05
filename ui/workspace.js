@@ -193,14 +193,17 @@ export function initializeWorkspace(){
     const version=element('unit-data-version')||element('unit-detail-version')||element('enemy-version')||element('stage-version');
     element('workspace-status').textContent=count?.textContent||document.title.replace(/ \| KBCS?$/,'');
     element('workspace-version').textContent=version?.textContent||'';
-    const ready=page==='unit-search'?!element('unit-export').disabled:page==='tunit-search'?!element('enemy-filters').hidden:page==='unit-detail'?!element('unit-detail-content').hidden:page==='tunit-detail'?!element('enemy-content').hidden:true;
+    const ready=page==='unit-search'?!element('unit-search-form').inert:page==='tunit-search'?!element('enemy-filters').inert:page==='unit-detail'?!element('unit-detail-content').hidden:page==='tunit-detail'?!element('enemy-content').hidden:true;
     left.content.inert=!ready;right.content.inert=!ready;
     const current=page.endsWith('detail')?document.title.replace(/ \| KBCS?$/,''):title;
     viewbar.firstElementChild.textContent=current;
   };
   const observer=new MutationObserver(updateStatus);
-  for(const id of ['unit-result-count','unit-data-version','unit-detail-version','unit-summary','enemy-count','enemy-version','stage-count','stage-visible-count','stage-version','data-state','unit-export','enemy-filters','unit-detail-content','enemy-content']){
+  for(const id of ['unit-result-count','unit-data-version','unit-detail-version','unit-summary','enemy-count','enemy-version','stage-count','stage-visible-count','stage-version','data-state','unit-detail-content','enemy-content']){
     const node=element(id);if(node)observer.observe(node,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['hidden','disabled']});
+  }
+  for(const id of ['unit-search-form','enemy-filters']){
+    const form=element(id);if(form)observer.observe(form,{attributes:true,attributeFilter:['inert']});
   }
   observer.observe(document.querySelector('title'),{childList:true});updateStatus();apply();
 }

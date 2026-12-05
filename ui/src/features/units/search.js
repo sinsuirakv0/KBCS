@@ -1,6 +1,6 @@
 ﻿import {mountUnitSearchForm,createUnitSearchState,createUnitFilterControls} from './search-controls.js';
 import {prepareUnitSearch,unitSearchProfile} from '/native-unit-search.js';
-import {readPageParams,writePageParams,clearPageParams,bindDetailNavigation} from "/native-state.js";
+import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
 import { loadUnitDatabase } from "../../shared/game/units.js";
 import { defaultUnitSettings, readUnitSettings, unitDetailUrl } from "../../shared/game/unit-stats.js";
 import { selectUnitRows } from "./model.js";
@@ -10,12 +10,12 @@ import {rarityIconHtml} from './view.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {researchSettings} from '../../shared/game/game-settings.js';
 import {createPagination} from '../../shared/browser/pagination.js';
+import {bindSearchFilters} from '../../shared/browser/search-filters.js';
 
-mountUnitSearchForm();
+const form=mountUnitSearchForm();
 const element = id => document.getElementById(id);
-const rangeKeys = rangeFields.map(([key])=>key);
 const selected = new Map();
-let database, rows = [], page = 1, queued = false;
+let database, rows = [], page = 1;
 let nativeProfiles=new Map(),nativeRevision=0;
 const pagination=createPagination(element('unit-prev').parentElement,value=>{page=value;render();});
 const params = readPageParams("unit-search");
@@ -87,32 +87,29 @@ async function render() {
     header.setAttribute("aria-sort", current ? state.direction === "asc" ? "ascending" : "descending" : "none");
     const button = header.querySelector("button"); button.textContent = button.textContent.replace(/ [↑↓]$/, "") + (current ? state.direction === "asc" ? " ↑" : " ↓" : "");
   }
-  saveState(); updateSelection();
+  updateSelection();
 }
 
-function requestRender() {
-  if (!database) { state.query = element("unit-query").value; state.exclude = element("unit-exclude").value; return; }
-  if (queued) return;
-  queued = true;
-  requestAnimationFrame(() => { queued = false; readControls(); page = 1; render(); });
+function updateSearch(){
+  page=1;
+  saveState();
+  render();
 }
 
-element("unit-search-form").addEventListener("submit", event => { event.preventDefault(); requestRender(); });
-document.addEventListener("input",event=>{if(event.target.form===element("unit-search-form"))requestRender();});
-document.addEventListener("change",event=>{if(event.target.form===element("unit-search-form"))requestRender();});
+bindSearchFilters(form,()=>{readControls();saveState();},()=>{page=1;render();});
 initializeGameSettings(element('unit-search-form').querySelector('.db-toolbar'),()=>state,values=>{
   Object.assign(state,readUnitSettings(new URLSearchParams(),{...state,...values}),researchSettings(values));
   element('unit-page-size').value=values.pageSize;
-  if(database){initializeControls();page=1;render();}
+  if(database){initializeControls();updateSearch();}
 });
 element("unit-reset").addEventListener("click", () => {
-  Object.assign(state, { query: "", exclude: "", form: "last", rarities: [], targets: [], abilities: [], targetMode: "any", abilityMode: "all", spirits:true,unnamed:true,kind:'all',talentMode:'',minForms:0,includeTalents:false,applyTalents:false,exactTargets:false,negateAbilities:false,guaranteed:false,fullImmunity:false,includeTalentResistance:true,attackType: "", sort: "id", direction: "asc", ranges: Object.fromEntries(rangeKeys.map(key => [key, ["", ""]])) });
-  element("unit-query").value = ""; element("unit-exclude").value = "";
-  if (database) { initializeControls(); page = 1; render(); }
+  Object.assign(state,createUnitSearchState(new URLSearchParams(),state),{applyTalents:state.applyTalents});
+  initializeControls();
+  updateSearch();
 });
 element("unit-table").addEventListener("click", event => {
   const sort = event.target.closest("[data-sort]");
-  if (sort) { state.direction = state.sort === sort.dataset.sort && state.direction === "asc" ? "desc" : "asc"; state.sort = sort.dataset.sort; page = 1; render(); }
+  if (sort) { state.direction = state.sort === sort.dataset.sort && state.direction === "asc" ? "desc" : "asc"; state.sort = sort.dataset.sort; updateSearch(); }
 });
 element("unit-table").addEventListener("change", event => {
   const key = event.target.dataset.compare;
@@ -143,6 +140,7 @@ async function start() {
   try {
     database = await loadUnitDatabase();
     initializeControls();
+    form.inert=false;
     if(state.exclude||state.talentMode||state.minForms||state.guaranteed||state.exactTargets||state.negateAbilities||Object.values(state.ranges).some(bounds=>bounds.some(value=>value!=='')))element('unit-filter-panel').open=true;
     element("unit-data-version").textContent = "JP データv" + database.gameVersion;
     element("unit-retry").hidden = true;
@@ -156,4 +154,4 @@ element("unit-retry").addEventListener("click", start);
 element("unit-query").value = state.query; element("unit-exclude").value = state.exclude;
 start();
 
-window.addEventListener('kbcs:simulation-change',event=>{Object.assign(state,event.detail);if(database){initializeControls();page=1;render();}});
+window.addEventListener('kbcs:simulation-change',event=>{Object.assign(state,event.detail);if(database){initializeControls();updateSearch();}});
