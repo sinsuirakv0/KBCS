@@ -20,6 +20,7 @@ use std::{
 };
 
 const CHUNK: u64 = 65_536;
+const SEED_PAGE_SIZE: usize = 20;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -48,11 +49,23 @@ pub fn catalog(database: &Database) -> Result<Value> {
     stages::labyrinth_catalog(database, "jp", MAP_ID)
 }
 
+pub fn route(seed: &str) -> Result<Value> {
+    ensure!(
+        seed.bytes().all(|digit| digit.is_ascii_digit()),
+        "シードは10進数で入力してください"
+    );
+    let seed: u32 = seed
+        .parse()
+        .map_err(|_| anyhow::anyhow!("シードは0〜4294967295で入力してください"))?;
+    let stages = Engine::default().generate(seed);
+    Ok(json!({"seed": seed, "stages": stages.as_slice()}))
+}
+
 #[derive(Default)]
 pub struct Searches(Mutex<Option<Arc<Job>>>);
 
 impl Searches {
-    pub fn handle(&self, method: &str, body: &[u8]) -> Result<Value> {
+    pub fn handle(&self, method: &str, body: &[u8], seed_page: usize) -> Result<Value> {
         let mut current = self.0.lock().unwrap();
         match method {
             "GET" => (),
@@ -65,9 +78,6 @@ impl Searches {
                 ensure!(body.len() <= 65_536, "観測の入力が大きすぎます");
                 let mut request: Request = serde_json::from_slice(body)?;
                 request.observations.sort_unstable_by_key(|row| row.floor);
-                for row in &mut request.observations {
-                    row.ids.sort_unstable();
-                }
                 let range = request.start..request.end;
                 ensure!(
                     range.start < range.end && range.end <= SEED_END,
@@ -85,10 +95,10 @@ impl Searches {
                             let phase = state.phase;
                             drop(state);
                             match phase {
-                                Phase::Complete => return Ok(previous.snapshot()),
+                                Phase::Complete => return Ok(previous.snapshot(seed_page)),
                                 Phase::Paused => {
                                     previous.launch()?;
-                                    return Ok(previous.snapshot());
+                                    return Ok(previous.snapshot(seed_page));
                                 }
                                 _ => (),
                             }
@@ -110,7 +120,9 @@ impl Searches {
             }
             _ => anyhow::bail!("アビス探索の操作が不正です"),
         }
-        Ok(current.as_ref().map_or(Value::Null, |job| job.snapshot()))
+        Ok(current
+            .as_ref()
+            .map_or(Value::Null, |job| job.snapshot(seed_page)))
     }
 }
 
@@ -243,7 +255,7 @@ impl Job {
         self.state.lock().unwrap().elapsed += started.elapsed();
     }
 
-    fn snapshot(&self) -> Value {
+    fn snapshot(&self, seed_page: usize) -> Value {
         let state = self
             .state
             .lock()
@@ -287,6 +299,10 @@ impl Job {
         } else {
             Vec::new()
         };
+        let page_count = state.seeds.len().div_ceil(SEED_PAGE_SIZE);
+        let page = seed_page.min(page_count.saturating_sub(1));
+        let start = page * SEED_PAGE_SIZE;
+        let seeds = &state.seeds[start..(start + SEED_PAGE_SIZE).min(state.seeds.len())];
         json!({
             "phase": match state.phase { Phase::Running => "running", Phase::Paused => "paused", Phase::Complete => "complete", Phase::Failed => "failed" },
             "stopping": state.phase == Phase::Running && self.cancel.load(Relaxed),
@@ -294,7 +310,8 @@ impl Job {
             "observations": self.observations, "inferredNinth": self.input.inferred,
             "checked": state.checked, "total": self.total(), "full": full,
             "refining": matches!(self.work, Work::Candidates(_)), "elapsedMs": state.elapsed.as_millis(),
-            "matches": state.seeds.len(), "seeds": if settled { &state.seeds[..state.seeds.len().min(20)] } else { &[] },
+            "matches": state.seeds.len(), "seeds": seeds, "seedPage": page, "seedPages": page_count,
+            "latestSeed": if state.phase == Phase::Running { state.seeds.last() } else { None },
             "predictions": predictions, "recommendedFloor": recommendation,
         })
     }

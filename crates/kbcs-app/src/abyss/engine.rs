@@ -144,6 +144,10 @@ pub struct Observations {
 
 impl Observations {
     pub fn new(input: Vec<Observation>, seed_count: u64) -> Result<Self> {
+        ensure!(
+            seed_count != SEED_END || input.len() >= 8,
+            "全域探索には8層以上の観測結果が必要です"
+        );
         let mut domains = rules().domains;
         let mut entered = [false; FLOORS];
         for Observation { floor, ids } in input {
@@ -154,17 +158,14 @@ impl Observations {
             let index = floor - 1;
             ensure!(!entered[index], "{floor}階が重複しています");
             entered[index] = true;
-            let mut mask = 0;
-            for id in ids {
-                ensure!(
-                    (id as usize) < IDS && domains[index] & bit(id) != 0,
-                    "ID {id} は{floor}階の候補にありません"
-                );
-                ensure!(mask & bit(id) == 0, "{floor}階のID {id} が重複しています");
-                mask |= bit(id);
-            }
-            ensure!(mask != 0, "{floor}階の候補を選んでください");
-            domains[index] = mask;
+            let [id] = ids.as_slice() else {
+                anyhow::bail!("{floor}階の候補を1件選んでください");
+            };
+            ensure!(
+                (*id as usize) < IDS && domains[index] & bit(*id) != 0,
+                "ID {id} は{floor}階の候補にありません"
+            );
+            domains[index] = bit(*id);
         }
         ensure!(
             distinct_assignment(&domains),
@@ -194,8 +195,8 @@ impl Observations {
             .find(|&floor| masks[floor] != WILDCARD)
             .ok_or_else(|| anyhow::anyhow!("候補を絞れる階層を1つ以上入力してください"))?;
         ensure!(
-            seed_count <= 1_048_576 || information >= 18.0,
-            "広いシード範囲を探索するには、観測を追加してください。1〜8階を1候補ずつ特定するのが目安です"
+            seed_count == SEED_END || seed_count <= 1_048_576 || information >= 18.0,
+            "指定範囲の探索には、観測を追加してください"
         );
         Ok(Self {
             masks,
@@ -389,12 +390,15 @@ mod tests {
     fn observation_gaps_and_conflicts() {
         let obs = |floor, ids| Observation { floor, ids };
         let mut engine = Engine::default();
-        let input = Observations::new(vec![obs(1, vec![3, 5]), obs(15, vec![23])], 100).unwrap();
+        let input = Observations::new(vec![obs(1, vec![3]), obs(15, vec![23])], 100).unwrap();
         assert!(engine.matches(0x12345678, &input));
         assert!(!engine.matches(0, &input));
         assert!(Observations::new(vec![obs(1, vec![3]), obs(2, vec![3])], 100).is_err());
         assert!(Observations::new(vec![obs(100, vec![111])], 100).is_err());
+        assert!(Observations::new(vec![obs(1, vec![3, 5])], 100).is_err());
         let route = engine.generate(0x12345678);
+        let seven = (0..7).map(|i| obs(i + 1, vec![route[i]])).collect();
+        assert!(Observations::new(seven, SEED_END).is_err());
         let input = Observations::new(
             (0..8).map(|i| obs(i + 1, vec![route[i]])).collect(),
             SEED_END,

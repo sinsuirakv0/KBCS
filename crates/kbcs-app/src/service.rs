@@ -259,8 +259,14 @@ impl Service {
                 let database = Database::open(&self.root, "jp")?;
                 return Ok(Reply::json(crate::abyss::catalog(&database)?));
             }
+            ("/api/abyss/route", "GET") => {
+                let seed = url.query_pairs().find(|(key, _)| key == "seed").context("シードを入力してください")?.1;
+                return Ok(Reply::json(crate::abyss::route(&seed)?));
+            }
             ("/api/abyss/search", _) => {
-                return Ok(Reply::json(self.abyss.handle(method, body)?));
+                let seed_page = url.query_pairs().find(|(key, _)| key == "seedPage")
+                    .map(|(_, value)| value.parse()).transpose()?.unwrap_or(0);
+                return Ok(Reply::json(self.abyss.handle(method, body, seed_page)?));
             }
             _ => (),
         }
