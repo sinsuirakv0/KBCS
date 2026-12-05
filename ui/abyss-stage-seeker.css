@@ -1,4 +1,4 @@
-.abyss-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.abyss-layout:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
 .abyss-layout fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
 .abyss-controls, .abyss-observations:not([hidden]) { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-block: 8px; }
 .abyss-controls label { display: grid; gap: 3px; }
@@ -23,12 +23,12 @@
 .abyss-candidate:has(:checked) { border-color: var(--color-accent); }
 .abyss-progress:not([hidden]) { display: grid; gap: 4px; margin-block: 8px; }
 .abyss-progress progress { width: 100%; accent-color: var(--color-accent); }
-.abyss-layout details, .abyss-predictions { margin-block: 8px; }
-.abyss-predictions { max-height: 65vh; }
-.abyss-predictions td:first-child, .abyss-predictions td:last-child { white-space: nowrap; }
-.abyss-predictions button { margin: 2px; white-space: nowrap; }
+.abyss-layout details, .abyss-route-wrap { margin-block: 8px; }
+.abyss-seed-list { display: flex; flex-wrap: wrap; gap: 4px 12px; font-variant-numeric: tabular-nums; }
+.abyss-route-wrap { max-height: 65vh; }
+.abyss-route-wrap :is(th,td):first-child, .abyss-route-wrap :is(th,td):last-child { width: 1%; white-space: nowrap; }
 .abyss-error { border-inline-start: 3px solid var(--color-accent); padding-inline-start: 8px; }
 .abyss-inspect { width: min(760px, 92vw); max-height: 90vh; overflow: auto; }
 .abyss-inspect .stage-media { margin-top: 12px; }
-@container kbcs-content (max-width: 780px) { .abyss-layout { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 780px) { .abyss-layout { grid-template-columns: minmax(0, 1fr); } }
+@container kbcs-content (max-width: 780px) { .abyss-layout:not([hidden]) { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 780px) { .abyss-layout:not([hidden]) { grid-template-columns: minmax(0, 1fr); } }

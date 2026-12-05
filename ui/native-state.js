@@ -29,6 +29,9 @@ export function readPageParams(page){
   if(isDetail(page))for(const key of (page==='stage-detail'?['map','stage','crown','id']:['id','form']))if(route.has(key)){
     params.set(key,route.get(key));navigation.set(key,route.get(key));
   }
+  if(page==='stage-detail'&&route.has('stage')&&route.has('pattern')){
+    params.set('pattern',route.get('pattern'));navigation.set('pattern',route.get('pattern'));
+  }
   history.replaceState(null,'',location.pathname+(navigation.size?'?'+navigation:'')+location.hash);
   return params;
 }

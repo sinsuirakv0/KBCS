@@ -5,6 +5,7 @@ import {loadStageDetailPage} from '../stage-detail-data.js';
 const calls=[];
 const map={key:'N001',conditions:[],limits:[]};
 const stage={id:'1001-0',map:map.key,index:0};
+const source='Data/stageL000_03.csv',variant={patternSource:source,background:55};
 const detail={buildId:'one',revision:'snapshot',rewardCatalogVersion:1,maps:[map],stages:[stage],
   rewards:{1:{id:1}},navigation:{previous:'N000',next:'N002'}};
 const index={...detail,maps:[{key:'N000'},map,{key:'N002'}]};
@@ -13,7 +14,8 @@ const loadIndex=async()=>{calls.push('stage-index');return index;};
 const loadUnits=async()=>{calls.push('unit-index');return {units:[{id:42}]};};
 globalThis.fetch=async path=>{
   calls.push(path);
-  return {ok:true,json:async()=>path==='/api/enemies'?{schemaVersion:1,enemies:[{id:0}]}:response};
+  return {ok:true,json:async()=>path==='/api/enemies'?{schemaVersion:1,enemies:[{id:0}]}:
+    path.startsWith('/api/stage-variant?')?variant:response};
 };
 
 const initial=await loadStageDetailPage(new URLSearchParams('map=N001&stage=0'),loadIndex,loadUnits);
@@ -32,3 +34,9 @@ calls.length=0;
 response=detail;
 assert.equal((await loadStageDetailPage(new URLSearchParams('id=1001-0'),loadIndex,loadUnits)).map.key,map.key);
 assert.deepEqual(calls,['stage-index','/api/stages?map=N001']);
+
+calls.length=0;
+response={...detail,stages:[{...stage,variants:[{source}]}]};
+const direct=await loadStageDetailPage(new URLSearchParams({map:map.key,stage:0,pattern:source}),loadIndex,loadUnits);
+assert.deepEqual(direct.stages[0],{...response.stages[0],...variant});
+assert.deepEqual(calls,['/api/stages?map=N001','/api/stage-variant?map=N001&stage=0&source=Data%2FstageL000_03.csv']);

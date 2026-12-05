@@ -1,4 +1,4 @@
-﻿import {loadStageMapCatalog} from './src/shared/game/stages.js';
+﻿import {loadStageMapCatalog,loadStageVariant} from './src/shared/game/stages.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {resolveStageRoute} from './src/features/stages/model.js';
 
@@ -10,14 +10,17 @@ export async function loadStageDetailPage(params,loadIndex,loadUnits){
     :loadStageMapCatalog(key||'N000');
   const [detail,enemies]=await Promise.all([detailRequest,loadEnemyDatabase()]);
   const {map,selected}=resolveStageRoute(detail,params),{stages}=detail;
+  const pattern=params.get('pattern'),target=pattern&&stages.find(stage=>stage.id===selected);
+  if(target&&!target.variants?.some(variant=>variant.source===pattern))throw Error('指定した出現パターンがありません。');
   // 他マップへの条件・EXリンクや旧形式の報酬がある場合だけ全体索引を使う。
   const needsIndex=!detail.navigation||
     map.conditions?.length||stages.some(stage=>stage.ex||stage.exLottery?.length);
   const needsUnits=!detail.navigation||map.limits?.some(limit=>limit.group?.units?.length)||
     stages.some(stage=>stage.formation)||Object.values(detail.rewards).some(reward=>reward.unit!=null);
-  const [index,units]=await Promise.all([
+  const [index,units,variant]=await Promise.all([
     legacyIndex??(needsIndex?loadIndex():null),
     needsUnits?loadUnits():{units:[]},
+    target?loadStageVariant(map.key,target.index,pattern):null,
   ]);
   if(index&&(detail.buildId!==index.buildId||detail.revision!==index.revision))
     throw Error('DBが更新されています。ページを再読み込みしてください。');
@@ -25,5 +28,5 @@ export async function loadStageDetailPage(params,loadIndex,loadUnits){
     rewards:detail.navigation?{...index.rewards,...detail.rewards}:index.rewards}:detail;
   const position=index?.maps.findIndex(candidate=>candidate.key===map.key);
   const navigation=detail.navigation??{previous:index.maps[position-1]?.key,next:index.maps[position+1]?.key};
-  return {database,map,stages,enemies,units,selected,navigation};
+  return {database,map,stages:variant?stages.map(stage=>stage===target?{...stage,...variant}:stage):stages,enemies,units,selected,navigation};
 }
