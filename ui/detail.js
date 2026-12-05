@@ -67,7 +67,6 @@ function sheet(form){
   const last=form.index===unit.forms.at(-1).index;
   const evolution=unit.evolution.find(value=>value.form===form.index);
   return unitSheetHtml(database,unit,profile,settings,
-    (profile.effective===form.index?'':information('戦闘時の形態','合計Lv'+profile.stats.level+'では第'+(profile.effective+1)+'形態で出撃'))+
     information('説明','<span class="unit-description">'+escapeHtml(form.description)+'</span>',true)+
     (form.index===0?information('入手条件',progressionHtml(unit.acquisition),true):'')+
     (evolution?information('進化条件',progressionHtml(evolution),true):'')+
@@ -98,6 +97,11 @@ function renderSheets(){
 
 function selectForm(form){
   growthForm=form;
+  for(const button of element('unit-action-form').children)button.setAttribute('aria-pressed',String(Number(button.dataset.form)===form.index));
+  for(const link of element('unit-form-tabs').children){
+    if(Number(link.dataset.form)===form.index)link.setAttribute('aria-current','true');
+    else link.removeAttribute('aria-current');
+  }
   const capture=element('unit-detail-capture');
   capture.dataset.capture='unit-sheet-'+form.code;
   capture.title=form.name+'の表を画像保存';
@@ -214,7 +218,22 @@ try{
   talentFields();
   element('unit-summary').textContent='上限'+unit.maxLevel+'+'+unit.plusLevel+' ('+maxLevel+')';
   element('unit-form-tabs').innerHTML=unit.forms.map(form=>'<a href="#unit-sheet-'+form.code+'" data-form="'+form.index+'"'+(form.index===selected.index?' aria-current="true"':'')+'>'+imageHtml(database,form,32,25)+'<span>'+escapeHtml(form.name)+'<small>第'+(form.index+1)+'形態</small></span></a>').join('');
-  element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link){for(const item of element('unit-form-tabs').children)item.removeAttribute('aria-current');link.setAttribute('aria-current','true');selectForm(unit.forms.find(form=>form.index===Number(link.dataset.form)));}});
+  function changeForm(index){
+    const form=unit.forms.find(form=>form.index===Number(index));
+    if(form)selectForm(form);
+  }
+  element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link)changeForm(link.dataset.form);});
+  const actionForm=element('unit-action-form');
+  actionForm.replaceChildren(...unit.forms.map(form=>{
+    const button=document.createElement('button');
+    button.type='button';
+    button.dataset.form=form.index;
+    button.textContent='第'+(form.index+1)+'形態';
+    button.title=form.name;
+    button.setAttribute('aria-pressed',String(form.index===selected.index));
+    return button;
+  }));
+  actionForm.addEventListener('click',event=>{const button=event.target.closest('[data-form]');if(button)changeForm(button.dataset.form);});
   const combos=unit.combos.map(id=>database.combos.find(combo=>combo.id===id)).filter(Boolean);
   element('unit-combo-section').hidden=!combos.length;
   element('unit-combo-summary').textContent='にゃんコンボ（'+combos.length+'）';

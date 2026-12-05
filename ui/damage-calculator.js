@@ -45,15 +45,15 @@ function createEstimate(database,form,readCurrent,readOrbItems){
 
   function showBase(profile){
     const {hp,attack,level}=profile.stats;
-    const complete=raw?.form===profile.effective?raw.values:null;
+    const group=(...metrics)=>'<span class="unit-damage-metric-group">'+metrics.join('')+'</span>';
     base.innerHTML='<div class="unit-damage-metrics"><strong>Lv'+level+'</strong>'+
-      (complete?metric('Lv1体力',complete.hp)+metric('Lv1攻撃力',complete.attack):'')+
-      metric('補正後の体力',hp)+metric('補正後の攻撃力',attack)+'</div>';
+      (raw?group(metric('Lv1体力',raw.hp),metric('Lv1攻撃力',raw.attack)):'')+
+      group(metric('補正後の体力',hp),metric('補正後の攻撃力',attack))+'</div>';
   }
 
   function showEstimates(profile,{stats,base:ordinary,rows,orbStage},items){
     const {hp,attacks,attack}=profile.stats, hitCount=attacks.length;
-    raw={form:profile.effective,values:{hp:stats[0].base,attack:sum(stats.slice(1,1+hitCount).map(trace=>trace.base))}};
+    raw={hp:stats[0].base,attack:sum(stats.slice(1,1+hitCount).map(trace=>trace.base))};
     showBase(profile);
     const art=item=>'<span class="unit-estimate-orb-art" role="img" aria-label="'+escapeHtml(item.name)+'" title="'+escapeHtml(item.name)+'">'+detailOrbArt(database,item,19)+'</span>';
     const orbIcon=(keys=[],kind)=>step=>{
@@ -111,8 +111,8 @@ function createEstimate(database,form,readCurrent,readOrbItems){
         totals('攻撃',attackFactors,attack?ratio.format(totalAttack/attack)+'倍':'—')+
         totals(defenseFactors?'被ダメージ補正':'体力',defenseFactors,health==null||!hp?'—':ratio.format(health/hp)+'倍')+'</span>'+
         '<span class="unit-estimate-results">'+attackMetric('攻撃力',row.attacks)+metric('体力',health)+'</span></span></summary>'+
-        '<div class="unit-estimate-formulas">'+attackFormulas(row.outgoing,showOrb)+defenseFormulaHtml(database,hp,row.defense,health,showOrb)+'</div>'+
-        (variants?'<div class="unit-estimate-secondary">'+variants+'</div>':'')+'</details></li>';
+        '<div class="unit-estimate-detail"><div class="unit-estimate-formulas">'+attackFormulas(row.outgoing,showOrb)+defenseFormulaHtml(database,hp,row.defense,health,showOrb)+'</div>'+
+        (variants?'<div class="unit-estimate-secondary">'+variants+'</div>':'')+'</div></details></li>';
     }).join('')+'</ul>':'<p class="db-meta">属性による攻撃力・体力の補正なし</p>';
   }
 

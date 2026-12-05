@@ -2,8 +2,8 @@
 import {loadStageScene,prepareStagePaint} from '../stages/native-media.js';
 
 // 戦闘内部10刻みを描画1、4刻みを図鑑の距離1として扱う。味方の前方は左。
-const pixelsPerDistance=.4,stageOrigin=[10000,460];
-const originColor='#f1f6ff',receive='#83e3ef',castle='#fbce79';
+const pixelsPerDistance=.4,stageCenter=10000,twoRowPlayfieldHeight=449;
+const originColor='#f1f6ff',receive='#83e3ef',castle='#fbce79',hurtColor='#f3a6e7';
 const directColor='#58acf5';
 const hitColors=['#7bbcff','#ff9e71','#d4a3fa'];
 const effectColors=['#64d9fb','#9cc6ff','#fa83e7','#c5a4ff','#ffb04b'];
@@ -11,15 +11,18 @@ const effectNames=['波動','小波動','烈波','小烈波','爆波'];
 const fmt=new Intl.NumberFormat('ja',{maximumFractionDigits:2});
 const distance=value=>fmt.format((-value/4)||0);
 const guideLabelOffset=18;
-export const guideFootroom=guideLabelOffset+22;
+const axisDrop=6,guideFootroom=axisDrop+guideLabelOffset+22;
 const afterglowFrames=5;
+const hitColor=[1,.27,.31];
 
-export function actionProjection(width,height,camera){
-  const {zoom,center,y}=camera;
+export function actionProjection(width,height,camera,groundY,stageY){
+  const {zoom,center}=camera;
+  // 二段編成の上段スロットまでを使い、距離ラベルの分だけ下端を空ける。
+  const foot=Math.min(groundY*height/twoRowPlayfieldHeight,height-guideFootroom);
   return {
     x:value=>width/2+(value-center)*zoom,
-    y:value=>height*.72+(value-y)*zoom,
-    width,height,zoom,
+    y:value=>foot+value*zoom,
+    width,height,zoom,stageY,
     fromX:value=>center+(value-width/2)/zoom,
   };
 }
@@ -53,7 +56,7 @@ export function createUnitActionOverlays(panel,schedule){
     if(!backgrounds.has(id)){
       if(backgrounds.size>=4)backgrounds.delete(backgrounds.keys().next().value);
       backgrounds.set(id,loadStageScene({background:id,width:50000,castle:null,castleSet:3,enemyCastle:null},{
-        center:stageOrigin[0],zoom:.09,focus:4,viewportWidth:1920,
+        center:stageCenter,zoom:.09,focus:4,viewportWidth:1920,battleRows:2,
         showEnemy:false,showPlayer:false,showEffects:false,
       }).then(async result=>({layout:result.layout,draw:await prepareStagePaint(result)}))
         .catch(error=>{backgrounds.delete(id);throw error;}));
@@ -83,12 +86,12 @@ export function createUnitActionOverlays(panel,schedule){
 
   function paintBackground(renderer,view){
     if(!show('background')||!scene)return;
-    const {width,x,y}=view,layout=scene.layout;
+    const {width,x,y,stageY}=view,layout=scene.layout;
     // 背景も個体と同じ描画先へ先に出す。加算・乗算は背景色を受けて合成する。
     const center=view.fromX(width/2),phase=((center%960)+960)%960;
     scene.draw(renderer,(value,axis)=>axis?
-      y((value-layout.y_origin)/layout.zoom+layout.y_origin-layout.y_offset-stageOrigin[1]):
-      x((value-layout.viewport_width/2)/layout.zoom+layout.center-stageOrigin[0]+center-phase));
+      y((value-layout.y_origin)/layout.zoom+layout.y_origin-layout.y_offset-stageY):
+      x((value-layout.viewport_width/2)/layout.zoom+layout.center-stageCenter+center-phase));
   }
 
   function rulerStep(zoom){
@@ -118,7 +121,7 @@ export function createUnitActionOverlays(panel,schedule){
         lanes.push({color:hitColors[index],name,base,bands:[{left,right,strength}]});
       }
     });
-    for(const [kind,bands] of effects)lanes.push({color:effectColors[kind],name:effectNames[kind],base:false,bands:bands.values()});
+    for(const [kind,bands] of effects)lanes.push({color:effectColors[kind],name:effectNames[kind],base:false,bands:[...bands.values()]});
     return lanes;
   }
 
@@ -141,32 +144,36 @@ export function createUnitActionOverlays(panel,schedule){
     element.style.color=color;
   }
 
-  function paintScene(view,pixelSize,pose,guides){
+  function paintScene(view,pixelSize,pose,guides,sections,hurtRange){
     sizeCanvas(sheet,pixelSize);
     const ctx=sheet.getContext('2d'),{width,height,x,y}=view;
-    const origin=x(pose.x),axisY=y(pose.y);
+    const origin=x(pose.x),axisY=y(pose.y)+axisDrop;
     const key=[width,height,...pixelSize,origin.toFixed(2),axisY.toFixed(2),view.zoom,
-      ...guides.map(({name,raw})=>name+raw)].join(':');
+      ...guides.map(({name,raw})=>name+raw),JSON.stringify(sections),hurtRange].join(':');
     if(key===sceneKey)return;
     sceneKey=key;
     ctx.setTransform(pixelSize[0]/width,0,0,pixelSize[1]/height,0,0);
     ctx.clearRect(0,0,width,height);
     for(const label of labels)label.hidden=true;
-    if(!guides.length||axisY<0||axisY>height)return;
+    if(axisY<0||axisY>height)return;
 
     const stroke=(color,weight)=>{
       ctx.strokeStyle='#091322';ctx.lineWidth=4;ctx.stroke();
       ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.stroke();
     };
     ctx.setLineDash([]);
-    ctx.beginPath();ctx.moveTo(0,axisY);ctx.lineTo(width,axisY);
+    const place=raw=>x(pose.x+raw/10);
+    ctx.beginPath();
+    for(const [left,right] of sections){
+      ctx.moveTo(place(left),axisY);ctx.lineTo(place(right),axisY);
+    }
     stroke('#c7d9ed',1.5);
 
     // 近い距離は数値の幅だけずらし、色の付いた実線で本来の位置からつなぐ。
     ctx.font='700 12px "KBCS Roboto", system-ui, sans-serif';
     const visible=guides.map((guide,index)=>{
       const text=distance(guide.raw);
-      return {...guide,at:x(pose.x+guide.raw/10),text,half:ctx.measureText(text).width/2+6,element:labels[index]};
+      return {...guide,at:place(guide.raw),text,half:ctx.measureText(text).width/2+6,element:labels[index]};
     }).filter(guide=>guide.at>=0&&guide.at<=width).sort((a,b)=>a.at-b.at);
     let edge=3;
     for(const guide of visible){
@@ -189,10 +196,19 @@ export function createUnitActionOverlays(panel,schedule){
       element.title=name+' '+text;
       label(element,text,center,axisY+guideLabelOffset,color);
     }
+    if(hurtRange){
+      const [left,right]=hurtRange.map(place),hurtY=axisY-8;
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.moveTo(left,hurtY-4);ctx.lineTo(left,hurtY);
+      ctx.lineTo(right,hurtY);ctx.lineTo(right,hurtY-4);
+      stroke(hurtColor,2.5);
+    }
   }
 
   function paintBands(renderer,view,pose,lanes){
     const {x,width,y}=view,bottom=y(pose.y)+5;
+    const top=bottom-25;
     let row=0;
     for(const {color,name,bands,base} of lanes){
       const rgb=[1,3,5].map(start=>parseInt(color.slice(start,start+2),16)/255);
@@ -202,9 +218,9 @@ export function createUnitActionOverlays(panel,schedule){
         if(b<0||a>width)continue;
         visibleLeft=Math.min(visibleLeft,Math.max(0,a));
         visibleRight=Math.max(visibleRight,Math.min(width,b));
-        const top=bottom-25-23*strength;
+        const tint=rgb.map((value,index)=>value+(hitColor[index]-value)*strength);
         const opacity=base ? .46+.28*strength : .74*strength;
-        renderer.drawColorGeometry([a,top,a,bottom,b,bottom,b,top],[...rgb,opacity],renderer.gl.TRIANGLE_FAN);
+        renderer.drawColorGeometry([a,top,a,bottom,b,bottom,b,top],[...tint,opacity],renderer.gl.TRIANGLE_FAN);
         // 枠の外寸を保ちながら、内側に暗い縁と色線を重ねる。
         const outline=(outer,inner,color)=>{
           const innerX=Math.min(inner,(b-a)/2),outerX=Math.min(outer,innerX/2);
@@ -216,9 +232,9 @@ export function createUnitActionOverlays(panel,schedule){
             a+outerX,top+outer,a+innerX,top+inner,
           ],color,renderer.gl.TRIANGLE_STRIP);
         };
-        const weight=3+strength,edgeOpacity=base?1:strength;
-        outline(0,weight,[.035,.075,.13,edgeOpacity]);
-        outline(1,weight,[...rgb,edgeOpacity]);
+        const edgeOpacity=base?1:strength;
+        outline(0,3,[.035,.075,.13,edgeOpacity]);
+        outline(1,3,[...tint,edgeOpacity]);
       }
       if(visibleLeft>visibleRight)continue;
       const element=rangeLabels[row]??=coordinates.appendChild(document.createElement('span'));
@@ -320,15 +336,20 @@ export function createUnitActionOverlays(panel,schedule){
     }));
   }
 
-  function paint(renderer,view,pixelSize,pose,geometry,rows,frame,distribution){
+  function paint(renderer,view,pixelSize,pose,geometry,rows,frame,distribution,hurtRange){
     const guides=positionGuides(geometry);
-    paintBands(renderer,view,pose,segments(geometry,rows,frame));
-    paintScene(view,pixelSize,pose,guides);
-    paintChart(view,pixelSize,pose,distribution,guides.length>0);
-    const key=guides.map(guide=>guide.name).join(':');
+    const lanes=segments(geometry,rows,frame),hurt=show('hurt')?hurtRange:null;
+    const sections=guides.map(({raw})=>[raw,0]);
+    for(const {bands} of lanes)for(const {left,right} of bands)sections.push([left,right]);
+    if(hurt)sections.push(hurt);
+    paintBands(renderer,view,pose,lanes);
+    paintScene(view,pixelSize,pose,guides,sections,hurt);
+    const entries=hurt?[...guides,{name:'被弾範囲',color:hurtColor}]:guides;
+    paintChart(view,pixelSize,pose,distribution,entries.length>0);
+    const key=entries.map(guide=>guide.name).join(':');
     if(guideLegendKey!==key){
       guideLegendKey=key;
-      paintLegend(guideLegend,guides);
+      paintLegend(guideLegend,entries);
     }
     if(legendDistribution!==distribution){
       legendDistribution=distribution;
@@ -338,12 +359,13 @@ export function createUnitActionOverlays(panel,schedule){
     }
   }
 
-  function distances(geometry,rows,offset,distribution){
+  function distances(geometry,rows,offset,distribution,hurtRange){
     const values=[];
     if(show('sense')&&geometry)values.push(offset-geometry.range/10,offset-geometry.castleRange/10);
     if((show('ranges')||show('hit'))&&geometry)for(const [a,b] of geometry.ranges.slice(0,geometry.hitCount))values.push(offset+a/10,offset+b/10);
     if(show('secondary'))for(const row of rows)for(const band of row.bands)values.push(offset+band.left/10,offset+band.right/10);
     if(show('damage')&&distribution.length)values.push(offset+distribution[0].left/10,offset+distribution.at(-1).right/10);
+    if(show('hurt')&&hurtRange)for(const raw of hurtRange)values.push(offset+raw/10);
     return values;
   }
 

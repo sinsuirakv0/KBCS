@@ -264,8 +264,8 @@ extern "C" uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfil
   ActorPool pool{actors,{},slot+1};ActorPoolScope scope(pool);
   auto &words=actors[0][slot].words;
   const int originX=words[3]/10,originY=words[4]/10+words[5]*4;
-  // 006dda04の敵側通常攻撃が、味方のXに足して比較する両端。
-  if(position)*position={{words[15],words[14]},originY};
+  // 006dda04の敵側通常攻撃が使う味方の左端と右端。
+  if(position)*position={{words[14],words[15]},originY};
   const auto &motion=profile->motion;
   Context ctx{profile->definition,env,actors,profile->spawn,seed};
   KbcsUnitActionGeometry result{};

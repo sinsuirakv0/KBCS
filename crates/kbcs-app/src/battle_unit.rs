@@ -574,14 +574,6 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     }
     let max_level = (form.max_level + form.plus_level).clamp(1, 200) as u16;
     ensure!((1..=max_level).contains(&input.level), "キャラレベル範囲外");
-    let fallback = if form.index == 3
-        && form.rarity == 4
-        && (input.growth || input.all_levels || input.level < 60)
-    {
-        Some(database.form(region, input.unit_id, 2)?)
-    } else {
-        None
-    };
     let mut observed = Vec::new();
     let mut current = Value::Null;
     let mut damage = None;
@@ -596,11 +588,11 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
     };
     for level in levels {
         let mut env = env.clone();
-        let effective = fallback.as_ref().filter(|_| level < 60).unwrap_or(&form);
-        let ordinary = level.min(u16::try_from(effective.max_level)?);
+        // 図鑑の計算は編成の出撃条件と別に、指定形態をそのまま使う。
+        let ordinary = level.min(u16::try_from(form.max_level)?);
         let member = Member {
             unit_id: form.unit_id,
-            form: effective.index as u8,
+            form: form.index as u8,
             level: ordinary,
             plus: level - ordinary,
             talents: input.talents.clone(),
@@ -619,13 +611,13 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             ..
         } = unit_profile(
             &member,
-            effective,
+            &form,
             &talents,
             &equipment,
             true,
             &mut level_precision,
         )?;
-        if input.assume_orb_effects && effective.index >= 2 {
+        if input.assume_orb_effects && form.index >= 2 {
             env.orb_stage = [9, 16]
                 .into_iter()
                 .filter(|&id| definition.orb_present[id] != 0)
@@ -668,7 +660,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     region,
                     "unit",
                     input.unit_id,
-                    effective.index,
+                    form.index,
                 )?;
                 for (index, clip) in ["00", "01", "02"].into_iter().enumerate() {
                     let model = crate::motion_pose::resource_model(&manifest, "body", clip)?;
@@ -764,7 +756,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             explanation = Some(trace);
         } else {
             if full {
-                let animation = i32::try_from(effective.animation_length.unwrap_or(0))?;
+                let animation = i32::try_from(form.animation_length.unwrap_or(0))?;
                 let (mut stats, wait) = native(battle::detail::table_stats(
                     &profile,
                     &env,
@@ -772,7 +764,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     animation,
                 ))?;
                 let selection =
-                    equipment.selection(&equipment.eligibility(&member, effective, &talents)?);
+                    equipment.selection(&equipment.eligibility(&member, &form, &talents)?);
                 let abilities = detail_abilities(&stats.abilities);
                 let targets: Vec<_> = equipment::TARGETS
                     .iter()
@@ -786,7 +778,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                         std::mem::take(&mut stats.attacks),
                     )
                 });
-                let entry = json!({"stats":stats,"wait":wait,"applied":applied,"form":effective.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial"});
+                let entry = json!({"stats":stats,"wait":wait,"applied":applied,"form":form.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial"});
                 if let Some((hp, attacks)) = sample {
                     if profiles.last() != Some(&entry) {
                         profiles.push(entry);

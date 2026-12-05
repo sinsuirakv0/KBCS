@@ -1,5 +1,5 @@
 ﻿import {cachedNativePackets,decodeMotionProject,nativePackets,prefetchMotionPose} from './native-pose.js';
-import {actionProjection,createUnitActionOverlays,guideFootroom} from './unit-action-overlays.js';
+import {actionProjection,createUnitActionOverlays} from './unit-action-overlays.js';
 import {continuousPoseClock} from './unit-action-clock.js';
 import {buildDistanceDamage} from './unit-action-damage.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
@@ -30,7 +30,7 @@ export function createUnitActionPreview(panel,read){
   const geometryKey=({key,form,profile})=>JSON.stringify([key,form.index,profile.stats.level]);
   let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution=[];
   let mode='01',frame=0,duration=1,offset=0,poseClock=0,playing=false,loadVersion=0,updateTimer;
-  let camera={zoom:1,center:0,y:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
+  let camera={zoom:1,center:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
   const overlays=createUnitActionOverlays(panel,schedulePaint);
 
   function project(kind,id,form=0){
@@ -53,7 +53,7 @@ export function createUnitActionPreview(panel,read){
     const record={key};
     infoRequest=record;
     record.promise=Promise.all([
-      project('unit',data.unitId,data.profile.effective),
+      project('unit',data.unitId,data.form.index),
       data.attack({seed:1,effects:0,geometryOnly:true}),
     ]).then(([body,result])=>({body,...result})).catch(error=>{
       if(infoRequest===record)infoRequest=null;
@@ -204,10 +204,11 @@ export function createUnitActionPreview(panel,read){
       if(canvas.width!==pixelsWide||canvas.height!==pixelsHigh){canvas.width=pixelsWide;canvas.height=pixelsHigh;}
       renderer??=new NativeWebGLRenderer(canvas,{preserveDrawingBuffer:false});
       renderer.beginFrame(width,height,[.047,.079,.133,1]);
-      const view=actionProjection(width,height,camera);
+      const view=actionProjection(width,height,camera,info.groundY,info.position.originY);
       overlays.paintBackground(renderer,view);
       instances.forEach((item,index)=>renderer.drawPackets(item.project.image,poses[index],[view.x(item.x),view.y(item.y),view.zoom]));
-      overlays.paint(renderer,view,[pixelsWide,pixelsHigh],pose,info?.geometry,attackFrames,mode==='02'?frame:-1,distribution);
+      overlays.paint(renderer,view,[pixelsWide,pixelsHigh],pose,info.geometry,attackFrames,mode==='02'?frame:-1,distribution,
+        mode==='03'?null:info.position.hurtRange);
     }catch(error){setPlaying(false);showStatus(error.message);}
   }
 
@@ -226,7 +227,7 @@ export function createUnitActionPreview(panel,read){
     try{
       const packets=await nativePackets(body,pose.clip,pose.frame);
       if(version!==loadVersion||stamp!==cameraVersion)return;
-      const xs=[pose.x,...overlays.distances(info.geometry,attackFrames,pose.x,distribution)],ys=[pose.y,0];
+      const xs=[pose.x,...overlays.distances(info.geometry,attackFrames,pose.x,distribution,info.position.hurtRange)],ys=[pose.y,0];
       for(const {positions} of packets)positions.forEach((value,index)=>{
         if(index%2)ys.push(value+pose.y);else xs.push(value+pose.x);
       });
@@ -238,9 +239,7 @@ export function createUnitActionPreview(panel,read){
       const left=Math.min(...xs),right=Math.max(...xs),top=Math.min(...ys),bottom=Math.max(...ys);
       const height=canvas.clientHeight;
       const zoom=Math.max(.08,Math.min(3,canvas.clientWidth*.8/Math.max(1,right-left),height*.72/Math.max(1,bottom-top)));
-      const current=bodyPose(frame);
-      const y=Math.max((top+bottom)/2+height*.22/zoom,current.y+(guideFootroom-height*.28)/zoom);
-      camera={zoom,center:(left+right)/2+current.x-pose.x,y};
+      camera={zoom,center:(left+right)/2+bodyPose(frame).x-pose.x};
       schedulePaint();
     }catch(error){if(version===loadVersion)showStatus(error.message);}
   }
@@ -350,11 +349,12 @@ export function createUnitActionPreview(panel,read){
       if(version!==loadVersion)return;
       if(attack&&!nextAttack)throw attack.error;
       if(queued===attack)queued=null;
-      const worldX=body?bodyPose(frame).x:0,initial=!body;
+      const worldX=body?bodyPose(frame).x:0,changed=body!==nextInfo.body;
+      const keep=refresh&&!changed;
       nextInfo.distribution??=buildDistanceDamage(nextInfo.geometry,nextInfo.damage,[]);
-      applyAction(clip,nextInfo,nextAttack,refresh?frame:0,worldX,refresh);
+      applyAction(clip,nextInfo,nextAttack,keep?frame:0,worldX,keep);
       showStatus();
-      if(initial)await fit();
+      if(changed)await fit();
       if(version!==loadVersion)return;
       setPlaying(refresh?playing:autoPlay);
       warm(data);
@@ -382,9 +382,8 @@ export function createUnitActionPreview(panel,read){
   function update(){
     const data=read();
     if(!panel.open||!data)return;
-    const {form,profile}=data;
-    el('name').textContent=profile.effective===form.index?form.name:form.name+'の出撃形態（第'+(profile.effective+1)+'形態）';
-    selectEffects(profile.form.abilities);
+    el('name').textContent=data.form.name;
+    selectEffects(data.profile.form.abilities);
     const key=geometryKey(data);
     if(key===infoKey)return;
     infoKey=key;

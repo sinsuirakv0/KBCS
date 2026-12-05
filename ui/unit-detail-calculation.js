@@ -57,9 +57,8 @@ export function createUnitDetailCalculation(database,unit) {
           return result;
         }
         function calculateForm(original,current,level,partial){
-          const {form,equipment,applied,abilities,targets,wait,stats:native}=current;
-          const effective=unit.forms.find(item=>item.index===form)??original;
-          const entries=detailAbilities(database,unit,effective,applied,abilities);
+          const {equipment,applied,abilities,targets,wait,stats:native}=current;
+          const entries=detailAbilities(database,unit,original,applied,abilities);
           const attacks=native.attacks.slice(0,native.hitCount),attack=attacks.reduce((sum,value)=>sum+value,0);
           const foreswings=native.foreswings.slice(0,native.hitCount);
           const attackCycle=native.cycle||null;
@@ -69,8 +68,7 @@ export function createUnitDetailCalculation(database,unit) {
             foreswing:foreswings[0]??null,backswing:native.animation&&foreswings.length?Math.max(0,native.animation-Math.max(...foreswings)):null,
             wait:attackCycle&&native.animation?Math.max(0,attackCycle-native.animation+1):null,
             cost:unit.isSpirit?null:native.cost/100,respawn:unit.isSpirit?null:native.recharge};
-          return {form:{...effective,abilities:entries,targets,name:original.name,code:original.code,index:original.index,icon:original.icon,
-            foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,effective:form,equipment,applied,
+          return {form:{...original,abilities:entries,targets,foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,equipment,applied,
             partial};
         }
         const prepare=(level,forms)=>({
