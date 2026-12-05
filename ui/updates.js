@@ -44,6 +44,14 @@ function ask(title,message,positive='ダウンロード',negative='いいえ'){
     actions.append(no,yes);dialog.append(heading,text,actions);document.body.append(dialog);dialog.showModal();
   });
 }
+export function dataDownloadLabel(data){
+  if(data.size===0)return 'ダウンロード不要';
+  if(!Number.isFinite(data.size))return '容量不明';
+  const [scale,unit]=data.size>=2**20?[2**20,'MB']:data.size>=2**10?[2**10,'KB']:[1,'B'];
+  const size=new Intl.NumberFormat('ja',{maximumFractionDigits:1}).format(data.size/scale);
+  return (data.usesDelta?'差分更新':'ダウンロード')+' 約'+size+' '+unit;
+}
+
 function progressDialog(){showStartupProgress('初回データを準備しています',state?.message||'原本をダウンロードしています…');}
 async function offerAppUpdate(){
   // 初回データ取得中は本体のダウンロードを開始できるまで待つ。
@@ -92,9 +100,9 @@ async function presentUpdates(){
     }catch(error){notice(error.message+'。ホームの「設定 → データ管理」から再試行できます。');}
     if(battleActive||!startup||initialDataDownload)return;
     if(state.data?.available&&!state.busy){
-      const size=(state.data.size/1048576).toFixed(0);
-      const rebuild=state.data.rebuildRequired&&state.data.localTag===state.data.tag;
-      const accepted=await ask(rebuild?'データベースの更新が必要です':'最新のデータをダウンロードする必要があります！',rebuild?'保存済みの原本を確認し、新しい変換器でDBを作り直します。更新しますか？':'データ v'+state.data.version+' が利用可能です（全ZIP 約'+size+' MB）。ダウンロードしますか？',rebuild?'更新する':'ダウンロード');
+      const local=state.data.size===0;
+      const message='データ v'+state.data.version+' が利用可能です（'+dataDownloadLabel(state.data)+'）。';
+      const accepted=await ask(local?'データベースの更新が必要です':'最新のデータをダウンロードする必要があります！',message+(local?'保存済みの原本を使って更新しますか？':'ダウンロードしますか？'),local?'更新する':'ダウンロード');
       if(accepted)await downloadUpdate('data');
       else if(accepted===false)notice('データはホームの「設定 → データ管理」からダウンロードできます。');
     }else if(state.dataError)notice('データの更新確認ができませんでした。ホームの「設定 → データ管理」から再試行できます。');

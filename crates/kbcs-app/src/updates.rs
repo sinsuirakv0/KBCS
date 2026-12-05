@@ -1,7 +1,7 @@
 use anyhow::{Context, Result, ensure};
 use kbcs_data::{
     import,
-    releases::{self, DataRelease, Release},
+    releases::{self, DataDownloadEstimate, DataRelease, Release},
     store::Database,
 };
 use serde_json::{Value, json};
@@ -26,6 +26,7 @@ struct State {
     checking: bool,
     checked: bool,
     data: Option<DataRelease>,
+    data_download: DataDownloadEstimate,
     app: Option<Release>,
     data_error: Option<String>,
     app_error: Option<String>,
@@ -112,7 +113,10 @@ impl Manager {
         }
         let manager = self.clone();
         std::thread::spawn(move || {
-            let data = releases::latest_data(&manager.region);
+            let data = releases::latest_data(&manager.region).map(|data| {
+                let estimate = releases::data_download_estimate(&data, &manager.root);
+                (data, estimate)
+            });
             let metadata = Database::open(&manager.root, &manager.region)
                 .and_then(|db| db.metadata())
                 .ok();
@@ -120,7 +124,10 @@ impl Manager {
             let has_data = {
                 let mut state = manager.state.lock().unwrap();
                 match data {
-                    Ok(data) => state.data = Some(data),
+                    Ok((data, estimate)) => {
+                        state.data = Some(data);
+                        state.data_download = estimate;
+                    }
                     Err(error) => state.data_error = Some(format!("{error:#}")),
                 }
                 state.data.is_some()
@@ -148,7 +155,7 @@ impl Manager {
                 && local_published.is_none_or(|published| published < &data.release.published_at)));
             json!({"version":data.manifest.header.version_name,"tag":data.release.tag_name,
                 "available":available,"missing":missing,"rebuildRequired":rebuild,
-                "size":data.manifest.archives.values().map(|a|a.size).sum::<u64>(),
+                "size":state.data_download.bytes,"usesDelta":state.data_download.uses_delta,
                 "localTag":local_tag,"localVersion":metadata.as_ref().and_then(|m|m.get("version")),"url":data.release.html_url})
         });
         let ready = state
@@ -238,6 +245,7 @@ impl Manager {
             }?;
             let mut state = self.state.lock().unwrap();
             state.data = Some(data);
+              state.data_download = DataDownloadEstimate::default();
             state.message = format!(
                 "データv{}を導入しました（{}キャラ / {}形態）",
                 report.version, report.units, report.forms

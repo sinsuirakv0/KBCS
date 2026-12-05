@@ -1,4 +1,4 @@
-﻿use crate::source::{Descriptor, Header, hash, parse_json, safe_path};
+use crate::source::{Descriptor, Header, hash, parse_json, safe_path};
 use anyhow::{Context, Result, ensure};
 pub use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -67,6 +67,40 @@ pub struct DataRelease {
 pub struct Installed {
     pub release: DataRelease,
     pub files: BTreeMap<String, Descriptor>,
+}
+
+#[derive(Default)]
+pub struct DataDownloadEstimate {
+    pub bytes: u64,
+    pub uses_delta: bool,
+}
+
+// 展開済みの原本を再利用し、通常更新で取得予定の圧縮ZIPだけを合計する。
+pub fn data_download_estimate(data: &DataRelease, root: &Path) -> DataDownloadEstimate {
+    let directory = root.join("assets/releases");
+    let destination = directory.join(&data.release.tag_name);
+    if installed(&destination).is_ok_and(|cached| {
+        cached.release.manifest.revision == data.manifest.revision
+            && complete_sources(&destination, &cached)
+    }) {
+        return DataDownloadEstimate::default();
+    }
+    let base = delta::Base::open(&directory, &data.manifest, &|_| {});
+    let mut estimate = DataDownloadEstimate::default();
+    for (folder, archive) in &data.manifest.archives {
+        let bytes = match base
+            .as_ref()
+            .and_then(|base| base.folder_plan(&data.manifest, folder, archive))
+        {
+            Some(plan) => {
+                estimate.uses_delta = true;
+                plan.archive.map_or(0, |part| part.size)
+            }
+            None => archive.size,
+        };
+        estimate.bytes = estimate.bytes.saturating_add(bytes);
+    }
+    estimate
 }
 
 fn agent(timeout: Duration) -> ureq::Agent {
@@ -603,11 +637,7 @@ fn install_data_mode(
             installed.release.manifest.revision == data.manifest.revision,
             "同じ版の原本が変更されています"
         );
-        let complete = !force
-            && installed
-                .files
-                .iter()
-                .all(|(name, descriptor)| source_path_is_complete(&destination, name, descriptor));
+        let complete = !force && complete_sources(&destination, &installed);
         if complete {
             return Ok(destination);
         }
@@ -746,6 +776,13 @@ fn check_folder(
         "ZIPの展開件数・サイズ不一致: {folder}"
     );
     Ok(())
+}
+
+fn complete_sources(root: &Path, installed: &Installed) -> bool {
+    installed
+        .files
+        .iter()
+        .all(|(name, descriptor)| source_path_is_complete(root, name, descriptor))
 }
 
 fn source_path_is_complete(root: &Path, name: &str, descriptor: &Descriptor) -> bool {

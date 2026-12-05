@@ -6,6 +6,8 @@ UIはページへ移動したときに最新の更新状態を読み込む。戦
 
 API: GET /api/updates（確認/進捗/導入済み版）、POST /check、/startup、/download {kind:data|app}、/apply。先頭はすべて/api/updates。旧/api/importの標準GitHub URLも統合リリースへ接続し、明示したローカルGit原本の手動取り込みを維持する。処理はバックグラウンド。DB snapshotを切り替え、snapshot名を含む既存キャッシュキーを利用する。
 
+通常の原本更新で表示する容量（`data.size`）は、更新確認ワーカーの `data_download_estimate` が各ZIPの圧縮後の容量を集計する。差分の基準版が利用できるときは、適用処理と共通の `Base::folder_plan` で変更分のZIP・再利用・完全ZIPを選ぶ。同じ版が取得済みなら容量は0になる。差分展開時に基準ファイルの不一致が判明したフォルダは完全ZIPへ切り替わる。
+
 本体の展開と検証が完了すると、Managerが`app.restartPending`を立てる。`updates.js`が現在のページで「今すぐ再起動して更新しますか？」と尋ねる。起動時の通知が消化済みでも、ダウンロード中のページ遷移や設定からの取得に対応する。「後で」は`POST /api/updates/dismiss-restart`で確認を閉じ、展開済みの本体は設定から適用できる。ブラウザプレビューでは再起動の確認を出さない。
 
 本体はKBCSリポジトリの`kbcs-v<SemVer>`だけを比較し、公開済み開発版を含む。`native-v15.7.2`等をアプリ最新版として扱わない。対象はOS/CPUに応じた`KBCS-<version>-windows-x64.zip`・`-macos-arm64.zip`・`-macos-x64.zip`。当該CPU向けZIPのある公開版を比較する。Source ZIPを実行ファイルとして使わない。GitHubのsize/SHA-256と、展開したkbcs.exeのPEヘッダーを確認する。

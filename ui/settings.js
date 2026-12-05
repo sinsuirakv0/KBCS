@@ -1,6 +1,6 @@
 ﻿import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
-import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate} from './updates.js';
+import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,dataDownloadLabel} from './updates.js';
 import {copyText} from './src/shared/browser/clipboard.js';
 const element=id=>document.getElementById(id),bytes=value=>value==null?'—':new Intl.NumberFormat('ja',{maximumFractionDigits:1}).format(value/1024**(value>=2**30?3:value>=2**20?2:1))+(value>=2**30?' GiB':value>=2**20?' MiB':' KiB');
 let section='',updates,busy=false,manual=false,statusValue,folder='',entries=[],page=0,listening=null,keys=readBattleKeys(),diagnostics;
@@ -114,7 +114,7 @@ observeUpdates(value=>{
  element('settings-version').textContent='KBCS v'+value.currentVersion;
  element('update-check').disabled=value.checking||value.busy;
  element('update-check-state').textContent=value.checking?'確認中…':value.dataError||value.appError?'更新確認に失敗しました':'確認済み';
- element('data-release-state').textContent=value.data?'統合データ v'+value.data.version+' / '+(value.data.rebuildRequired?'DBの再生成が必要':value.data.available?'ダウンロード可能':'導入済み'):value.dataError||'配布情報を確認しています';
+ element('data-release-state').textContent=value.data?'統合データ v'+value.data.version+' / '+(value.data.available?(value.data.rebuildRequired?'DBの再生成が必要 / ':'')+dataDownloadLabel(value.data):'導入済み'):value.dataError||'配布情報を確認しています';
  element('app-release-state').textContent='現在 v'+value.currentVersion+(value.app?.available?' / v'+value.app.version+' が利用可能':'');
  element('app-update').disabled=value.busy||!value.app?.available;element('app-apply').hidden=!value.app?.ready||!value.desktop;element('app-apply').disabled=value.busy;
  if(completed)void refreshData().catch(showError);else void refreshStatus().catch(showError);

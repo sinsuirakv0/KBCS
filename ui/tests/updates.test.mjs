@@ -26,7 +26,7 @@ globalThis.requestAnimationFrame=callback=>callback();globalThis.Image=class{dec
 try{
   for(const accept of [false,true]){
     const {document}=makePage();
-    const value={checking:false,checked:true,startupPending:true,busy:false,desktop:true,currentVersion:'0.1.35',data:{version:'15.7.4',size:900000000,available:true,missing:false},app:{available:false}};
+    const value={checking:false,checked:true,startupPending:true,busy:false,desktop:true,currentVersion:'0.1.35',data:{version:'15.7.4',size:5*1048576,usesDelta:true,available:true,missing:false},app:{available:false}};
     const calls=[];
     globalThis.fetch=async(url,options={})=>{
       calls.push([url,options]);
@@ -36,6 +36,7 @@ try{
     };
     const updates=await import('../updates.js?accept='+accept);updates.initializeUpdates();
     await settle(()=>document.dialogs.length===1);
+    assert.match(document.dialogs[0].children[1].textContent,/差分更新 約5 MB/);
     const actions=document.dialogs[0].children.at(-1);
     actions.children[accept?1:0].onclick();
     await settle(()=>document.dialogs.length===0&&(!accept||calls.some(([url])=>url.endsWith('/download'))));

@@ -1,4 +1,4 @@
-﻿// 公開済みの原本を読み取り専用に扱い、差分は新しいステージング領域へ展開する。
+// 公開済みの原本を読み取り専用に扱い、差分は新しいステージング領域へ展開する。
 use super::*;
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -65,6 +65,11 @@ pub(super) struct Base {
     installed: Installed,
 }
 
+pub(super) struct FolderPlan<'a> {
+    pub archive: Option<&'a Archive>,
+    removed: Option<&'a BTreeSet<String>>,
+}
+
 impl Base {
     pub(super) fn open(
         directory: &Path,
@@ -110,24 +115,20 @@ impl Base {
         }
     }
 
-    pub(super) fn reconstruct(
+    pub(super) fn folder_plan<'a>(
         &self,
-        data: &DataRelease,
+        manifest: &'a Manifest,
         folder: &str,
         target: &Archive,
-        pending: &Path,
-        downloads: &Path,
-        progress: &impl Fn(String),
-    ) -> Result<Option<BTreeMap<String, Descriptor>>> {
-        let Some(base) = self.installed.release.manifest.archives.get(folder) else {
-            return Ok(None);
-        };
-        let delta = data
-            .manifest
-            .delta
-            .as_ref()
-            .context("差分の定義がありません")?;
-        let unchanged = base.sha256 == target.sha256;
+    ) -> Option<FolderPlan<'a>> {
+        let base = self.installed.release.manifest.archives.get(folder)?;
+        let delta = manifest.delta.as_ref()?;
+        if base.sha256 == target.sha256 {
+            return Some(FolderPlan {
+                archive: None,
+                removed: None,
+            });
+        }
         let prefix = format!("{folder}/");
         let has_removals = delta
             .removed_paths
@@ -138,19 +139,33 @@ impl Base {
             .archives
             .get(folder)
             .filter(|archive| archive.file_count != 0);
-        if !unchanged && archive.is_none() && !has_removals {
+        (archive.is_some() || has_removals).then_some(FolderPlan {
+            archive,
+            removed: Some(&delta.removed_paths),
+        })
+    }
+
+    pub(super) fn reconstruct(
+        &self,
+        data: &DataRelease,
+        folder: &str,
+        target: &Archive,
+        pending: &Path,
+        downloads: &Path,
+        progress: &impl Fn(String),
+    ) -> Result<Option<BTreeMap<String, Descriptor>>> {
+        let Some(plan) = self.folder_plan(&data.manifest, folder, target) else {
             return Ok(None);
-        }
-        let files = if let Some(archive) = archive.filter(|_| !unchanged) {
+        };
+        let files = if let Some(archive) = plan.archive {
             progress(format!("差分ZIP: {}", archive.file));
             install_archive(&data.release, archive, folder, pending, downloads, progress)?
         } else {
             BTreeMap::new()
         };
         progress(format!("保存済み原本を再利用: {folder}"));
-        let removed = (!unchanged).then_some(&delta.removed_paths);
         let result = self
-            .reuse_files(&prefix, pending, files, removed)
+            .reuse_files(&format!("{folder}/"), pending, files, plan.removed)
             .and_then(|files| {
                 check_folder(&files, target, folder)?;
                 Ok(files)
@@ -365,6 +380,16 @@ fn cached_delta_adds_replaces_and_removes_without_changing_the_base() -> Result<
             changed_count: 1,
         });
         let data = DataRelease { release, manifest };
+        let patch_plan = base.folder_plan(&data.manifest, "Data", &after).unwrap();
+        assert_eq!(patch_plan.archive.unwrap().size, zip.len() as u64);
+        let originals = &base.installed.release.manifest.archives;
+        assert!(
+            base.folder_plan(&data.manifest, "Data", &originals["Data"])
+                .unwrap()
+                .archive
+                .is_none()
+        );
+        assert!(base.folder_plan(&data.manifest, "New", &after).is_none());
         let files = base
             .reconstruct(&data, "Data", &after, &pending, &downloads, &|_| {})?
             .context("差分を適用できませんでした")?;
