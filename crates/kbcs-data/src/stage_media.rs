@@ -531,7 +531,11 @@ pub(crate) fn annotate(stage: &mut Value, series: &str) {
         "COTC" | "COTCZ" => 2,
         _ => 3,
     });
-    let raw = stage["rawRewards"].as_array();
+    stage["musicTracks"] = json!(music_tracks(&stage["rawRewards"]));
+}
+
+pub(crate) fn music_tracks(rewards: &Value) -> Vec<Value> {
+    let raw = rewards.as_array();
     let get = |i: usize| {
         raw.and_then(|a| a.get(i))
             .and_then(Value::as_str)
@@ -549,7 +553,7 @@ pub(crate) fn annotate(stage: &mut Value, series: &str) {
     {
         tracks.push(json!({"id":id,"threshold":threshold}));
     }
-    stage["musicTracks"] = json!(tracks);
+    tracks
 }
 
 pub fn image_size(database: &Database, path: &str) -> Result<[i32; 2]> {

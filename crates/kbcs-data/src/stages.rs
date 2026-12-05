@@ -702,7 +702,61 @@ pub fn variant(
     Ok(stage.clone())
 }
 
-pub fn labyrinth_definitions(database: &Database, region: &str) -> Result<Vec<Value>> {
+pub fn labyrinth_catalog(database: &Database, region: &str, map: i64) -> Result<Value> {
+    let mut statement = database.connection.prepare(
+        "SELECT stage_index,rewards_raw FROM stage WHERE region=? AND map_id=? ORDER BY stage_index",
+    )?;
+    let mut floors = Vec::new();
+    let mut track_ids = BTreeSet::new();
+    for row in statement.query_map(params![region, map], |row| {
+        Ok((row.get::<_, i64>(0)?, row.get(1)?))
+    })? {
+        let (floor, rewards) = row?;
+        let music_tracks = crate::stage_media::music_tracks(&raw(rewards)?);
+        track_ids.extend(music_tracks.iter().filter_map(|track| track["id"].as_i64()));
+        floors.push(json!({"floor": floor + 1, "musicTracks": music_tracks}));
+    }
+    let mut music = crate::stage_media::music_catalog(database)?;
+    if let Some(tracks) = music["tracks"].as_object_mut() {
+        tracks.retain(|id, _| id.parse::<i64>().is_ok_and(|id| track_ids.contains(&id)));
+    }
+
+    let templates = labyrinth_definitions(database, region)?;
+    let enemy_ids: BTreeSet<_> = templates
+        .iter()
+        .flat_map(|template| {
+            template["enemies"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(|enemy| enemy["id"].as_i64())
+                .chain(template["enemyCastle"].as_i64())
+        })
+        .collect();
+    let mut statement = database.connection.prepare(
+        "SELECT id,name,icon_path FROM enemy WHERE region=? AND id IN (SELECT value FROM json_each(?))",
+    )?;
+    let mut enemies = serde_json::Map::new();
+    for row in statement.query_map(params![region, serde_json::to_string(&enemy_ids)?], |row| {
+        Ok((
+            row.get::<_, i64>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, Option<String>>(2)?,
+        ))
+    })? {
+        let (id, name, icon) = row?;
+        enemies.insert(
+            id.to_string(),
+            json!({"id": id, "name": name, "icon": icon}),
+        );
+    }
+    Ok(json!({
+        "version": database.metadata()?.get("version"), "floors": floors, "templates": templates,
+        "musicCatalog": music, "enemies": enemies, "imageBase": "/api/asset/",
+    }))
+}
+
+fn labyrinth_definitions(database: &Database, region: &str) -> Result<Vec<Value>> {
     let mut statement = database.connection.prepare(
         "SELECT path FROM stage_definition WHERE region=? AND path GLOB 'Data/stageL000_*.csv' ORDER BY path",
     )?;

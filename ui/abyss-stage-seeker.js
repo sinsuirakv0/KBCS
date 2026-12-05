@@ -1,6 +1,5 @@
 ﻿import {readPageParams,writePageParams} from './native-state.js';
 import {loadStageVariant} from './src/shared/game/stages.js';
-import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {enemyImageHtml} from './src/shared/game/enemy-view.js';
 import {initializeStageMedia,stageMediaHtml} from './src/features/stages/native-media.js';
 
@@ -19,8 +18,8 @@ const button=(label,action)=>{
   return node;
 };
 
-let config,catalog,enemyData,job,preview;
-let templates=new Map(),floorMusic=new Map(),enemiesById=new Map();
+let config,catalog,job,preview;
+let templates=new Map(),floorMusic=new Map();
 let activeFloor,pending=false,poll,previewRequest=0;
 const observations=new Map(),floorControls=new Map();
 const media=initializeStageMedia(el('media'),()=>preview);
@@ -117,7 +116,7 @@ function createFloorControls(){
   }));
 }
 
-function enemyName(id){return enemiesById.get(id)?.name||'敵ID '+id;}
+function enemyName(id){return catalog?.enemies?.[id]?.name||'敵ID '+id;}
 
 function musicLabels(floor){
   return (floorMusic.get(floor)??[]).map(({id})=>{
@@ -161,12 +160,12 @@ function enemyIcons(ids){
   const icons=document.createElement('span');
   icons.className='abyss-enemy-icons';
   for(const id of ids){
-    const enemy=enemiesById.get(id);
+    const enemy=catalog?.enemies?.[id];
     const icon=document.createElement('span');
     icon.setAttribute('role','img');
     icon.setAttribute('aria-label',enemyName(id));
     if(enemy?.icon){
-      icon.innerHTML=enemyImageHtml(enemyData,enemy,32);
+      icon.innerHTML=enemyImageHtml(catalog,enemy,32);
       icon.querySelector('img').addEventListener('error',()=>{icon.textContent='#'+id;},{once:true});
     }else icon.textContent='#'+id;
     icons.append(icon);
@@ -240,7 +239,7 @@ async function inspect(floor,id,template){
     const stage=await loadStageVariant('L000',floor-1,path);
     if(version!==previewRequest)return;
     preview={...stage,name:stageLabel(id)};
-    comparison.innerHTML=stageMediaHtml(catalog,preview,enemyData??{enemies:[]});
+    comparison.innerHTML=stageMediaHtml(catalog,preview,catalog);
     media.refresh();
   }catch(error){
     if(version===previewRequest)comparison.textContent=error.message;
@@ -372,11 +371,6 @@ try{
     catalog=value;
     templates=new Map(value.templates.map(item=>[item.id,item]));
     floorMusic=new Map(value.floors.map(item=>[item.floor,item.musicTracks]));
-    renderCandidates();
-  }).catch(()=>{});
-  loadEnemyDatabase().then(value=>{
-    enemyData=value;
-    enemiesById=new Map(value.enemies.filter(Boolean).map(enemy=>[enemy.id,enemy]));
     renderCandidates();
   }).catch(()=>{});
 }catch(error){

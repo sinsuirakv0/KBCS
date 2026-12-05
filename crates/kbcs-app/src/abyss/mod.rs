@@ -45,15 +45,7 @@ pub fn configuration() -> Value {
 }
 
 pub fn catalog(database: &Database) -> Result<Value> {
-    let catalog = stages::catalog_map(database, "jp", Some("L000"))?;
-    let floors: Vec<_> = catalog["stages"].as_array().into_iter().flatten().map(|stage| {
-        json!({"floor": stage["index"].as_u64().unwrap_or(0) + 1, "musicTracks": stage["musicTracks"]})
-    }).collect();
-    Ok(json!({
-        "version": database.metadata()?.get("version"), "floors": floors,
-        "musicCatalog": catalog["musicCatalog"],
-        "templates": stages::labyrinth_definitions(database, "jp")?,
-    }))
+    stages::labyrinth_catalog(database, "jp", MAP_ID)
 }
 
 #[derive(Default)]
