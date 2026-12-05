@@ -52,6 +52,10 @@ void surgeHit(KbcsActorAreas &areas,Context &context,KbcsActorAreas::Surge &stat
  areas.reflections.push_back({reflection,activeInspector?activeInspector->source(1,other,target,0):KbcsBattleInspectionSource{}});
  if(n_00a98edc(context,other,target)){n_00a98e04(context,other,target,0);n_00a98f24(context,other,target,0);}
 }
+KbcsUnitActionBand surgeBand(const KbcsActorSurge &surge,int width,int offset,int cycle){
+ const int center=surge.x+(surge.side==1?offset:-offset);
+ return {surge.mini?3:2,center-width/2,center+width/2,surge.hit,cycle,100};
+}
 void stepSurges(KbcsActorAreas &areas,Context &context,KbcsActorSecondarySink sink,void *user){
  const int width=context.read(0xc23e68,4),start=context.read(0xc23e6c,4),period=context.read(0xc23e70,4);
  const int tail=context.read(0xc23e74,4),offset=context.read(0xc23e78,4);
@@ -65,8 +69,7 @@ void stepSurges(KbcsActorAreas &areas,Context &context,KbcsActorSecondarySink si
     const int cycle=Context::divide(elapsed,period);
     if(elapsed==cycle*period){areas.events.push_back({1,2});areas.events.push_back({0,0x70});}
     const int other=1-value.side;
-    const int center=value.x+(value.side==1?offset:-offset);
-    const KbcsUnitActionBand band{value.mini?3:2,center-width/2,center+width/2,value.hit,cycle,100};
+    const auto band=surgeBand(value,width,offset,cycle);
     if(context.actionBands)context.actionBands->push_back(band);
     for(int target=1;target<actorEnd();++target){
      if(!n_00a93f08(context,other,target)||!n_00a94484(context,other,target,value.slot))continue;
@@ -103,31 +106,34 @@ void stepReflections(KbcsActorAreas &areas,Context &context,const KbcsActorAreaR
   ++i;
  }
 }
+KbcsUnitActionBand explosionBand(const KbcsActorExplosion &value,const KbcsActorAreaRules &rules,int phase,int half){
+ const int distance=phase==0?0:phase==1?rules.explosion_widths[0]+rules.explosion_widths[1]:rules.explosion_widths[0]+rules.explosion_widths[1]*2+rules.explosion_widths[2];
+ const int width=rules.explosion_widths[phase]/2,center=value.x-distance/2+half*distance;
+ return {4,center-width,center+width,value.hit,phase+(half?2:0),rules.explosion_damage[phase]};
+}
 void stepExplosions(KbcsActorAreas &areas,Context &context,const KbcsActorAreaRules &rules,KbcsActorSecondarySink sink,void *user){
  const int wait=rules.explosion_frames[0],active=rules.explosion_frames[1],tail=rules.explosion_frames[2],interval=rules.explosion_frames[3];
  for(size_t i=0;i<areas.explosions.size();){
   auto &state=areas.explosions[i];auto &value=state.record;++value.frame;InspectorSourceScope source_scope(state.source);
   const int phases=std::min(Context::divide(value.frame,interval)+1,3);
   for(int phase=0;phase<phases;++phase){
-   const int distance=phase==0?0:phase==1?rules.explosion_widths[0]+rules.explosion_widths[1]:rules.explosion_widths[0]+rules.explosion_widths[1]*2+rules.explosion_widths[2];
    const int elapsed=value.frame-interval*phase;
    if(elapsed==wait)areas.events.push_back({0,0xa7+phase});
    if(elapsed<wait||elapsed>=wait+active)continue;
-   const int other=1-value.side,halves=phase?2:1,width=rules.explosion_widths[phase]/2;
+   const int other=1-value.side,halves=phase?2:1;
    KbcsUnitActionBand bands[2]{};
    for(int half=0;half<halves;++half){
-    const int center=value.x-distance/2+half*distance;
-    bands[half]={4,center-width,center+width,value.hit,phase+(half?2:0),rules.explosion_damage[phase]};
+    bands[half]=explosionBand(value,rules,phase,half);
     if(context.actionBands)context.actionBands->push_back(bands[half]);
    }
    for(int target=1;target<actorEnd();++target){
     if(!n_00a93f08(context,other,target)||!n_00a94484(context,other,target,value.slot))continue;
     const int x=areaPosition(context,other,target);
     for(int half=0;half<halves;++half){
-     const int part=phase+(half?2:0);
-     if(state.hit(target,part)||!bandContains(bands[half],x))continue;
-     secondaryHit(context,sink,user,3,value.side,value.slot,target,value.hit,0,value.side?0:value.parameter,rules.explosion_damage[phase],value.flags);
-     state.hit(target,part)=1;
+     const auto &band=bands[half];
+     if(state.hit(target,band.pulse)||!bandContains(band,x))continue;
+     secondaryHit(context,sink,user,3,value.side,value.slot,target,value.hit,0,value.side?0:value.parameter,band.rate,value.flags);
+     state.hit(target,band.pulse)=1;
     }
    }
   }

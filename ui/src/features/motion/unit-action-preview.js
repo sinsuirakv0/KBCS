@@ -28,7 +28,7 @@ export function createUnitActionPreview(panel,read){
   const options=el('options'),slider=el('frame'),play=el('play'),status=el('status');
   const projects=new Map(),effectProjects=new Map(),enabled=new Set(effects.map(([key])=>key));
   const geometryKey=({key,form,profile})=>JSON.stringify([key,form.index,profile.stats.level]);
-  let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution=[];
+  let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution;
   let mode='01',frame=0,duration=1,offset=0,poseClock=0,playing=false,loadVersion=0,updateTimer;
   let camera={zoom:1,center:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
   const overlays=createUnitActionOverlays(panel,schedulePaint);
@@ -71,8 +71,19 @@ export function createUnitActionPreview(panel,read){
   }
 
   const seedValue=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
+  const effectMask=()=>effects.reduce((value,[key],index)=>value+(enabled.has(key)?1<<index:0),0);
+
+  function syncDistribution(){
+    const mask=effectMask();
+    if(info.distributionMask!==mask){
+      info.distribution=buildDistanceDamage(info.geometry,info.damage,info.distributionBands,mask);
+      info.distributionMask=mask;
+    }
+    distribution=info.distribution;
+  }
+
   function preloadAttack(data,reuseSeed){
-    const mask=effects.reduce((value,[key],index)=>value+(enabled.has(key)?1<<index:0),0);
+    const mask=effectMask();
     const key=geometryKey(data)+':'+mask;
     if(reuseSeed===undefined&&queued?.key===key&&!queued.error)return queued;
     const record={key,seed:reuseSeed??seedValue()};
@@ -81,10 +92,7 @@ export function createUnitActionPreview(panel,read){
       await Promise.all(kinds.map(index=>project('effect',effects[index][2]).then(asset=>
         Promise.all(asset.animations.map(clip=>nativePackets(asset,clip.key,0))))));
       await nativePackets(preparedInfo.body,'02',0);
-      return record.value={
-        frames:result.frames,seed:record.seed,
-        distribution:buildDistanceDamage(preparedInfo.geometry,preparedInfo.damage,result.frames),
-      };
+      return record.value={frames:result.frames,seed:record.seed};
     }).catch(error=>{record.error=error;return null;});
     if(reuseSeed===undefined)queued=record;
     return record;
@@ -144,6 +152,7 @@ export function createUnitActionPreview(panel,read){
         if(checkbox.checked)enabled.add(name);else enabled.delete(name);
         const data=read();
         if(!data)return;
+        if(info){syncDistribution();schedulePaint();}
         queued=null;
         if(mode==='02')choose(mode,playing,{refresh:true});
         else warm(data);
@@ -271,12 +280,13 @@ export function createUnitActionPreview(panel,read){
   function applyAction(clip,preparedInfo,attack,at,worldX,keepClock=false){
     info=preparedInfo;
     body=info.body;
+    syncDistribution();
     if(!keepClock||mode!==clip)poseClock=0;
     mode=clip;
     if(attack){
-      seed=attack.seed;attackFrames=attack.frames;distribution=attack.distribution;
+      seed=attack.seed;attackFrames=attack.frames;
     }else{
-      attackFrames=[];distribution=info.distribution;
+      attackFrames=[];
     }
     duration=(clip==='03'?kb.length:attackFrames.length)||body.motions[clip].frameCount;
     const next=Math.max(0,Math.min(duration-1,at));
@@ -351,7 +361,6 @@ export function createUnitActionPreview(panel,read){
       if(queued===attack)queued=null;
       const worldX=body?bodyPose(frame).x:0,changed=body!==nextInfo.body;
       const keep=refresh&&!changed;
-      nextInfo.distribution??=buildDistanceDamage(nextInfo.geometry,nextInfo.damage,[]);
       applyAction(clip,nextInfo,nextAttack,keep?frame:0,worldX,keep);
       showStatus();
       if(changed)await fit();
@@ -368,14 +377,7 @@ export function createUnitActionPreview(panel,read){
     prepared(data).then(value=>{
       if(!panel.open||value!==info)return;
       for(const clip of ['00','01','02','03'])if(value.body.motions[clip])nativePackets(value.body,clip,0).catch(()=>{});
-      if(value.geometry.hitCount){
-        const record=preloadAttack(data);
-        if(mode!=='02')record.promise.then(result=>{
-          if(!result||record!==queued||info!==value||mode==='02')return;
-          distribution=result.distribution;
-          schedulePaint();
-        });
-      }
+      if(value.geometry.hitCount)preloadAttack(data);
     }).catch(()=>{});
   }
 

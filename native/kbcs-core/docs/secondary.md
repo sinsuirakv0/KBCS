@@ -13,6 +13,8 @@ JP15.7.2 / 1507021 / ARM64、SO SHA `6122e24879d58db6b0beceb43e2a6ee62d008a586fc
 
 `actor_secondary.inc`はactor.cpp内の版固定Context/getterを共有する実装。生成ファイルではない。`export_actor.py`は関数のSHAとgetter・ROMの関係をactor-bindings.jsonへ保持する。
 
+キャラ詳細の `actionDistribution` は、通常の攻撃から発動する二次攻撃の判定帯を返す。発動率は `secondaryChance`、発生位置の基準・抽選範囲・向きは `surgePlacement` / `explosionPlacement` を戦闘側と共有する。烈波と爆波はそれぞれ `surgeBand` / `explosionBand` で抽選値0の判定帯を作る。波動は `initializeWave` から `advanceWaves` / `hitWaves` を進め、命中判定が発生するフレームの区間を集める。プレビューのフレーム生成は従来どおり実際の抽選を通す。
+
 ## 所有と更新順
 
 C++のopaque `KbcsActorAreas`が烈波・反射待ち・爆波・履歴・通知を所有する。Rust `actor::Areas`は作成/破棄を対にし、各step中だけ個体配列・環境・RNGを借用する。全戦闘を所有するランタイムとは別で、GUI/HTTPへは未接続。初期状態は空。`emit_area`の記録を次の攻撃段より前にappendする。件数の独自上限で生成/RNGを省略しない。

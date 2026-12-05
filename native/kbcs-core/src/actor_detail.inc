@@ -254,9 +254,52 @@ extern "C" uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile *prof
  return kbcs_core_unit_detail_estimate_variant(profile,input,conditions,base_hit,options,0,100,out,trace);
 }
 
-extern "C" uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+namespace {
+void actionDistribution(Context &context,int slot,int hitCount,const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules,
+ KbcsUnitActionDistributionSink sink,void *user){
+ const int origin=actorAt(context.actors,0,slot).words[3];
+ std::vector<KbcsUnitActionBand> bands;
+ context.actionBands=&bands;
+ const auto send=[&](KbcsUnitActionBand band,int positions,int step,int chance,int repeats){
+  band.left-=origin;band.right-=origin;
+  const KbcsUnitActionDistributionBand item{band,std::max(1,positions),step,chance,repeats};
+  sink(user,&item);
+ };
+ const auto secondary=[](void*,KbcsActor (*)[51],uint32_t*,const KbcsActorSecondaryHit*,int32_t*)->uint32_t{return 0;};
+ KbcsActorWaves waves{};KbcsActorWaveSegments segments{};
+ for(int hit=0;hit<hitCount;++hit){
+  if(const int chance=secondaryChance(context,0,slot,hit,0);chance>0){
+   // 単一の波を戦闘と同じ処理で進め、実際に判定が出る区間だけを取り出す。
+   auto &wave=waves.records[0];initializeWave(context,wave,0,slot,hit);
+   int sounds=0;
+   while(wave.side||wave.state){
+    advanceWaves(context,waves,segments,waveRules,sounds);
+    hitWaves(context,waves,segments,waveRules,secondary,nullptr);
+   }
+   for(const auto &band:bands)send(band,1,1,chance,1);
+   bands.clear();
+  }
+  if(const int chance=secondaryChance(context,0,slot,hit,1);chance>0){
+   const auto placement=surgePlacement(context,0,slot);
+   KbcsActorSurge surge{};surge.x=placement.x;surge.hit=hit;surge.mini=miniSurge(context,0,slot);
+   const int repeats=n_00a989dc(context,0,slot);
+   if(repeats>0)send(surgeBand(surge,context.read(0xc23e68,4),context.read(0xc23e78,4),0),placement.bound,placement.step,chance,repeats);
+  }
+  if(const int chance=secondaryChance(context,0,slot,hit,2);chance>0){
+   const auto placement=explosionPlacement(context,0,slot);
+   KbcsActorExplosion explosion{};explosion.x=placement.x;explosion.hit=hit;
+   for(int phase=0;phase<3;++phase)for(int half=0;half<(phase?2:1);++half)
+    send(explosionBand(explosion,areaRules,phase,half),placement.bound,placement.step,chance,1);
+  }
+ }
+ context.actionBands=nullptr;
+}
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_action_distribution(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
  const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
- uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionPosition *position,KbcsUnitActionSink frameSink,void *user){
+ uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionPosition *position,
+ KbcsUnitActionSink frameSink,KbcsUnitActionDistributionSink distributionSink,void *user){
  if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!geometry||profile->spawn.side)return 1;
  try{
   auto env=*input;KbcsActor actors[2][51]{};
@@ -282,6 +325,7 @@ extern "C" uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfil
    result.ranges[hit][0]=-std::max(start,end);result.ranges[hit][1]=-std::min(start,end);
   }
   *geometry=result;
+  if(distributionSink&&result.hit_count)actionDistribution(ctx,slot,result.hit_count,*waveRules,*areaRules,distributionSink,user);
   if(!frameSink||!result.hit_count)return 0;
   const int interval=n_00a95c2c(ctx,0,slot);
   const int animation=motion.encoded[2]==-1?motion.plain[2]:motion.encoded[2];
@@ -334,6 +378,12 @@ extern "C" uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfil
   }
   return 2;
  }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
+}
+
+extern "C" uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+ const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
+ uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionPosition *position,KbcsUnitActionSink frameSink,void *user){
+ return kbcs_core_unit_detail_action_distribution(profile,input,conditions,waveRules,areaRules,seed,enabled,geometry,position,frameSink,nullptr,user);
 }
 
 extern "C" uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,

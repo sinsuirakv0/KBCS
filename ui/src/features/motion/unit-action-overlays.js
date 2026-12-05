@@ -10,15 +10,15 @@ const effectColors=['#64d9fb','#9cc6ff','#fa83e7','#c5a4ff','#ffb04b'];
 const effectNames=['波動','小波動','烈波','小烈波','爆波'];
 const fmt=new Intl.NumberFormat('ja',{maximumFractionDigits:2});
 const distance=value=>fmt.format((-value/4)||0);
-const guideLabelOffset=18;
-const axisDrop=6,guideFootroom=axisDrop+guideLabelOffset+22;
+const guideLabelOffset=13;
+const axisDrop=6,guideFootroom=axisDrop+guideLabelOffset+20;
 const afterglowFrames=5;
 const hitColor=[1,.27,.31];
 
 export function actionProjection(width,height,camera,groundY,stageY){
   const {zoom,center}=camera;
   // 二段編成の上段スロットまでを使い、距離ラベルの分だけ下端を空ける。
-  const foot=Math.min(groundY*height/twoRowPlayfieldHeight,height-guideFootroom);
+  const foot=Math.min(groundY*height/twoRowPlayfieldHeight+8,height-guideFootroom);
   return {
     x:value=>width/2+(value-center)*zoom,
     y:value=>foot+value*zoom,
@@ -108,20 +108,24 @@ export function createUnitActionOverlays(panel,schedule){
       if(!row)continue;
       const strength=(1-age/(afterglowFrames+1))**2;
       if(showHit&&row.hit&&!hits.has(row.hit))hits.set(row.hit,strength);
-      if(showEffects)for(const {kind,left,right} of row.bands){
+      if(showEffects)for(const {kind,left,right,hit,pulse} of row.bands){
         if(!effects.has(kind))effects.set(kind,new Map());
-        const bands=effects.get(kind),key=left+':'+right;
-        if(!bands.has(key))bands.set(key,{left,right,strength});
+        const bands=effects.get(kind),key=[hit,left,right].join(':');
+        const phase=kind===4?(pulse>2?pulse-2:pulse):0;
+        if(!bands.has(key))bands.set(key,{left,right,strength,stagger:5*hit+4*phase});
       }
     }
     if(geometry)geometry.ranges.slice(0,geometry.hitCount).forEach(([left,right],index)=>{
       const strength=hits.get(index+1)??0;
       if(base||strength){
         const name=geometry.hitCount===1?'攻撃範囲':'第'+(index+1)+'撃';
-        lanes.push({color:hitColors[index],name,base,bands:[{left,right,strength}]});
+        lanes.push({color:hitColors[index],name,base,lift:8*index,bands:[{left,right,strength}]});
       }
     });
-    for(const [kind,bands] of effects)lanes.push({color:effectColors[kind],name:effectNames[kind],base:false,bands:[...bands.values()]});
+    const hitCount=geometry?.hitCount??1;
+    for(const [kind,bands] of [...effects].sort(([a],[b])=>a-b)){
+      lanes.push({color:effectColors[kind],name:effectNames[kind],base:false,lift:8*(hitCount+kind),bands:[...bands.values()]});
+    }
     return lanes;
   }
 
@@ -144,12 +148,12 @@ export function createUnitActionOverlays(panel,schedule){
     element.style.color=color;
   }
 
-  function paintScene(view,pixelSize,pose,guides,sections,hurtRange){
+  function paintScene(view,pixelSize,pose,guides,sections,hurtRange,leaders){
     sizeCanvas(sheet,pixelSize);
     const ctx=sheet.getContext('2d'),{width,height,x,y}=view;
     const origin=x(pose.x),axisY=y(pose.y)+axisDrop;
     const key=[width,height,...pixelSize,origin.toFixed(2),axisY.toFixed(2),view.zoom,
-      ...guides.map(({name,raw})=>name+raw),JSON.stringify(sections),hurtRange].join(':');
+      ...guides.map(({name,raw})=>name+raw),JSON.stringify(sections),hurtRange,...leaders.flat()].join(':');
     if(key===sceneKey)return;
     sceneKey=key;
     ctx.setTransform(pixelSize[0]/width,0,0,pixelSize[1]/height,0,0);
@@ -191,7 +195,7 @@ export function createUnitActionOverlays(panel,schedule){
       ctx.beginPath();ctx.moveTo(at,axisY);ctx.lineTo(at,axisY-56);
       stroke(color,2);
       ctx.setLineDash([]);
-      ctx.beginPath();ctx.moveTo(at,axisY);ctx.lineTo(at,axisY+9);ctx.lineTo(center,axisY+15);
+      ctx.beginPath();ctx.moveTo(at,axisY);ctx.lineTo(at,axisY+7);ctx.lineTo(center,axisY+12);
       stroke(color,2.5);
       element.title=name+' '+text;
       label(element,text,center,axisY+guideLabelOffset,color);
@@ -204,20 +208,32 @@ export function createUnitActionOverlays(panel,schedule){
       ctx.lineTo(right,hurtY);ctx.lineTo(right,hurtY-4);
       stroke(hurtColor,2.5);
     }
+    for(const [labelX,labelBottom,boxX,boxTop,color] of leaders){
+      ctx.beginPath();
+      ctx.moveTo(labelX,labelBottom);
+      ctx.lineTo(labelX,labelBottom+4);
+      ctx.lineTo(boxX,boxTop-5);
+      ctx.lineTo(boxX,boxTop);
+      stroke(color,1.5);
+    }
   }
 
   function paintBands(renderer,view,pose,lanes){
-    const {x,width,y}=view,bottom=y(pose.y)+5;
-    const top=bottom-25;
-    let row=0;
-    for(const {color,name,bands,base} of lanes){
+    const {x,width,y}=view,foot=y(pose.y);
+    const leaders=[];
+    for(const {color,name,bands,base,lift} of lanes){
       const rgb=[1,3,5].map(start=>parseInt(color.slice(start,start+2),16)/255);
-      let visibleLeft=width,visibleRight=0;
-      for(const {left,right,strength} of bands){
+      let anchor=null,anchorY=0,visibleWidth=0;
+      for(const {left,right,strength,stagger=0} of bands){
+        const bottom=foot+5-lift-stagger,top=bottom-25;
         const a=x(pose.x+left/10),b=Math.max(a+2,x(pose.x+right/10));
         if(b<0||a>width)continue;
-        visibleLeft=Math.min(visibleLeft,Math.max(0,a));
-        visibleRight=Math.max(visibleRight,Math.min(width,b));
+        const visibleLeft=Math.max(0,a),visibleRight=Math.min(width,b);
+        if(visibleRight-visibleLeft>=visibleWidth){
+          visibleWidth=visibleRight-visibleLeft;
+          anchor=(visibleLeft+visibleRight)/2;
+          anchorY=top;
+        }
         const tint=rgb.map((value,index)=>value+(hitColor[index]-value)*strength);
         const opacity=base ? .46+.28*strength : .74*strength;
         renderer.drawColorGeometry([a,top,a,bottom,b,bottom,b,top],[...tint,opacity],renderer.gl.TRIANGLE_FAN);
@@ -236,13 +252,16 @@ export function createUnitActionOverlays(panel,schedule){
         outline(0,3,[.035,.075,.13,edgeOpacity]);
         outline(1,3,[...tint,edgeOpacity]);
       }
-      if(visibleLeft>visibleRight)continue;
+      if(anchor===null)continue;
+      const row=leaders.length;
       const element=rangeLabels[row]??=coordinates.appendChild(document.createElement('span'));
       const inset=Math.min(36,width/2);
-      label(element,name,Math.max(inset,Math.min(width-inset,(visibleLeft+visibleRight)/2)),9+row*23,color);
-      row++;
+      const labelX=Math.max(inset,Math.min(width-inset,anchor)),labelY=9+row*23;
+      label(element,name,labelX,labelY,color);
+      leaders.push([Math.round(labelX),labelY+21,Math.round(anchor),Math.round(anchorY),color]);
     }
-    for(const element of rangeLabels.slice(row))element.hidden=true;
+    for(const element of rangeLabels.slice(leaders.length))element.hidden=true;
+    return leaders;
   }
 
   function showTip(){
@@ -253,9 +272,15 @@ export function createUnitActionOverlays(panel,schedule){
     if(tipRaw!==raw||tipDistribution!==distribution){
       tipRaw=raw;
       tipDistribution=distribution;
-      const section=distribution.find(item=>item.left<=raw&&raw<item.right);
-      const parts=section?.parts.flatMap((value,index)=>value?[(index?effectNames[index-1]:'通常')+' '+fmt.format(value)]:[]);
-      tip.textContent='距離 '+distance(raw)+'  /  合計 '+fmt.format(section?.total??0)+(parts?.length>1?'（'+parts.join(' / ')+'）':'');
+      const {parts,contact,total}=distribution.at(raw);
+      const detail=parts.flatMap((value,index)=>{
+        if(!value)return [];
+        const chances=contact.filter(effect=>effect.kind===index-1);
+        const rates=chances.map(({hit,probability})=>(chances.length>1?'第'+(hit+1)+'撃 ':'')+(probability<.0001?'<0.01':fmt.format(probability*100))+'%');
+        const chance=rates.length?'（命中 '+rates.join('・')+'）':'';
+        return [(index?effectNames[index-1]:'通常')+' '+fmt.format(value)+chance];
+      });
+      tip.textContent=['距離 '+distance(raw),'合計 '+fmt.format(total),...detail].join(' / ');
     }
     tip.hidden=false;
     tip.style.transform='translateX('+Math.max(4,Math.min(width-tipWidth-4,hover+12))+'px)';
@@ -276,6 +301,7 @@ export function createUnitActionOverlays(panel,schedule){
     board.hidden=plot.hidden&&!hasGuides;
     chartCaption.hidden=!showDamage&&!hasGuides;
     damageTitle.hidden=damageLegend.hidden=!showDamage;
+    damageTitle.textContent=distribution.expected?'距離別ダメージ（期待値）':'距離別ダメージ';
     if(hover!==undefined)scheduleTip();
     if(plot.hidden)return;
     const height=(showDamage?96:4)+(ruler?26:6);
@@ -290,21 +316,27 @@ export function createUnitActionOverlays(panel,schedule){
     const pos=raw=>origin+raw*view.zoom/10;
     const baseline=height-(ruler?22:3);
     if(showDamage){
-      const max=Math.max(1,...distribution.map(item=>item.total));
-      const ticks=distribution.length?[0,.5,1]:[0];
+      const max=Math.max(1,distribution.peak);
+      const ticks=distribution.peak?[0,.5,1]:[0];
       for(const fraction of ticks){
         const y=baseline-(baseline-8)*fraction;
         ctx.fillStyle='#364e6d';ctx.fillRect(0,y,width,1);
       }
-      for(const [left,right,parts] of distribution.map(item=>[pos(item.left),pos(item.right),item.parts])){
+      const scale=(baseline-8)/max;
+      for(const section of distribution.sections){
+        const left=pos(section.left),right=pos(section.right);
         if(right<0||left>width)continue;
-        let y=baseline;
-        parts.forEach((value,index)=>{
-          if(!value)return;
-          const size=Math.max(1,value/max*(baseline-8));
-          y-=size;
+        let startY=baseline,endY=baseline;
+        section.start.forEach((value,index)=>{
+          const endValue=section.end[index];
+          if(!value&&!endValue)return;
+          const startTop=startY-value*scale,endTop=endY-endValue*scale;
           ctx.fillStyle=index?effectColors[index-1]:directColor;
-          ctx.fillRect(left,y,right-left,size);
+          ctx.beginPath();
+          ctx.moveTo(left,startY);ctx.lineTo(left,startTop);
+          ctx.lineTo(right,endTop);ctx.lineTo(right,endY);
+          ctx.fill();
+          startY=startTop;endY=endTop;
         });
       }
       for(const fraction of ticks){
@@ -342,8 +374,8 @@ export function createUnitActionOverlays(panel,schedule){
     const sections=guides.map(({raw})=>[raw,0]);
     for(const {bands} of lanes)for(const {left,right} of bands)sections.push([left,right]);
     if(hurt)sections.push(hurt);
-    paintBands(renderer,view,pose,lanes);
-    paintScene(view,pixelSize,pose,guides,sections,hurt);
+    const leaders=paintBands(renderer,view,pose,lanes);
+    paintScene(view,pixelSize,pose,guides,sections,hurt,leaders);
     const entries=hurt?[...guides,{name:'被弾範囲',color:hurtColor}]:guides;
     paintChart(view,pixelSize,pose,distribution,entries.length>0);
     const key=entries.map(guide=>guide.name).join(':');
@@ -353,8 +385,8 @@ export function createUnitActionOverlays(panel,schedule){
     }
     if(legendDistribution!==distribution){
       legendDistribution=distribution;
-      const entries=effectNames.flatMap((name,index)=>distribution.some(item=>item.parts[index+1])?[{color:effectColors[index],name}]:[]);
-      if(entries.length)entries.unshift({color:directColor,name:'通常攻撃'});
+      const entries=['通常攻撃',...effectNames].flatMap((name,index)=>
+        distribution.kinds[index]?[{color:index?effectColors[index-1]:directColor,name}]:[]);
       paintLegend(damageLegend,entries);
     }
   }
@@ -364,7 +396,8 @@ export function createUnitActionOverlays(panel,schedule){
     if(show('sense')&&geometry)values.push(offset-geometry.range/10,offset-geometry.castleRange/10);
     if((show('ranges')||show('hit'))&&geometry)for(const [a,b] of geometry.ranges.slice(0,geometry.hitCount))values.push(offset+a/10,offset+b/10);
     if(show('secondary'))for(const row of rows)for(const band of row.bands)values.push(offset+band.left/10,offset+band.right/10);
-    if(show('damage')&&distribution.length)values.push(offset+distribution[0].left/10,offset+distribution.at(-1).right/10);
+    const {sections}=distribution;
+    if(show('damage')&&sections.length)values.push(offset+sections[0].left/10,offset+sections.at(-1).right/10);
     if(show('hurt')&&hurtRange)for(const raw of hurtRange)values.push(offset+raw/10);
     return values;
   }

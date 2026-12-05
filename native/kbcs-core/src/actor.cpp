@@ -555,6 +555,34 @@ extern "C" uint32_t kbcs_core_actor_hit(KbcsActorHits *owner,KbcsActor actors[2]
  }catch(...){owner->failed=true;return 3;}
 }
 
+namespace {
+struct AreaPlacement {int32_t x,bound,step;};
+AreaPlacement areaPlacement(Context &context,int side,int slot,int32_t offset,int32_t span){
+ // CNEGのINT_MINも32bitのまま保持。0/負の抽選範囲はRNGを進めない。
+ const int32_t bound=span<0?-span:span;
+ const int32_t x=n_00a9482c(context,side,slot);
+ return {side?x+offset:x-offset,bound,(side?span<1:span>0)?-1:1};
+}
+AreaPlacement surgePlacement(Context &context,int side,int slot){
+ return areaPlacement(context,side,slot,n_00a988c4(context,side,slot),n_00a98950(context,side,slot));
+}
+AreaPlacement explosionPlacement(Context &context,int side,int slot){
+ return areaPlacement(context,side,slot,n_00a98ffc(context,side,slot),n_00a99088(context,side,slot));
+}
+int secondaryChance(Context &context,int side,int slot,int hit,int kind){
+ if(!n_00a95f08(context,side,slot,hit))return 0;
+ if(kind==0)return n_00a97b38(context,side,slot);
+ if(kind==1)return n_00a98838(context,side,slot);
+ return n_00a98f70(context,side,slot);
+}
+void initializeWave(Context &context,KbcsActorWave &wave,int side,int slot,int hit){
+ wave.side=side+1;wave.slot=slot;wave.state=side+1;wave.frame=0;
+ wave.x=n_00a9482c(context,side,slot);wave.level=n_00a97b78(context,side,slot);wave.hit=hit;
+ wave.mini=n_00a97a14(context,side,slot)==1;
+}
+bool miniSurge(Context &context,int side,int slot){return n_00a987f8(context,side,slot)!=0;}
+}
+
 extern "C" uint32_t kbcs_core_actor_emit_area(const KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
     const KbcsActorAttackSelection *source,const KbcsActorEmission *emission,uint32_t *seed,KbcsActorAreaEmission *out){
  static_assert(sizeof(KbcsActorSurge)==48&&sizeof(KbcsActorExplosion)==36);
@@ -564,29 +592,24 @@ extern "C" uint32_t kbcs_core_actor_emit_area(const KbcsActor actors[2][51],cons
   KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};
   Context context{definition,copy,const_cast<KbcsActor (*)[51]>(actors),request,*seed};KbcsActorAreaEmission result{};
   const int side=source->side,actor=source->slot,hit=source->hit;
-  if(n_00a95f08(context,side,actor,hit)){
-   const auto position=[&](int32_t offset,int32_t span){
-    // CNEGのINT_MINも32bitのまま保持。0/負の抽選範囲はRNGを進めない。
-    const int32_t bound=span<0?-span:span;
-    const int32_t x=n_00a9482c(context,side,actor);
-    const int32_t draw=n_0044a8d8(context,bound);
-    const int32_t delta=(side?span<1:span>0)?-draw:draw;
-    return (side?x+offset:x-offset)+delta;
+  {
+   const auto position=[&](const AreaPlacement &placement){
+    return placement.x+placement.step*n_0044a8d8(context,placement.bound);
    };
    const auto flags=[&](uint8_t *target){
     for(int i=0;i<12;++i)target[i]=uint8_t(emission->flags[storedProcOrder[i]]);
    };
-   if(int32_t(n_00a98838(context,side,actor))>0&&n_0044a8d8(context,100)<int32_t(n_00a98838(context,side,actor))){
+   if(const int chance=secondaryChance(context,side,actor,hit,1);chance>0&&n_0044a8d8(context,100)<chance){
     auto &surge=result.surge;result.surge_present=1;
     surge.side=side;surge.slot=actor;surge.hit=hit;
-    surge.x=position(n_00a988c4(context,side,actor),n_00a98950(context,side,actor));
+    surge.x=position(surgePlacement(context,side,actor));
     surge.level=n_00a989dc(context,side,actor);flags(surge.flags);
-    surge.parameter=side?0:emission->parameter;surge.mini=n_00a987f8(context,side,actor)!=0;
+    surge.parameter=side?0:emission->parameter;surge.mini=miniSurge(context,side,actor);
    }
-   if(int32_t(n_00a98f70(context,side,actor))>0&&n_0044a8d8(context,100)<int32_t(n_00a98f70(context,side,actor))){
+   if(const int chance=secondaryChance(context,side,actor,hit,2);chance>0&&n_0044a8d8(context,100)<chance){
     auto &explosion=result.explosion;result.explosion_present=1;
     explosion.side=side;explosion.slot=actor;explosion.hit=hit;
-    explosion.x=position(n_00a98ffc(context,side,actor),n_00a99088(context,side,actor));
+    explosion.x=position(explosionPlacement(context,side,actor));
     flags(explosion.flags);explosion.parameter=side?0:emission->parameter;
    }
   }
@@ -603,14 +626,13 @@ extern "C" uint32_t kbcs_core_actor_emit_wave(const KbcsActor actors[2][51],cons
   KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};
   Context context{definition,copy,const_cast<KbcsActor (*)[51]>(actors),request,*seed};int result= -1;
   const int side=source->side,actor=source->slot,hit=source->hit;
-  if(n_00a95f08(context,side,actor,hit)&&int32_t(n_00a97b38(context,side,actor))>0){
+  if(const int chance=secondaryChance(context,side,actor,hit,0);chance>0){
    const int roll=n_0044a8d8(context,100);
-   if(roll<int32_t(n_00a97b38(context,side,actor)))for(int i=0;i<200;++i){
+   if(roll<chance)for(int i=0;i<200;++i){
     auto &wave=waves->records[i];if(wave.side||wave.state)continue;
-    wave.side=side+1;wave.slot=actor;wave.state=side+1;wave.frame=0;
-    wave.x=n_00a9482c(context,side,actor);wave.level=n_00a97b78(context,side,actor);wave.hit=hit;
+    initializeWave(context,wave,side,actor,hit);
     for(int j=0;j<12;++j)wave.flags[j]=uint8_t(emission->flags[storedProcOrder[j]]);
-    wave.parameter=side?0:emission->parameter;wave.mini=n_00a97a14(context,side,actor)==1;
+    wave.parameter=side?0:emission->parameter;
     for(auto &row:waves->hits)row[i]=0;if(activePool)for(auto &row:activePool->extra)row.waves[i]=0;
     result=i;break;
    }

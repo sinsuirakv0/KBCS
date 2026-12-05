@@ -669,7 +669,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 }
             }
             let (waves, areas) = super::secondary_rules(&constants)?;
-            let (geometry, position, frames) = native(battle::detail::action(
+            let result = native(battle::detail::action(
                 &profile,
                 &env,
                 &conditions,
@@ -680,21 +680,16 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 action.geometry_only,
             ))?;
             let mut damage = Vec::new();
-            if action.geometry_only && geometry.hit_count > 0 {
-                let (stats, _) =
-                    native(battle::detail::table_stats(&profile, &env, &conditions, 0))?;
-                let rows = stats.abilities;
-                let kinds = [(0, 100)]
-                    .into_iter()
-                    .chain((rows[12][0] > 0).then_some((1, 100)))
-                    .chain((rows[13][0] > 0).then_some((2, 100)))
-                    .chain(
-                        areas
-                            .explosion_damage
-                            .into_iter()
-                            .filter(|_| rows[14][0] > 0)
-                            .map(|rate| (3, rate)),
-                    );
+            if action.geometry_only && result.geometry.hit_count > 0 {
+                let mut kinds = std::collections::BTreeSet::from([(0, 100)]);
+                kinds.extend(result.distribution_bands.iter().map(|entry| {
+                    let kind = match entry.band.kind {
+                        0 | 1 => 1,
+                        2 | 3 => 2,
+                        _ => 3,
+                    };
+                    (kind, entry.band.rate)
+                }));
                 for (kind, rate) in kinds {
                     let (value, _) = native(battle::detail::estimate(
                         &profile,
@@ -721,12 +716,15 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 }))?;
                 Some(
                     layout.y_origin
-                        + (f64::from(position.origin_y) - layout.y_origin + layout.y_offset) * layout.zoom,
+                        + (f64::from(result.position.origin_y) - layout.y_origin + layout.y_offset) * layout.zoom,
                 )
             } else {
                 None
             };
-            return Ok(json!({"geometry":geometry,"position":position,"groundY":ground_y,"frames":frames,"damage":damage}));
+            let mut response = serde_json::to_value(result)?;
+            response["groundY"] = json!(ground_y);
+            response["damage"] = json!(damage);
+            return Ok(response);
         }
         apply_price_combos(
             &mut profile.price,

@@ -99,6 +99,12 @@ uint32_t kbcs_core_unit_detail_action(const KbcsBattleProfile*,const KbcsActorEn
 typedef struct {int32_t hurt_range[2],origin_y;} KbcsUnitActionPosition;
 uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
  const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionPosition*,KbcsUnitActionSink,void*);
+/* 抽選値0の判定帯と、発生位置の抽選範囲・向き・発動率・命中周期数。 */
+typedef struct {KbcsUnitActionBand band;int32_t positions,step,chance,repeats;} KbcsUnitActionDistributionBand;
+typedef void (*KbcsUnitActionDistributionSink)(void*,const KbcsUnitActionDistributionBand*);
+uint32_t kbcs_core_unit_detail_action_distribution(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
+ const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionPosition*,
+ KbcsUnitActionSink,KbcsUnitActionDistributionSink,void*);
 typedef struct { int32_t gauges[10][5],health[2][3];double anchors[2][2],scale;int32_t title[2],summons[10][5]; } KbcsBattleHud;
 // id >= 0: 再生、id < 0: ~idの音源を停止（00459bb4）。負の値は音源番号ではない。
 typedef struct {int32_t frame,id;} KbcsBattleSound;

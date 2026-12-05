@@ -306,6 +306,16 @@ pub struct ActionBand {
     pub rate: i32,
 }
 
+#[repr(C)]
+#[derive(Clone, Copy, Serialize)]
+pub struct ActionDistributionBand {
+    pub band: ActionBand,
+    pub positions: i32,
+    pub step: i32,
+    pub chance: i32,
+    pub repeats: i32,
+}
+
 #[derive(Serialize)]
 pub struct ActionFrame {
     pub clip: i32,
@@ -325,6 +335,16 @@ type ActionSink = unsafe extern "C" fn(
     *const ActionBand,
     i32,
 );
+type DistributionSink = unsafe extern "C" fn(*mut std::ffi::c_void, *const ActionDistributionBand);
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ActionResult {
+    pub geometry: ActionGeometry,
+    pub position: ActionPosition,
+    pub frames: Vec<ActionFrame>,
+    pub distribution_bands: Vec<ActionDistributionBand>,
+}
 
 pub fn action(
     profile: &Profile,
@@ -335,7 +355,7 @@ pub fn action(
     seed: u32,
     effects: u32,
     geometry_only: bool,
-) -> Result<(ActionGeometry, ActionPosition, Vec<ActionFrame>), u32> {
+) -> Result<ActionResult, u32> {
     // 一時的なC++側の描画配列はコールバックの呼び出し中にコピーする。
     unsafe extern "C" fn append(
         user: *mut std::ffi::c_void,
@@ -357,8 +377,8 @@ pub fn action(
         } else {
             Vec::new()
         };
-        let frames = unsafe { &mut *user.cast::<Vec<ActionFrame>>() };
-        frames.push(ActionFrame {
+        let result = unsafe { &mut *user.cast::<ActionResult>() };
+        result.frames.push(ActionFrame {
             clip,
             pose,
             hit,
@@ -366,11 +386,17 @@ pub fn action(
             bands,
         });
     }
-    let mut frames = Vec::new();
-    let mut geometry = ActionGeometry::default();
-    let mut position = ActionPosition::default();
+    unsafe extern "C" fn append_distribution(
+        user: *mut std::ffi::c_void,
+        band: *const ActionDistributionBand,
+    ) {
+        let result = unsafe { &mut *user.cast::<ActionResult>() };
+        result.distribution_bands.push(unsafe { *band });
+    }
+    let mut result = ActionResult::default();
+    let user = (&raw mut result).cast();
     let status = unsafe {
-        kbcs_core_unit_detail_action_position(
+        kbcs_core_unit_detail_action_distribution(
             profile,
             environment,
             conditions,
@@ -378,21 +404,22 @@ pub fn action(
             areas,
             seed,
             effects,
-            &mut geometry,
-            &mut position,
+            &raw mut result.geometry,
+            &raw mut result.position,
             (!geometry_only).then_some(append),
-            (&mut frames as *mut Vec<ActionFrame>).cast(),
+            geometry_only.then_some(append_distribution),
+            user,
         )
     };
     if status == 0 {
-        Ok((geometry, position, frames))
+        Ok(result)
     } else {
         Err(status)
     }
 }
 
 unsafe extern "C" {
-    fn kbcs_core_unit_detail_action_position(
+    fn kbcs_core_unit_detail_action_distribution(
         profile: *const Profile,
         environment: *const actor::Environment,
         conditions: *const Conditions,
@@ -403,6 +430,7 @@ unsafe extern "C" {
         geometry: *mut ActionGeometry,
         position: *mut ActionPosition,
         sink: Option<ActionSink>,
+        distribution_sink: Option<DistributionSink>,
         user: *mut std::ffi::c_void,
     ) -> u32;
 
