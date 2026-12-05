@@ -233,6 +233,7 @@ fn inputs() -> Result<Value> {
         include_str!("../../kbcs-data/resources/battle-inputs.json").trim_start_matches('\u{feff}'),
     )?)
 }
+#[cfg(not(target_os = "emscripten"))]
 fn secondary_rules(constants: &Value) -> Result<(actor::WaveRules, actor::AreaRules)> {
     let parameter = |key: &str| integer(&constants["parameters"][key]);
     let clock_length =
