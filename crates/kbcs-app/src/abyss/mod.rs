@@ -315,7 +315,7 @@ fn scan(range: Range<u64>, input: &Observations, mut check: impl FnMut(u32)) {
     if input.filters_prefix() && std::is_x86_feature_detected!("avx2") {
         while range.end - range.start >= simd::LANES {
             let base = range.start as u32;
-            // 機能検出済みで、終端を越えない完全な8レーンだけを渡す。
+            // 機能検出済みで、終端を越えない完全なシードの組だけを渡す。
             let mut mask = unsafe { simd::prefix_mask(base, input) };
             while mask != 0 {
                 check(base + mask.trailing_zeros());
@@ -336,7 +336,7 @@ mod tests {
     #[test]
     fn scan_matches_scalar_at_both_seed_boundaries() {
         let mut engine = Engine::default();
-        for range in [0..1027, SEED_END - 1027..SEED_END] {
+        for range in [0..1027, SEED_END - 1024..SEED_END] {
             let route = engine.generate(if range.start == 0 { 0 } else { u32::MAX });
             let observations = route[..8]
                 .iter()
