@@ -23,6 +23,7 @@
 .unit-action-legend span{display:inline-flex;align-items:center;gap:5px}
 .unit-action-legend i{display:inline-block;width:13px;height:3px;border-radius:2px}
 [data-action-damage-legend] i{width:8px;height:8px}
+[data-action-damage-legend] .unit-action-legend-line{width:13px;height:2px}
 [data-action-guide-legend]:not(:empty)+[data-action-damage-legend]:not(:empty){border-inline-start:var(--table-line);padding-inline-start:12px}
 .unit-action-distance-plot{position:relative}
 .unit-action-distance canvas{display:block;width:100%;height:164px}

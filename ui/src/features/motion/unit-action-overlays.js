@@ -4,16 +4,54 @@ import {loadStageScene,prepareStagePaint} from '../stages/native-media.js';
 // 戦闘内部10刻みを描画1、4刻みを図鑑の距離1として扱う。味方の前方は左。
 const pixelsPerDistance=.4,stageCenter=10000,twoRowPlayfieldHeight=449;
 const originColor='#f1f6ff',receive='#83e3ef',castle='#fbce79',hurtColor='#f3a6e7';
-const directColor='#58acf5';
 const hitColors=['#7bbcff','#ff9e71','#d4a3fa'];
 const effectColors=['#64d9fb','#9cc6ff','#fa83e7','#c5a4ff','#ffb04b'];
 const effectNames=['波動','小波動','烈波','小烈波','爆波'];
+const laterEffectColors=[
+  ['#55ead5','#b1ec86'],['#6aa1fa','#95acdc'],['#ff8fad','#efa9de'],
+  ['#a696ff','#e5bafa'],['#ffdb71','#fa7b65'],
+];
+const totalColor='#f4f8ff';
+const hitDashes=[[],[7,4],[2,5]];
 const fmt=new Intl.NumberFormat('ja',{maximumFractionDigits:2});
 const distance=value=>fmt.format((-value/4)||0);
 const guideLabelOffset=13;
 const axisDrop=6,guideFootroom=axisDrop+guideLabelOffset+20;
 const afterglowFrames=5;
 const hitColor=[1,.27,.31];
+
+function damageSeriesStyle({kind,hit},hitCount){
+  const strike='第'+(hit+1)+'撃';
+  return {
+    name:kind<0?(hitCount>1?strike:'通常攻撃'):(hitCount>1?strike+'の':'')+effectNames[kind],
+    color:kind<0?hitColors[hit]:hit===0?effectColors[kind]:laterEffectColors[kind][hit-1],
+    dash:hitDashes[hit],
+  };
+}
+
+function damagePaths(sections,x,y,baseline,values){
+  const line=new Path2D(),area=new Path2D();
+  let edge;
+  const end=()=>{
+    area.lineTo(x(edge),baseline);
+    area.closePath();
+    edge=undefined;
+  };
+  for(const section of sections){
+    const [start,finish]=values(section),{left,right}=section;
+    if(edge!==undefined&&(left!==edge||(!start&&!finish)))end();
+    if(!start&&!finish)continue;
+    if(edge===undefined){
+      area.moveTo(x(left),baseline);
+      line.moveTo(x(left),y(start));
+    }
+    area.lineTo(x(left),y(start));area.lineTo(x(right),y(finish));
+    line.lineTo(x(left),y(start));line.lineTo(x(right),y(finish));
+    edge=right;
+  }
+  if(edge!==undefined)end();
+  return {line,area};
+}
 
 export function actionProjection(width,height,camera,groundY,stageY){
   const {zoom,center}=camera;
@@ -40,7 +78,7 @@ export function createUnitActionOverlays(panel,schedule){
   coordinates.append(...labels);
   const rangeLabels=[];
   let chartKey,chartData,hover,tipPaint,tipWidth=0,tipRaw,tipDistribution;
-  let legendDistribution,guideLegendKey;
+  let legendDistribution,guideLegendKey,damageStyles=[];
   const backgroundStatus=panel.querySelector('[data-action-background-status]');
   const inputs=new Map([...panel.querySelectorAll('[data-action-layer]')].map(input=>[input.dataset.actionLayer,input]));
   const show=key=>inputs.get(key).checked;
@@ -267,7 +305,7 @@ export function createUnitActionOverlays(panel,schedule){
   function showTip(){
     tipPaint=0;
     if(hover===undefined||!chartData?.enabled||board.hidden){tip.hidden=true;return;}
-    const {width,origin,zoom,distribution}=chartData;
+    const {width,origin,zoom,distribution,styles}=chartData;
     const raw=Math.round((hover-origin)*10/zoom);
     if(tipRaw!==raw||tipDistribution!==distribution){
       tipRaw=raw;
@@ -275,10 +313,9 @@ export function createUnitActionOverlays(panel,schedule){
       const {parts,contact,total}=distribution.at(raw);
       const detail=parts.flatMap((value,index)=>{
         if(!value)return [];
-        const chances=contact.filter(effect=>effect.kind===index-1);
-        const rates=chances.map(({hit,probability})=>(chances.length>1?'第'+(hit+1)+'撃 ':'')+(probability<.0001?'<0.01':fmt.format(probability*100))+'%');
-        const chance=rates.length?'（命中 '+rates.join('・')+'）':'';
-        return [(index?effectNames[index-1]:'通常')+' '+fmt.format(value)+chance];
+        const probability=contact[index];
+        const chance=probability?'（命中 '+(probability<.0001?'<0.01':fmt.format(probability*100))+'%）':'';
+        return [styles[index].name+' '+fmt.format(value)+chance];
       });
       tip.textContent=['距離 '+distance(raw),'合計 '+fmt.format(total),...detail].join(' / ');
     }
@@ -290,13 +327,13 @@ export function createUnitActionOverlays(panel,schedule){
     if(!tipPaint)tipPaint=requestAnimationFrame(showTip);
   }
 
-  function paintChart(view,pixelSize,pose,distribution,hasGuides){
+  function paintChart(view,pixelSize,pose,distribution,hasGuides,styles){
     const origin=view.x(pose.x),showDamage=show('damage'),ruler=show('ruler');
     const key=[Math.round(origin*100),view.zoom,view.width,pixelSize[0],showDamage,ruler,hasGuides].join(':');
     if(key===chartKey&&chartData?.distribution===distribution)return;
     chartKey=key;
     const width=view.width;
-    chartData={width,origin,zoom:view.zoom,distribution,enabled:showDamage};
+    chartData={width,origin,zoom:view.zoom,distribution,styles,enabled:showDamage};
     plot.hidden=!showDamage&&!ruler;
     board.hidden=plot.hidden&&!hasGuides;
     chartCaption.hidden=!showDamage&&!hasGuides;
@@ -323,22 +360,24 @@ export function createUnitActionOverlays(panel,schedule){
         ctx.fillStyle='#364e6d';ctx.fillRect(0,y,width,1);
       }
       const scale=(baseline-8)/max;
-      for(const section of distribution.sections){
-        const left=pos(section.left),right=pos(section.right);
-        if(right<0||left>width)continue;
-        let startY=baseline,endY=baseline;
-        section.start.forEach((value,index)=>{
-          const endValue=section.end[index];
-          if(!value&&!endValue)return;
-          const startTop=startY-value*scale,endTop=endY-endValue*scale;
-          ctx.fillStyle=index?effectColors[index-1]:directColor;
-          ctx.beginPath();
-          ctx.moveTo(left,startY);ctx.lineTo(left,startTop);
-          ctx.lineTo(right,endTop);ctx.lineTo(right,endY);
-          ctx.fill();
-          startY=startTop;endY=endTop;
-        });
+      const y=value=>baseline-value*scale;
+      const sections=distribution.sections.filter(({left,right})=>pos(right)>=0&&pos(left)<=width);
+      const profiles=styles.map((style,index)=>({...style,...damagePaths(sections,pos,y,baseline,
+        ({start,end})=>[start[index],end[index]])}));
+      // 各撃を0から重ね、同じ高さの線も破線間隔で判別できるようにする。
+      ctx.globalAlpha=.22;
+      for(const {color,area} of profiles){ctx.fillStyle=color;ctx.fill(area);}
+      ctx.globalAlpha=1;
+      ctx.lineWidth=2;
+      for(const {color,dash,line} of profiles){
+        ctx.setLineDash(dash);
+        ctx.strokeStyle=color;
+        ctx.stroke(line);
       }
+      ctx.setLineDash([]);
+      const total=damagePaths(sections,pos,y,baseline,({startTotal,endTotal})=>[startTotal,endTotal]).line;
+      ctx.strokeStyle='#101e35';ctx.lineWidth=4;ctx.stroke(total);
+      ctx.strokeStyle=totalColor;ctx.lineWidth=2;ctx.stroke(total);
       for(const fraction of ticks){
         const label=fmt.format(Math.round(max*fraction));
         const y=Math.max(13,baseline-(baseline-8)*fraction-3);
@@ -359,9 +398,10 @@ export function createUnitActionOverlays(panel,schedule){
   }
 
   function paintLegend(element,entries){
-    element.replaceChildren(...entries.map(({color,name})=>{
+    element.replaceChildren(...entries.map(({color,name,line})=>{
       const item=document.createElement('span'),swatch=document.createElement('i');
       swatch.style.background=color;
+      if(line)swatch.className='unit-action-legend-line';
       swatch.setAttribute('aria-hidden','true');
       item.append(swatch,name);
       return item;
@@ -377,7 +417,6 @@ export function createUnitActionOverlays(panel,schedule){
     const leaders=paintBands(renderer,view,pose,lanes);
     paintScene(view,pixelSize,pose,guides,sections,hurt,leaders);
     const entries=hurt?[...guides,{name:'被弾範囲',color:hurtColor}]:guides;
-    paintChart(view,pixelSize,pose,distribution,entries.length>0);
     const key=entries.map(guide=>guide.name).join(':');
     if(guideLegendKey!==key){
       guideLegendKey=key;
@@ -385,10 +424,10 @@ export function createUnitActionOverlays(panel,schedule){
     }
     if(legendDistribution!==distribution){
       legendDistribution=distribution;
-      const entries=['通常攻撃',...effectNames].flatMap((name,index)=>
-        distribution.kinds[index]?[{color:index?effectColors[index-1]:directColor,name}]:[]);
-      paintLegend(damageLegend,entries);
+      damageStyles=distribution.series.map(series=>damageSeriesStyle(series,geometry.hitCount));
+      paintLegend(damageLegend,damageStyles.length?[{color:totalColor,name:'合計',line:true},...damageStyles]:[]);
     }
+    paintChart(view,pixelSize,pose,distribution,entries.length>0,damageStyles);
   }
 
   function distances(geometry,rows,offset,distribution,hurtRange){

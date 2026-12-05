@@ -35,28 +35,25 @@ export function buildDistanceDamage(geometry,damage,bands,enabled){
     const amount=(byRate.get(damageKind(kind)+':'+rate)?.[hit]??0)*repeats;
     effects.get(key).ranges.push({left,right,amount});
   }
-  const contributions=geometry.ranges.slice(0,geometry.hitCount).map(([left,right],hit)=>({
-    left,right:right+1,kind:-1,amount:byRate.get('0:100')?.[hit]??0,positions:1,step:1,chance:1,
+  const attacks=geometry.ranges.slice(0,geometry.hitCount).map(([left,right],hit)=>({
+    kind:-1,hit,positions:1,step:1,chance:1,ranges:[{left,right:right+1,amount:byRate.get('0:100')?.[hit]??0}],
   }));
-  for(const effect of effects.values()){
-    const contacts=mergedRanges(effect.ranges.map(({left,right})=>[left,right]));
+  for(const effect of [...effects.values()].sort((a,b)=>a.kind-b.kind||a.hit-b.hit)){
+    effect.contacts=mergedRanges(effect.ranges.map(({left,right})=>[left,right]));
     // 波動の重なりは一度だけ命中する。爆波は区画ごと、烈波は同じ位置で周期ごとに加算する。
-    const ranges=effect.kind<2?contacts.map(([left,right])=>({left,right,amount:effect.ranges[0].amount})):effect.ranges;
-    contributions.push(...ranges.map(range=>({...effect,...range})));
-    effect.contacts=contacts;
-    delete effect.ranges;
-  }
-  function partsAt(raw){
-    const parts=Array(6).fill(0);
-    for(const band of contributions){
-      parts[band.kind+1]+=band.amount*contactProbability(raw,band.left,band.right,band);
+    if(effect.kind<2){
+      const {amount}=effect.ranges[0];
+      effect.ranges=effect.contacts.map(([left,right])=>({left,right,amount}));
     }
-    return parts;
+    attacks.push(effect);
   }
+  const active=attacks.filter(attack=>attack.ranges.some(range=>range.amount>0));
+  const partsAt=raw=>active.map(attack=>attack.ranges.reduce((sum,{left,right,amount})=>
+    sum+amount*contactProbability(raw,left,right,attack),0));
 
   // 判定帯の端と、そこに抽選値の端を足した位置で傾きが変わる。
   const edges=new Set();
-  for(const {left,right,positions,step,amount} of contributions){
+  for(const {ranges,positions,step} of active)for(const {left,right,amount} of ranges){
     if(!amount)continue;
     const remainder=randomStates%positions;
     for(const draw of [0,1,remainder,remainder+1,positions-1]){
@@ -67,25 +64,22 @@ export function buildDistanceDamage(geometry,damage,bands,enabled){
     }
   }
   const points=[...edges].sort((a,b)=>a-b),sections=[];
-  const kinds=Array(6).fill(false);
   let peak=0;
   const total=parts=>parts.reduce((sum,value)=>sum+value,0);
   for(let i=1;i<points.length;i++){
     const left=points[i-1],right=points[i],start=partsAt(left),end=partsAt(right-1);
-    const max=Math.max(total(start),total(end));
+    const startTotal=total(start),endTotal=total(end),max=Math.max(startTotal,endTotal);
     if(!max)continue;
     peak=Math.max(peak,max);
-    start.forEach((part,index)=>{kinds[index]||=!!(part||end[index]);});
-    sections.push({left,right,start,end});
+    sections.push({left,right,start,end,startTotal,endTotal});
   }
   return {
-    sections,kinds,peak,expected:[...effects.values()].some(effect=>effect.chance<1||effect.positions>1),
+    sections,series:active.map(({kind,hit})=>({kind,hit})),peak,
+    expected:active.some(effect=>effect.chance<1||effect.positions>1),
     at(raw){
       const parts=partsAt(raw);
-      const contact=[...effects.values()].flatMap(effect=>{
-        const probability=effect.contacts.reduce((sum,[left,right])=>sum+contactProbability(raw,left,right,effect),0);
-        return probability?[{kind:effect.kind,hit:effect.hit,probability}]:[];
-      });
+      const contact=active.map(attack=>attack.contacts?.reduce((sum,[left,right])=>
+        sum+contactProbability(raw,left,right,attack),0));
       return {parts,total:total(parts),contact};
     },
   };
