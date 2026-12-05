@@ -1,0 +1,22 @@
+.abyss-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.abyss-layout fieldset { border: 0; padding: 0; margin: 0; min-inline-size: 0; }
+.abyss-controls, .abyss-observations { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin-block: 8px; }
+.abyss-controls label { display: grid; gap: 3px; }
+.abyss-controls .abyss-query { flex: 1 1 140px; }
+.abyss-query input { min-width: 0; }
+.abyss-candidates { display: grid; gap: 4px; max-height: 330px; overflow: auto; margin-block: 8px; }
+.abyss-candidate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 8px; border: 1px solid var(--color-border); padding: 4px 8px; }
+.abyss-candidate label { display: flex; gap: 4px; align-items: center; cursor: pointer; white-space: nowrap; }
+.abyss-candidate span { overflow-wrap: anywhere; }
+.abyss-candidate:has(:checked) { border-color: var(--color-accent); background: var(--color-control); }
+.abyss-progress:not([hidden]) { display: grid; gap: 4px; margin-block: 8px; }
+.abyss-progress progress { width: 100%; accent-color: var(--color-accent); }
+.abyss-layout details, .abyss-predictions { margin-block: 8px; }
+.abyss-predictions { max-height: 65vh; }
+.abyss-predictions td:first-child, .abyss-predictions td:last-child { white-space: nowrap; }
+.abyss-predictions button { margin: 2px; white-space: nowrap; }
+.abyss-error { border-inline-start: 3px solid var(--color-accent); padding-inline-start: 8px; }
+.abyss-inspect { width: min(760px, 92vw); max-height: 90vh; overflow: auto; }
+.abyss-inspect .stage-media { margin-top: 12px; }
+@container kbcs-content (max-width: 780px) { .abyss-layout { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 780px) { .abyss-layout { grid-template-columns: minmax(0, 1fr); } }

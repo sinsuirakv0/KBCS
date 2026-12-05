@@ -1,0 +1,58 @@
+﻿<!doctype html>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>アビスステージシーカー | KBCS</title><link rel="icon" href="/images/kbc-logo.png"><link rel="stylesheet" href="/src/shared/ui/site.css"><link rel="stylesheet" href="/src/features/units/style.css"><link rel="stylesheet" href="/native.css"><script type="module" src="/src/app/main.js"></script><link rel="stylesheet" href="/src/features/stages/style.css"><link rel="stylesheet" href="/abyss-stage-seeker.css"><script type="module" src="/abyss-stage-seeker.js"></script></head>
+<body><div class="site-shell"><a class="skip-link" href="#main">本文へ移動</a><header class="site-header"><a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a><nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a><a href="/pages/unit-search/">キャラ検索</a><a href="/pages/tunit-search/">敵検索</a><a href="/pages/stage-search/">ステージ</a></nav><div class="theme-switcher" role="group" aria-label="表示テーマ"><button type="button" class="theme-button" data-theme-value="original" aria-label="濃紺" title="濃紺"><span class="theme-dot theme-dot-original" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="dark" aria-label="ダーク" title="ダーク"><span class="theme-dot theme-dot-dark" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="light" aria-label="ライト" title="ライト"><span class="theme-dot theme-dot-light" aria-hidden="true"></span></button></div><button type="button" class="site-settings-trigger" data-site-settings>設定</button></header>
+<main id="main" class="page-main">
+<div class="db-toolbar"><a href="/pages/abyss-seeker/">アビスシーカー</a></div>
+<h1 class="table-title">アビスステージシーカー</h1>
+<p id="abyss-version" class="db-meta">抽選ルールを読み込んでいます…</p>
+<div class="abyss-layout">
+  <section class="table-section" aria-labelledby="abyss-observe-heading">
+    <h2 id="abyss-observe-heading">観測したステージ</h2>
+    <form id="abyss-form" class="table-section-body">
+      <p>階層ごとに該当する定義を選択します。区別できない定義は複数選択でき、未観測の階は空欄にできます。</p>
+      <fieldset id="abyss-input" disabled>
+        <div class="abyss-controls">
+          <label>階層 <select id="abyss-floor"></select></label>
+          <label class="abyss-query">候補を絞る <input id="abyss-query" type="search" placeholder="定義ID・敵名・背景・城"></label>
+          <button id="abyss-clear-floor" type="button">この階をクリア</button>
+        </div>
+        <p id="abyss-catalog" class="db-meta"></p>
+        <p id="abyss-selection" class="db-meta"></p>
+        <div id="abyss-candidates" class="abyss-candidates"></div>
+        <div id="abyss-observations" class="abyss-observations" aria-label="入力済みの階層"></div>
+        <p id="abyss-inferred" class="db-meta" hidden></p>
+        <details>
+          <summary>探索するシード範囲</summary>
+          <div class="abyss-controls">
+            <label>開始 <input id="abyss-start" type="number" min="0" max="4294967295" step="1" value="0" required></label>
+            <label>終了（含む） <input id="abyss-end" type="number" min="0" max="4294967295" step="1" value="4294967295" required></label>
+          </div>
+        </details>
+        <p class="db-meta">全域探索には十分な観測が必要です。1〜8階を1候補ずつ特定するのが目安です。</p>
+        <button id="abyss-submit" type="submit">探索開始</button>
+      </fieldset>
+      <p id="abyss-error" class="abyss-error" role="alert" hidden></p>
+    </form>
+  </section>
+  <section class="table-section" aria-labelledby="abyss-result-heading">
+    <h2 id="abyss-result-heading">探索結果</h2>
+    <div class="table-section-body">
+      <p id="abyss-status" role="status">未探索</p>
+      <div id="abyss-progress" class="abyss-progress" hidden>
+        <progress id="abyss-meter" value="0" max="1" aria-label="探索の進捗"></progress>
+        <span id="abyss-count" class="db-meta"></span>
+      </div>
+      <button id="abyss-stop" type="button" hidden>一時停止</button>
+      <button id="abyss-recommend" type="button" hidden></button>
+      <details id="abyss-seeds" hidden><summary>一致したシード</summary><p id="abyss-seed-list"></p></details>
+      <div id="abyss-predictions" class="db-table-wrap abyss-predictions" hidden>
+        <table class="db-table"><thead><tr><th scope="col">階層</th><th scope="col">ステージ定義ID（シード件数）</th><th scope="col">判定</th></tr></thead><tbody id="abyss-results"></tbody></table>
+      </div>
+    </div>
+  </section>
+</div>
+<dialog id="abyss-inspect" class="db-dialog abyss-inspect" aria-labelledby="abyss-inspect-title">
+  <div class="db-toolbar"><h2 id="abyss-inspect-title">ステージ照合</h2><button id="abyss-inspect-close" type="button">閉じる</button></div>
+  <div id="abyss-media"></div>
+</dialog>
+</main></div></body></html>

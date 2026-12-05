@@ -308,3 +308,7 @@ releaseを.local/dist/0.1.12へ配置し、既存実DBのCLI verifyはimporter8/
 2026-10-28: 終了controller・報酬通知の原本部品/時計、持ち物とキャラ所持の原子的保存、1Fの衝撃波＋城破壊境界を接続/照合。詳細はnative/kbcs-core/docs/battle-result.md、再開状態はdocs/plans/resume.md。画面確認はユーザー担当。
 
 2026-12-02: [キャラ詳細・成長・ダメージ](../../ui/docs/unit-detail.md)を所有戦闘の個体生成・命中・生産処理に接続した。本能玉の枠・対象属性・生産回数を戦闘と共用する。
+
+## 2026-12-05 アビスステージシーカー
+
+ホームから観測階と候補を入力し、日本版v16.0.4のグランドアビスのシード候補および未観測階の定義IDを探索できる。[画面と表示](../../ui/docs/abyss-stage-seeker.md) · [ルールと探索](../../crates/kbcs-app/docs/abyss-stage-seeker.md)。
