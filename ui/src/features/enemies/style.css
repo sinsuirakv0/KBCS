@@ -4,18 +4,22 @@
 .enemy-multipliers, #enemy-sheet-output { max-inline-size:52rem; }
 .enemy-multipliers { padding:5px; margin-bottom:0; border:1px solid var(--color-border); border-bottom:0; }
 .enemy-multipliers input[type="number"] { width:9ch; }
-.enemy-sheet > tbody > tr > th { width:8em; }
+.enemy-sheet { --enemy-label-width:8em; }
+.enemy-sheet > tbody > tr > th { width:var(--enemy-label-width); }
 .enemy-sheet > tbody > tr > .enemy-primary-cell { padding:0; }
-.enemy-primary { display:grid; grid-template-columns:minmax(156px,.65fr) repeat(2,minmax(0,1fr)); }
-.enemy-attack-profile { width:100%; table-layout:fixed; border-collapse:collapse; }
-.enemy-attack-profile col:first-child { width:auto; }
-.enemy-attack-profile col.enemy-portrait-column { width:68px; }
+/* 外枠と入れ子の表で、罫線の中心を揃える。 */
+.enemy-primary { display:grid; grid-template-columns:calc(var(--enemy-label-width) + 68px) repeat(2,minmax(0,1fr)); margin-inline:-.5px; }
+.enemy-attack-profile col:first-child { width:var(--enemy-label-width); }
+.enemy-attack-profile col:last-child { width:auto; }
+.enemy-attack-profile > tbody > tr:first-child { height:24px; }
+.enemy-attack-profile > tbody > tr:last-child { height:100%; }
 .enemy-attack-profile > tbody > tr:first-child > * { border-top:0; }
 .enemy-attack-profile > tbody > tr > :first-child { border-left:0; }
 .enemy-attack-profile .unit-portrait { border-right:0; border-bottom:0; vertical-align:middle; }
 .enemy-attack-profile .unit-attack-traits { border-bottom:0; vertical-align:top; }
+.enemy-attack-profile .unit-attack-traits > ul { padding:0; }
 .enemy-stat-block { width:100%; }
-.enemy-stat-block > tbody > tr > th { width:8em; white-space:nowrap; }
+.enemy-stat-block > tbody > tr > th { width:var(--enemy-label-width); white-space:nowrap; }
 .enemy-stat-block > tbody > tr > td { text-align:right; overflow-wrap:anywhere; }
 .enemy-stat-block > tbody > tr:first-child > * { border-top:0; }
 .enemy-stat-block > tbody > tr:last-child > * { border-bottom:0; }
@@ -40,7 +44,7 @@
 @container (max-width:405px) {
   .enemy-primary { grid-template-columns:minmax(0,1fr); }
   .enemy-stat-block + .enemy-stat-block > tbody > tr:first-child > * { border-top:var(--table-line); }
-  .enemy-stat-block > tbody > tr > th { border-left:0; }
+  .enemy-primary .enemy-stat-block > tbody > tr > th { border-left:0; }
 }
 .enemy-chart { display:block; width:100%; max-width:360px; margin:4px auto; }
 .enemy-chart text { fill:var(--color-text); font-size:var(--font-size-body); }

@@ -63,7 +63,7 @@ export function enemySheetHtml(database,enemy,stats,settings) {
   return '<table class="unit-sheet enemy-sheet" aria-label="'+escapeHtml(enemy.name)+'のステータス"><tbody>'+
     '<tr><th scope="row">ID '+enemy.id+'</th><td colspan="5" class="unit-form-name"><h2>'+escapeHtml(enemy.name)+'</h2></td></tr>'+
     '<tr><td colspan="6" class="enemy-primary-cell"><div class="enemy-primary">'+
-    '<table class="enemy-attack-profile" aria-label="攻撃特性とキャラアイコン"><colgroup><col><col class="enemy-portrait-column"></colgroup><tbody>'+
+    '<table class="data-sheet enemy-attack-profile" aria-label="攻撃特性とキャラアイコン"><colgroup><col><col></colgroup><tbody>'+
     '<tr><th scope="col" class="unit-attack-trait-label">攻撃特性</th><td rowspan="2" class="unit-portrait">'+enemyImageHtml(database,enemy,54)+'</td></tr>'+
     '<tr><td class="unit-attack-traits">'+traits+'</td></tr></tbody></table>'+
     block('基本性能',[value('体力',formatNumber(stats.hp)),value('攻撃力',formatNumber(stats.attack)),value('DPS',formatNumber(stats.dps)),
@@ -72,8 +72,6 @@ export function enemySheetHtml(database,enemy,stats,settings) {
     block('攻撃・ドロップ',[value('攻撃頻度',time('attackCycle')),value('攻撃発生',time('foreswing')),value('攻撃後',time('backswing')),
       value('待機時間',formatTime(wait,settings.seconds)),value('お金',formatNumber(stats.drop)),value('回数制限',enemy.attackLimit<0?'無制限':formatNumber(enemy.attackLimit))])+
     '</div></td></tr>'+
-    unitInformationRow('倍率','体力 '+formatNumber(Math.trunc(settings.health))+'% / 攻撃 '+formatNumber(Math.trunc(settings.attack))+'%'+
-      (settings.nativeCrown!==100?' / 冠 '+formatNumber(Math.trunc(settings.nativeCrown))+'%':'')+(stats.crystal!==1?' / クリスタル補正 ×'+crystalRate.format(stats.crystal):''))+
     unitInformationRow('属性・種族',enemyAttributesHtml(database,enemy)||'なし')+properties+
     (multiple?unitInformationRow('連続攻撃',attackDetails({...enemy,hitRanges:enemy.hitRanges??enemy.ranges},stats,value=>formatTime(value,settings.seconds),true)):
       enemy.ranges.length?unitInformationRow('攻撃範囲',escapeHtml(enemy.ranges[0].join('〜'))):'')+
