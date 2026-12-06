@@ -1,4 +1,4 @@
-#include "kbcs_core.h"
+﻿#include "kbcs_core.h"
 #include "battle_camera.h"
 #include <algorithm>
 #include <array>
@@ -39,28 +39,27 @@ std::array<int32_t,2> point(const Part &p,I x,I y) {
           integer(float(double(m[5])+double(float(m[4]*float(y)))+double(float(m[3]*float(x)))))};
 }
 bool valid_parent(const std::vector<Part> &parts,int index,I parent) {
-  if (parent<0 || parent>=I(parts.size()) || parent==index) return false;
-  for (size_t depth=0;parent>=0;++depth) {
-    if (depth>=parts.size() || parent>=I(parts.size()) || parent==index) return false;
+  for (size_t depth=0;parent!=-1;++depth) {
+    if (depth>=parts.size() || parent<0 || parent>=I(parts.size()) || parent==index) return false;
     parent=parts[size_t(parent)].v[0];
   }
   return true;
 }
-I track_value(const KbcsRenderKey *keys,int count,I offset,I frame,bool &active) {
-  active=count && frame>=I(keys[0].frame)+offset;
+I track_value(const KbcsRenderKey *keys,int count,I frame,bool &active) {
+  active=count && frame>=I(keys[0].frame);
   if (!active) return 0;
   if (keys[0].frame==keys[count-1].frame) return keys[0].value;
-  if (frame>=I(keys[count-1].frame)+offset) return keys[count-1].value;
+  if (frame>=I(keys[count-1].frame)) return keys[count-1].value;
   for (int i=0;i<count;++i) {
-    const auto &a=keys[i]; const I first=I(a.frame)+offset;
-    if (i+1==count || frame<first || frame>=I(keys[i+1].frame)+offset) continue;
+    const auto &a=keys[i]; const I first=I(a.frame);
+    if (i+1==count || frame<first || frame>=I(keys[i+1].frame)) continue;
     const auto &b=keys[i+1];
     if (a.easing==1) return a.value;
     if (a.easing==0) return I(a.value)+divide(product(I(b.value)-a.value,frame-first),I(b.frame)-a.frame);
     if (a.easing==2) {
       const double t=double(frame-first)/double(I(b.frame)-a.frame);
       const double eased=a.power<0 ? std::sqrt(1-std::pow(1-t,-double(a.power))) : 1-std::sqrt(1-std::pow(t,a.power));
-      return integer(double(a.value)+(double(b.value)-a.value)*eased);
+      return integer(std::fma(double(b.value)-a.value,eased,double(a.value)));
     }
     if (a.easing!=3) throw 1;
     int low=i,high=i;
@@ -70,7 +69,7 @@ I track_value(const KbcsRenderKey *keys,int count,I offset,I frame,bool &active)
     for (int j=low;j<=high;++j) {
       I value=product(keys[j].value,4096);
       for (int k=low;k<=high;++k) if(k!=j)
-        value=divide(product(value,frame-I(keys[k].frame)-offset),I(keys[j].frame)-keys[k].frame);
+        value=divide(product(value,frame-I(keys[k].frame)),I(keys[j].frame)-keys[k].frame);
       if ((value>0 && sum>INT64_MAX-value) || (value<0 && sum<INT64_MIN-value)) throw 2;
       sum+=value;
     }
@@ -95,10 +94,8 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       if(t.part<0 || t.part>=count || t.property<0 || t.property>14 || t.first<0 || t.count<0 || t.first>I(key_count)-t.count) return 1;
       if(!t.count) continue;
       const auto *k=keys+t.first; const I first=k[0].frame,last=k[t.count-1].frame;
-      // 0044c884は原本順に区間を探索する。実素材にも逆順キーがあり、整列・拒否しない。
-      const I offset=first<0 || t.loop!=1 ? -first : 0;
-      const I end=t.loop==-1 ? last+offset-std::min<I>(offset,0) : t.loop>1 ? first+(last-first)*t.loop : last;
-      maximum=std::max(maximum,end);
+      maximum=std::max(maximum,last);
+      if (t.loop!=-1) maximum=std::max(maximum,first+(last-first)*t.loop);
     }
     const I frame=in->loop ? modulo(in->frame,maximum+1) : in->frame;
     std::vector<Part> parts(size_t(count),Part{});
@@ -114,22 +111,19 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       p.v=p.base;p.factor_x=su;p.factor_y=su;p.factor_alpha=ou;
 
     }
-    for(int i=0;i<count;++i) if(parts[size_t(i)].v[0]<-1 || (parts[size_t(i)].v[0]>=0 && !valid_parent(parts,i,parts[size_t(i)].v[0]))) return 1;
+    for(int i=0;i<count;++i) if(!valid_parent(parts,i,parts[size_t(i)].v[0])) return 1;
     for(int i=0;i<track_count;++i) {
       const auto &t=tracks[i];if(!t.count)continue;
-      const auto *k=keys+t.first;const I raw_first=k[0].frame,offset=raw_first<0 || t.loop!=1 ? -raw_first : 0;
-      const I first=raw_first+offset,last=I(k[t.count-1].frame)+offset,length=last-first;
-      I at=frame+offset;
-      if(in->loop) at=modulo(at,t.loop==-1 ? last : maximum+1);
-      else if(t.loop==-1 && at>=last && length) at=first+modulo(at-first,length);
-      if(t.loop>0 && length) {
-        const I end=first+length*t.loop;
-        if(at>first && at<end)at=first+modulo(at-first,length);
-        else if(at>=end)at=last;
+      const auto *k=keys+t.first;
+      const I first=k[0].frame,last=k[t.count-1].frame,period=last-first;
+      I at=frame;
+      if (frame>=first && frame>=last && period) {
+        const I elapsed=frame-first;
+        at=t.loop==-1 || (t.loop>0 && elapsed/period<t.loop) ? first+elapsed%period : last;
       }
-      bool active=false; const I value=track_value(k,t.count,offset,at,active);if(!active)continue;
+      bool active=false; const I value=track_value(k,t.count,at,active);if(!active)continue;
       auto &p=parts[size_t(t.part)];const auto prop=t.property;
-      if(prop==0)p.v[0]=valid_parent(parts,t.part,value)?value:(t.part==0?-1:0);
+      if(prop==0)p.v[0]=value;
       else if(prop<=3)p.v[size_t(prop)]=value;
       else if(prop<=7)p.v[size_t(prop)]=p.base[size_t(prop)]+value;
       else if(prop==11)p.v[10]=p.base[10]+value;
@@ -140,7 +134,7 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       else if(prop==13)p.local_x=value!=0;
       else if(prop==14)p.local_y=value!=0;
     }
-    for(int i=0;i<count;++i) { auto &p=parts[size_t(i)];if(p.v[0]<-1 || p.v[0]>=count || (p.v[0]>=0&&!valid_parent(parts,i,p.v[0])))p.v[0]=i==0?-1:0; }
+    for(int i=0;i<count;++i) { auto &p=parts[size_t(i)];if(!valid_parent(parts,i,p.v[0]))p.v[0]=i==0?-1:0; }
     int complete=0;
     while(complete<count) {
       bool progressed=false;

@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, ensure};
+﻿use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{
     render::{self, Command, Cut, Model, PaintInput, SceneInput},
     render_effects,
@@ -403,7 +403,9 @@ impl Scene {
         let Some(setup) = self.effect_setup.as_ref().filter(|_| self.runtime.is_none()) else {
             return Ok(());
         };
-        let lengths = self.assets.iter().map(|asset| asset.model.length()).collect::<Vec<_>>();
+        let lengths = self.assets.iter()
+            .map(|asset| asset.model.clock_lengths().map(|lengths| lengths[1]).map_err(core))
+            .collect::<Result<Vec<_>>>()?;
         self.runtime = Some(
             render_effects::Runtime::new(
                 setup.width,

@@ -4,13 +4,14 @@
 extern "C" uint32_t kbcs_core_motion_lengths(const KbcsRenderTrack *tracks,int32_t count,const KbcsRenderKey *keys,int32_t key_count,int32_t out[2]){
  if(!out||count<0||key_count<0||(!tracks&&count)||(!keys&&key_count))return 1;
  for(int i=0;i<count;++i)if(tracks[i].first<0||tracks[i].count<0||int64_t(tracks[i].first)+tracks[i].count>key_count)return 1;
- int32_t encoded=0,plain=0;bool infinite=false;
+ int64_t encoded=0;int32_t plain=0;bool infinite=false;
  for(int i=0;i<count;++i){const auto &track=tracks[i];if(track.loop== -1)infinite=true;if(!track.count)continue;
   const int last=keys[track.first+track.count-1].frame,first=keys[track.first].frame;
-  plain=std::max(plain,last);const int end=last+(last-first)*(track.loop-1);
-  if(encoded<=end)encoded=end+1;
+  plain=std::max(plain,last);
+  if(track.loop!=-1)encoded=std::max(encoded,int64_t(first)+(int64_t(last)-first)*track.loop+1);
  }
- out[0]=infinite?-1:encoded;out[1]=plain;return 0;
+ if(!infinite && encoded>INT32_MAX)return 2;
+ out[0]=infinite?-1:int32_t(encoded);out[1]=plain;return 0;
 }
 
 extern "C" uint32_t kbcs_core_motion_playback(const KbcsMotionPlaybackInput* in, KbcsMotionPlaybackOutput* out) {

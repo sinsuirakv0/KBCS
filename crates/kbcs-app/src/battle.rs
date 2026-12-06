@@ -1,4 +1,4 @@
-use anyhow::{Context, Result, ensure};
+﻿use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{battle, battle_screen, render, stage};
 #[cfg(not(target_os = "emscripten"))]
 use kbcs_bridge::{actor, production};
@@ -2042,6 +2042,9 @@ fn paint_packets(
     y: f64,
 ) -> Result<()> {
     for packet in packets {
+        if packet.opacity <= 0.0 {
+            continue;
+        }
         let cut = asset
             .model
             .cuts

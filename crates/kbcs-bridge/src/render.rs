@@ -1,4 +1,4 @@
-use serde::{Deserialize, Serialize};
+﻿use serde::{Deserialize, Serialize};
 
 #[repr(C)]
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -510,10 +510,11 @@ impl Model {
             {
                 return Err("maanim形式が不正です".into());
             }
-            let mut cursor = 2;
+            let mut cursor = 1;
+            let version = count(&source, &mut cursor, 32)?;
             let n = count(&source, &mut cursor, 32768)?;
             for _ in 0..n {
-                let [part, property, repeat, _, _] = columns(line(&source, &mut cursor)?)?;
+                let [part, property, repeat] = columns(line(&source, &mut cursor)?)?;
                 let n = count(&source, &mut cursor, 262144)?;
                 if keys.len() + n > 262144 {
                     return Err("モーションのキーが多すぎます".into());
@@ -526,7 +527,13 @@ impl Model {
                     count: n as i32,
                 });
                 for _ in 0..n {
-                    let [frame, value, easing, power] = columns(line(&source, &mut cursor)?)?;
+                    let row = line(&source, &mut cursor)?;
+                    let [frame, value, easing, power] = if version == 0 {
+                        let [frame, value, easing] = columns(row)?;
+                        [frame, value, easing, 0]
+                    } else {
+                        columns(row)?
+                    };
                     keys.push(Key {
                         frame,
                         value,
@@ -544,23 +551,6 @@ impl Model {
             units,
             configs,
         })
-    }
-    pub fn length(&self) -> i32 {
-        self.tracks
-            .iter()
-            .filter(|track| track.count > 0)
-            .map(|track| {
-                let first = self.keys[track.first as usize].frame;
-                let last = self.keys[(track.first + track.count - 1) as usize].frame;
-                last + if first < 0 || track.repeat != 1 {
-                    -first
-                } else {
-                    0
-                }
-            })
-            .max()
-            .unwrap_or(0)
-            .max(0)
     }
     pub fn pose(
         &self,

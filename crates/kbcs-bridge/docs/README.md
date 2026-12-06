@@ -1,4 +1,4 @@
-# kbcs-bridge
+﻿# kbcs-bridge
 
 `build.rs`→native/kbcs-coreのC++20をccで静的ビルド。ABI=3、ruleset=1507021。固定幅PODの借用は呼出中だけで、所有権と例外を渡さない。
 
@@ -45,3 +45,7 @@ ABI4: battle::RulesへPt/Fever/追加生産/対象別コンボ、Profileへplain
 ## キャラ詳細
 
 `battle::detail::stats` と `damage` は戦闘と同じ `Profile` と `actor::Environment` を借用する。選択条件と結果のPODだけをC++に渡し、追加の戦闘handleや共有乱数を保持しない。既存の構造体とABI番号は維持する。
+
+## モーション入力と時計
+
+render::Model::parseはmaanim v0のpowerを0として渡す。clock_lengthsの第1要素は有限総フレーム数（無限は-1）、第2要素は原本の最大終端キー番号。scene::restore_effectsは背景のタイマーへ第2要素を渡す。GUIの表示用繰り返しと各トラックの周期はposeで分かれる。warp_packetsで合成したαが0になった部品はbattle::paint_packetsで省略する。
