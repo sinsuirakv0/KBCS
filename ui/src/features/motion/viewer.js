@@ -1,4 +1,4 @@
-import {decodeMotionProject,nativePackets} from './native-pose.js';
+﻿import {decodeMotionProject,nativePackets} from './native-pose.js';
 import {createEffectSequence} from './effect-sequence.js';
 import {evaluateMotion} from './motion-engine.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
@@ -14,6 +14,7 @@ const propertyNames=['親','ID','画像','Z順','X','Y','ピボットX','ピボ�
 const clipNames={'00':'移動','01':'待機','02':'攻撃','03':'KB','04':'潜行開始','05':'地中移動','06':'潜行終了','_soul':'専用の魂','soul':'魂','sequence':'KB → 魂'};
 const api=async(path,options)=>{const response=await fetch(path,options),value=await response.json();if(!response.ok)throw Error(value.error||'読込に失敗しました');return value;};
 const selectedResource=()=>resources.get(state.resource)||resources.get('body');
+const nativeDuration=motion=>motion?.totalFrames>=0?motion.totalFrames:motion?.frameCount??0;
 function report(text,error=false){el('status').textContent=text;el('status').hidden=!text;el('status').classList.toggle('error',error);el('message').textContent=error?text:'';}
 function characters(){return choiceCache.get(state.kind)?.entries||[];}
 async function loadChoices(kind){
@@ -60,8 +61,8 @@ async function loadCharacter(){
     manifest=value;resources=new Map(projects.filter(Boolean).map(p=>[p.key,p]));
     state.frame=0;state.selected=0;state.resource='body';state.hidden.clear();state.solo=false;
     const body=resources.get('body');state.selected=body.model.parts.find(part=>part.id>=0&&part.imageIndex>=0)?.index??0;if(!body.motions[state.motion])state.motion=body.motions['02']?'02':Object.keys(body.motions)[0];
-    const soul=resources.get('soul'),soulFrames=soul?Math.max(0,...Object.values(soul.motions).map(m=>m.frameCount)):0;
-    const specialFrames=value.character.deathMotion?body.motions._soul?.frameCount||0:0;
+    const soul=resources.get('soul'),soulFrames=soul?Math.max(0,...Object.values(soul.motions).map(nativeDuration)):0;
+    const specialFrames=value.character.deathMotion?nativeDuration(body.motions._soul):0;
     state.timeline=state.kind==='effect'?[]:(await api('/api/motion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({soulFrames,specialFrames})})).frames;
     if(version!==loading)return;
     if(state.kind==='effect')updateEffectSequence();
@@ -76,7 +77,7 @@ async function loadCharacter(){
     el('message').textContent=value.files.length+'ファイル / '+body.model.parts.length+'パーツ / '+body.imgcut.cuts.length+'分割画像';
   }catch(error){if(version===loading){report(error.message,true);el('title').textContent='モーション';}}
 }
-function updateEffectSequence(){const body=resources.get('body');effectSequence=createEffectSequence(manifest.character.stem,body.animations.map(clip=>({frames:body.motions[clip.key].frameCount})),manifest.sequenceConfig||{},Number(el('effect-level').value));}
+function updateEffectSequence(){const body=resources.get('body');effectSequence=createEffectSequence(manifest.character.stem,body.animations.map(clip=>({frames:nativeDuration(body.motions[clip.key])})),manifest.sequenceConfig||{},Number(el('effect-level').value));}
 function frameCount(){if(state.motion==='effect-sequence')return effectSequence?.duration||1;if(!manifest)return 1;if(state.motion==='sequence')return state.timeline.length;const p=state.motion==='soul'?resources.get('soul'):resources.get('body');return p?.motions[state.motion]?.frameCount||1;}
 function setClip(key){const desired=key==='soul'?'soul':'body';if(state.resource!==desired){state.resource=desired;state.selected=resources.get(desired)?.model.parts.find(part=>part.id>=0&&part.imageIndex>=0)?.index??0;el('resource').value=desired;renderParts();renderCuts();}state.motion=key;state.frame=0;el('clip').value=key;el('scrub').max=frameCount()-1;el('frame').max=frameCount()-1;el('length').textContent='/ '+(frameCount()-1)+'F';renderTracks();syncFrame();draw();}
 function syncFrame(){const frame=Math.floor(state.frame);el('frame').value=frame;el('scrub').value=frame;}
@@ -113,8 +114,8 @@ function renderTracks(){
   const key=state.motion==='sequence'?'03':state.motion==='effect-sequence'?p.animations[0]?.key:state.motion;
   const motion=p.motions[key]||Object.values(p.motions)[0];
   const tracks=motion?.tracks.filter(track=>track.partIndex===state.selected)||[];
-  el('tracks').innerHTML=tracks.map(track=>'<div class="motion-track">'+esc(propertyNames[track.property]||track.property)+' / '+track.keys.length+'キー / 反復 '+track.loop+'<div>'+track.keys.map(key=>'<button data-key-frame="'+(key.frame-track.offset)+'" title="補間 '+key.easing+' / 強度 '+key.easingPower+'">'+(key.frame-track.offset)+'F: '+key.value+'</button>').join('')+'</div></div>').join('')||'このモーションにキーなし';
-  const keys=[...new Set(tracks.flatMap(track=>track.keys.map(key=>key.frame-track.offset)))].filter(frame=>frame>=0&&frame<frameCount());
+  el('tracks').innerHTML=tracks.map(track=>'<div class="motion-track">'+esc(propertyNames[track.property]||track.property)+' / '+track.keys.length+'キー / 反復 '+track.loop+'<div>'+track.keys.map(key=>'<button data-key-frame="'+key.frame+'" title="補間 '+key.easing+' / 強度 '+key.easingPower+'">'+key.frame+'F: '+key.value+'</button>').join('')+'</div></div>').join('')||'このモーションにキーなし';
+  const keys=[...new Set(tracks.flatMap(track=>track.keys.map(key=>key.frame)))].filter(frame=>frame>=0&&frame<frameCount());
   el('key-strip').innerHTML=keys.map(frame=>'<button class="motion-key-marker" data-key-frame="'+frame+'" style="left:'+frame/Math.max(1,frameCount()-1)*100+'%" title="'+frame+'F" aria-label="'+frame+'フレームへ"></button>').join('');
 }
 function showFile(index){
@@ -131,7 +132,7 @@ function frameInstances(){
   if(state.motion==='sequence'){
     const offset=state.timeline[Math.floor(state.frame)];if(!offset)return [];
     if(offset.phase===0)return [{p:body,key:'03',frame:offset.frame,x:offset.x,y:offset.y}];
-    if(offset.phase===1)return [manifest.character.deathMotion&&body.motions._soul&&offset.frame<body.motions._soul.frameCount?{p:body,key:'_soul',frame:offset.frame,x:offset.x,y:0}:null,soul&&offset.frame<soul.motions.soul.frameCount?{p:soul,key:'soul',frame:offset.frame,x:offset.x,y:-97}:null].filter(Boolean);
+    if(offset.phase===1)return [manifest.character.deathMotion&&body.motions._soul&&offset.frame<nativeDuration(body.motions._soul)?{p:body,key:'_soul',frame:offset.frame,x:offset.x,y:0}:null,soul&&offset.frame<nativeDuration(soul.motions.soul)?{p:soul,key:'soul',frame:offset.frame,x:offset.x,y:-97}:null].filter(Boolean);
     return [];
   }
   const p=state.motion==='soul'?soul:body;

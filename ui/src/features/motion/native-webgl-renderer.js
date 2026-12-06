@@ -1,4 +1,4 @@
-const TEXTURE_VERTEX_SHADER = `
+﻿const TEXTURE_VERTEX_SHADER = `
   attribute vec2 a_position;
   attribute vec2 a_uv;
   attribute float a_opacity;
@@ -100,9 +100,11 @@ export class NativeWebGLRenderer {
 
     for (let packetIndex = 0; packetIndex < packets.length; packetIndex += 1) {
       const packet = packets[packetIndex];
+      if (packet.opacity <= 0) continue;
+      const indexOffset = packetIndex * 6;
       let batch = batches.at(-1);
-      if (!batch || batch.blendMode !== packet.blendMode || batch.tintKey !== (packet.tintKey || "")) {
-        batch = { tintKey: packet.tintKey || "", tint: packet.tint || [1,1,1], blendMode: packet.blendMode, indexOffset: packetIndex * 6, indexCount: 0 };
+      if (!batch || batch.indexOffset + batch.indexCount !== indexOffset || batch.blendMode !== packet.blendMode || batch.tintKey !== (packet.tintKey || "")) {
+        batch = { tintKey: packet.tintKey || "", tint: packet.tint || [1,1,1], blendMode: packet.blendMode, indexOffset, indexCount: 0 };
         batches.push(batch);
       }
       batch.indexCount += 6;
@@ -164,10 +166,10 @@ export class NativeWebGLRenderer {
       const indexOffset = packetIndex * 6;
       this.indexData[indexOffset] = baseVertex;
       this.indexData[indexOffset + 1] = baseVertex + 1;
-      this.indexData[indexOffset + 2] = baseVertex + 2;
-      this.indexData[indexOffset + 3] = baseVertex;
-      this.indexData[indexOffset + 4] = baseVertex + 2;
-      this.indexData[indexOffset + 5] = baseVertex + 3;
+      this.indexData[indexOffset + 2] = baseVertex + 3;
+      this.indexData[indexOffset + 3] = baseVertex + 2;
+      this.indexData[indexOffset + 4] = baseVertex + 3;
+      this.indexData[indexOffset + 5] = baseVertex + 1;
     }
 
     // indexの並びはパーツ数に依存しないため、容量拡張時だけGPUへ転送する。

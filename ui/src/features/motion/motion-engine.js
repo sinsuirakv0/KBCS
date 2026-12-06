@@ -1,4 +1,4 @@
-const EXPECTED_HEADERS = {
+﻿const EXPECTED_HEADERS = {
   imgcut: ["[imgcut]"],
   model: ["[modelanim:model]", "[modelanim:model2]", "[mamodel]"],
   animation: ["[modelanim:animation]", "[modelanim:animation2]", "[maanim]"],
@@ -158,55 +158,46 @@ export function parseMaAnim(text) {
 
   let cursor = 3;
   const tracks = Array.from({ length: trackCount }, (_, index) => {
-    const header = readIntegerColumns(lines[cursor++] ?? "", 5, `maanim track #${index}`);
+    const header = readIntegerColumns(lines[cursor++] ?? "", 3, `maanim track #${index}`);
     const keyCount = readInteger(lines[cursor++] ?? "", `maanim track #${index} のキー数`);
     if (keyCount < 0) throw new Error(`maanim track #${index} のキー数が不正です`);
 
     const keys = Array.from({ length: keyCount }, (_, keyIndex) => {
-      const row = readIntegerColumns(lines[cursor++] ?? "", 4, `maanim track #${index} key #${keyIndex}`);
-      const [frame, value, easing, easingPower] = row.values;
+      const row = readIntegerColumns(lines[cursor++] ?? "", version < 1 ? 3 : 4, `maanim track #${index} key #${keyIndex}`);
+      const [frame, value, easing, easingPower = 0] = row.values;
       if (easing < 0 || easing > 3) {
         throw new Error(`maanim track #${index} key #${keyIndex} の補間 ${easing} はv15.5.0で未対応です`);
       }
       return { frame, value, easing, easingPower };
     });
 
-    const [partIndex, property, loop, min, max] = header.values;
-    const offset = normalizeKeyFrames(keys, loop);
+    const [partIndex, property, loop] = header.values;
     return {
       partIndex,
       property,
       loop,
-      min,
-      max,
       name: header.name,
       keys,
       firstFrame: keys[0]?.frame ?? 0,
       lastFrame: keys.at(-1)?.frame ?? 0,
-      offset,
     };
   });
 
-  const maxFrame = Math.max(1, ...tracks.map(getTrackMaxFrame));
-  return { version, tracks, maxFrame, frameCount: maxFrame + 1 };
-}
-
-// 公式と同じく、負の先頭キーまたは非単発トラックを0基準へ移す。
-function normalizeKeyFrames(keys, loop) {
-  if (keys.length === 0) return 0;
-  const offset = keys[0].frame < 0 || loop !== 1 ? -keys[0].frame : 0;
-  for (const key of keys) key.frame += offset;
-  return offset;
-}
-
-function getTrackMaxFrame(track) {
-  if (track.keys.length === 0) return 0;
-  if (track.loop !== -1) {
-    return track.loop > 1
-      ? track.firstFrame + (track.lastFrame - track.firstFrame) * track.loop - track.offset
-      : track.lastFrame - track.offset;
+  let lastKeyFrame = 0;
+  let finiteFrameCount = 0;
+  let hasInfiniteLoop = false;
+  for (const track of tracks) {
+    hasInfiniteLoop ||= track.loop === -1;
+    if (track.keys.length === 0) continue;
+    lastKeyFrame = Math.max(lastKeyFrame, track.lastFrame);
+    if (track.loop !== -1) {
+      const end = track.firstFrame + (track.lastFrame - track.firstFrame) * track.loop;
+      finiteFrameCount = Math.max(finiteFrameCount, end + 1);
+    }
   }
-  return track.lastFrame - Math.min(track.offset, 0);
+  // 一覧・再生用の表示期間はトラックの実際の周期と独立している。
+  const maxFrame = Math.max(1, lastKeyFrame, finiteFrameCount - 1);
+  return { version, tracks, lastKeyFrame, totalFrames: hasInfiniteLoop ? -1 : finiteFrameCount, maxFrame, frameCount: maxFrame + 1 };
 }
 
 export function createMotionProject({ image, imgcut, model, motions }) {
@@ -269,28 +260,28 @@ export function evaluateMotion(project, motionKey, frame, options = {}) {
 
   let parts;
   if (options.interpolate === true) {
-    const currentParts = evaluateIntegerPose(project, motion, currentFrame, playbackLoop);
+    const currentParts = evaluateIntegerPose(project, motion, currentFrame);
     if (!canInterpolate) {
       parts = currentParts;
     } else {
-      const nextParts = evaluateIntegerPose(project, motion, currentFrame + 1, playbackLoop);
+      const nextParts = evaluateIntegerPose(project, motion, currentFrame + 1);
       parts = interpolatePose(currentParts, nextParts, progress, project.model);
     }
     calculateInterpolatedTransforms(parts, project, options.facing ?? 1);
   } else {
-    parts = evaluateIntegerPose(project, motion, currentFrame, playbackLoop);
+    parts = evaluateIntegerPose(project, motion, currentFrame);
     calculateNativeTransforms(parts, project, options.facing ?? 1);
   }
 
   return parts.sort((left, right) => left.zOrder - right.zOrder);
 }
 
-function evaluateIntegerPose(project, motion, animationFrame, playbackLoop) {
+function evaluateIntegerPose(project, motion, animationFrame) {
   const { model } = project;
   const parts = model.parts.map(part => resetPart(part, model.parts.length, model));
 
   for (const track of motion.tracks) {
-    const trackFrame = resolveTrackFrame(track, animationFrame, motion.maxFrame, playbackLoop);
+    const trackFrame = resolveTrackFrame(track, animationFrame);
     const value = evaluateTrack(track, trackFrame);
     if (value !== undefined) applyProperty(parts[track.partIndex], track.property, value, parts, model);
   }
@@ -350,38 +341,28 @@ function positiveModulo(value, divisor) {
   return ((value % divisor) + divisor) % divisor;
 }
 
-function resolveTrackFrame(track, animationFrame, animationMaxFrame, playbackLoop) {
-  const { loop, firstFrame, lastFrame, offset } = track;
-  const loopLength = lastFrame - firstFrame;
-  const modulus = loop === -1 ? lastFrame : animationMaxFrame + 1;
-  const elapsed = animationFrame + offset;
-  let frame = elapsed;
-  if (playbackLoop) frame = modulus === 0 ? 0 : positiveModulo(elapsed, modulus);
-  else if (loop === -1 && elapsed >= lastFrame && loopLength !== 0) {
-    frame = firstFrame + positiveModulo(elapsed - firstFrame, loopLength);
+function resolveTrackFrame(track, frame) {
+  const { loop, firstFrame, lastFrame } = track;
+  const period = lastFrame - firstFrame;
+  if (frame < firstFrame || frame < lastFrame || period === 0) return frame;
+  const elapsed = frame - firstFrame;
+  if (loop === -1 || (loop > 0 && Math.trunc(elapsed / period) < loop)) {
+    return firstFrame + elapsed % period;
   }
-
-  if (loop > 0 && loopLength !== 0) {
-    if (frame > firstFrame + loop * loopLength) return lastFrame;
-    if (frame > firstFrame && frame < firstFrame + loop * loopLength) {
-      frame = firstFrame + positiveModulo(frame - firstFrame, loopLength);
-    } else if (frame >= firstFrame + loop * loopLength) {
-      frame = lastFrame;
-    }
-  }
-
-  return frame;
+  return lastFrame;
 }
 
 function evaluateTrack(track, frame) {
   const { keys } = track;
   if (keys.length === 0 || frame < keys[0].frame) return undefined;
+  const last = keys.at(-1);
+  if (keys[0].frame === last.frame) return keys[0].value;
+  if (frame >= last.frame) return last.value;
 
-  for (let index = 0; index < keys.length; index += 1) {
+  for (let index = 0; index + 1 < keys.length; index += 1) {
     const current = keys[index];
     const next = keys[index + 1];
-    if (frame === current.frame) return current.value;
-    if (!next || frame <= current.frame || frame >= next.frame) continue;
+    if (frame < current.frame || frame >= next.frame) continue;
 
     if (current.easing === 1) return current.value;
     if (current.easing === 3) return evaluateLagrange(keys, index, frame);
@@ -397,10 +378,30 @@ function evaluateTrack(track, frame) {
     const eased = power < 0
       ? Math.sqrt(1 - Math.pow(1 - progress, -power))
       : 1 - Math.sqrt(1 - Math.pow(progress, power));
-    return Math.trunc(current.value + (next.value - current.value) * eased);
+    return truncateFusedInterpolation(current.value, next.value - current.value, eased);
   }
 
-  return frame > keys.at(-1).frame ? keys.at(-1).value : undefined;
+  return 0;
+}
+
+const doubleBits = new DataView(new ArrayBuffer(8));
+
+function truncateFusedInterpolation(start, delta, weight) {
+  const product = delta * weight;
+  const sum = start + product;
+  // 整数境界から離れていれば二重丸めで切り捨て結果は変わらない。
+  if (weight === 0 || weight === 1 ||
+      Math.abs(sum - Math.round(sum)) > (Math.abs(start) + Math.abs(product)) * Number.EPSILON) {
+    return Math.trunc(sum) || 0;
+  }
+
+  // 倍精度の仮数に展開し、積和を厳密に求めてから一度だけ丸める。
+  doubleBits.setFloat64(0, weight);
+  const bits = doubleBits.getBigUint64(0);
+  const exponent = 1075 - Number(bits >> 52n);
+  const significand = (bits & ((1n << 52n) - 1n)) | (1n << 52n);
+  const exact = (BigInt(start) << BigInt(exponent)) + BigInt(delta) * significand;
+  return Math.trunc(Number(exact) * 2 ** -exponent) || 0;
 }
 
 function evaluateLagrange(keys, index, frame) {
@@ -434,12 +435,7 @@ function divideBigIntTowardZero(numerator, denominator) {
 
 function applyProperty(part, property, value, parts, model) {
   const base = part.base;
-  if (property === 0) {
-    const parentIndex = Math.trunc(value);
-    part.parent = isValidAnimatedParent(part, parentIndex, parts)
-      ? parentIndex
-      : part.index === 0 ? -1 : 0;
-  }
+  if (property === 0) part.parent = Math.trunc(value);
   else if (property === 1) part.id = Math.trunc(value);
   else if (property === 2) part.imageIndex = Math.trunc(value);
   else if (property === 3) {
@@ -468,35 +464,16 @@ function applyProperty(part, property, value, parts, model) {
   else if (property === 14) part.flipY = value === 0 ? 1 : -1;
 }
 
-function isValidAnimatedParent(part, parentIndex, parts) {
-  if (parentIndex < 0 || parentIndex >= parts.length || parentIndex === part.index) return false;
-  const visited = new Set([part.index]);
-  let currentIndex = parentIndex;
-  while (currentIndex >= 0) {
-    if (visited.has(currentIndex)) return false;
-    visited.add(currentIndex);
-    currentIndex = parts[currentIndex]?.parent ?? -1;
-  }
-  return true;
-}
-
-// 公式データでは発生しない循環でブラウザが停止しないよう、動的な親変更だけを安全化する。
+// 全トラック反映後の親グラフを検査し、根の -1 を保持する。
 function validateAnimatedParents(parts) {
   for (const part of parts) {
-    if (part.parent < -1 || part.parent >= parts.length || part.parent === part.index) {
-      part.parent = part.index === 0 ? -1 : 0;
-    }
-
+    let parent = part.parent;
     const visited = new Set([part.index]);
-    let parentIndex = part.parent;
-    while (parentIndex >= 0) {
-      if (visited.has(parentIndex)) {
-        part.parent = part.index === 0 ? -1 : 0;
-        break;
-      }
-      visited.add(parentIndex);
-      parentIndex = parts[parentIndex]?.parent ?? -1;
+    while (parent >= 0 && parent < parts.length && !visited.has(parent)) {
+      visited.add(parent);
+      parent = parts[parent].parent;
     }
+    if (parent !== -1) part.parent = part.index === 0 ? -1 : 0;
   }
 }
 
@@ -546,7 +523,7 @@ function calculatePartTransform(part, parent, project, facing, interpolated) {
     if (facing < 0) part.nativeScaleX = -part.nativeScaleX;
     part.nativeFlipX = part.flipX < 0;
     part.nativeFlipY = part.flipY < 0;
-    part.matrix = createTranslationMatrix(part.x, part.y);
+    part.matrix = createTranslationMatrix(part.x - part.base.x, part.y - part.base.y);
   } else {
     part.nativeScaleX = divide(
       divide(part.base.scaleX * part.scaleFactorX * parent.nativeScaleX, scaleUnit),
@@ -680,6 +657,7 @@ export function buildNativeDrawPackets(project, motionKey, frame, options = {}) 
     throw new Error("スプライトシートの寸法を取得できません");
   }
 
+  const externalAlpha = Math.trunc(Math.max(0, Math.min(1, alpha)) * 255);
   let blendMode = 0;
   const packets = [];
   for (const part of parts) {
@@ -690,12 +668,15 @@ export function buildNativeDrawPackets(project, motionKey, frame, options = {}) 
     const opacityByte = part.usesInterpolatedMath
       ? part.nativeOpacity * 255 / project.model.opacityUnit
       : nativeDivide(part.nativeOpacity * 255, project.model.opacityUnit);
-    if (opacityByte === 0) continue;
+    const finalAlpha = part.usesInterpolatedMath
+      ? opacityByte * externalAlpha / 255
+      : nativeDivide(opacityByte * externalAlpha, 255);
+    if (finalAlpha <= 0) continue;
 
     packets.push({
       partIndex: part.index,
       blendMode,
-      opacity: Math.max(0, Math.min(1, opacityByte / 255 * alpha)),
+      opacity: Math.max(0, Math.min(1, finalAlpha / 255)),
       positions: part.vertices.flatMap(vertex => [
         originX + (vertex.x - anchor.x) * scale,
         originY + (vertex.y - anchor.y) * scale,
