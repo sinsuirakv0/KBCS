@@ -147,7 +147,8 @@ Windows欄のCPU・メモリ・GPUは、普段の利用で動作を確認して�
 
 ## 開発とクレジット
 
-- [開発ガイドとCI成果物](docs/development.md) · [解析資料](research/README.md)
+- アプリ本体はRustとC++20、画面はHTML・CSS・JavaScriptで実装しています。
+- [開発ガイドとCI成果物](docs/development.md) · [公開解析資料](https://github.com/sinsuirakv0/KBCS/tree/native-reference)
 - 開発・メンテナンス [健康おじ（@sinsuirakv0）](https://github.com/sinsuirakv0)
 - コード生成には生成AIを使用しています。[OpenAI Codex（@codex）](https://github.com/codex)
 
