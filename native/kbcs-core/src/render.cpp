@@ -1,7 +1,9 @@
 ﻿#include "kbcs_core.h"
 #include "battle_camera.h"
+#include "arm_arithmetic.h"
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -14,30 +16,75 @@ extern "C" uint32_t kbcs_core_boss_effect_anchor(int32_t x,int32_t y,int32_t sca
 }
 
 namespace {
-using I = int64_t;
-I divide(I a,I b) { if (!b || (a==INT64_MIN && b==-1)) throw 1; return a/b; }
-I product(I a,I b) {
-  if (a && b && ((a>0 && b>0 && a>INT64_MAX/b) || (a<0 && b<0 && a<INT64_MAX/b) ||
-      (a>0 && b<0 && b<INT64_MIN/a) || (a<0 && b>0 && a<INT64_MIN/b))) throw 2;
-  return a*b;
-}
+using namespace kbcs::arm;
+
 I modulo(I n,I d) { return d ? (n%d+d)%d : 0; }
+
 int32_t integer(double value) {
   if (!std::isfinite(value) || value<INT32_MIN || value>INT32_MAX) throw 2;
   return int32_t(value);
 }
+
+// FCVTZSは0方向へ丸め、範囲外を飽和させ、NaNを0にする。
+Word fcvtzs(double value) {
+  if (std::isnan(value)) return 0;
+  return Word(std::clamp(value, double(INT32_MIN), double(INT32_MAX)));
+}
+
 struct Part {
-  std::array<I,13> base{},v{};
-  I factor_x,factor_y,factor_alpha,sx=0,sy=0,alpha=0;
+  std::array<Word,13> base{},v{};
+  Word factor_x,factor_y,factor_alpha,sx=0,sy=0,alpha=0;
   bool flip_x=false,flip_y=false,local_x=false,local_y=false,done=false,visible=false;
   std::array<float,6> matrix{};
-  std::array<int32_t,8> points{};
+  std::array<Word,8> points{};
 };
-std::array<int32_t,2> point(const Part &p,I x,I y) {
-  const auto &m=p.matrix;
-  return {integer(float(double(m[2])+double(float(m[1]*float(y)))+double(float(m[0]*float(x))))),
-          integer(float(double(m[5])+double(float(m[4]*float(y)))+double(float(m[3]*float(x)))))};
+
+#ifdef KBCS_POSE_VERIFY
+// 検証用ビルドでのみ、描画前の部品状態を比較器に渡す。
+thread_local int32_t *pose_witness = nullptr;
+#endif
+
+// 00467a10 / 00467b50: FMUL → FMADD → FADD の順に単精度へ丸める。
+float translate_row(const float *row, Word x, Word y) {
+  const float vertical = row[1] * float(y);
+  return row[2] + std::fma(row[0], float(x), vertical);
 }
+
+std::array<Word,2> point(const Part &p, Word x, Word y) {
+  return {fcvtzs(translate_row(p.matrix.data(), x, y)),
+          fcvtzs(translate_row(p.matrix.data() + 3, x, y))};
+}
+
+void rotate_part(Part &part, Word angle_unit, bool mirrored) {
+  // 0046e678–0046e690 と 0046dce4 / 0046dd1c の型変換と分岐。
+  float degrees = (float(part.v[10]) * 360.0f) / float(angle_unit);
+  if (mirrored) degrees = -degrees;
+  if (part.flip_x != part.flip_y) degrees = -degrees;
+  const double radians = (double(degrees) * 3.141592653589793) / 180.0;
+  const float sine = float(std::sin(radians)), cosine = float(std::cos(radians));
+  // 00467ab8–00467ad4: Y列の積を丸めてからX列の積と融合する。
+  for (size_t row : {0u, 3u}) {
+    const float x = part.matrix[row], y = part.matrix[row + 1];
+    part.matrix[row] = std::fma(x, cosine, sine * y);
+    part.matrix[row + 1] = std::fma(-x, sine, cosine * y);
+  }
+}
+
+Word local_coordinate(Word scale, Word coordinate, Word unit) {
+  return signed_divide(multiply(scale, coordinate), unit);
+}
+
+Word inherited_factor(Word base, Word factor, Word parent, Word unit) {
+  const I product = multiply_wide(I(base) * factor, parent);
+  return word(signed_divide(signed_divide(product, I(unit)), I(unit)));
+}
+
+std::array<Word,2> configuration_point(const Part &part, const KbcsPoseInput &input) {
+  return point(part,
+      local_coordinate(part.sx, subtract(input.config[2], part.v[6]), input.units[0]),
+      local_coordinate(part.sy, subtract(input.config[3], part.v[7]), input.units[0]));
+}
+
 bool valid_parent(const std::vector<Part> &parts,int index,I parent) {
   for (size_t depth=0;parent!=-1;++depth) {
     if (depth>=parts.size() || parent<0 || parent>=I(parts.size()) || parent==index) return false;
@@ -45,35 +92,40 @@ bool valid_parent(const std::vector<Part> &parts,int index,I parent) {
   }
   return true;
 }
-I track_value(const KbcsRenderKey *keys,int count,I frame,bool &active) {
-  active=count && frame>=I(keys[0].frame);
-  if (!active) return 0;
-  if (keys[0].frame==keys[count-1].frame) return keys[0].value;
-  if (frame>=I(keys[count-1].frame)) return keys[count-1].value;
-  for (int i=0;i<count;++i) {
-    const auto &a=keys[i]; const I first=I(a.frame);
-    if (i+1==count || frame<first || frame>=I(keys[i+1].frame)) continue;
-    const auto &b=keys[i+1];
-    if (a.easing==1) return a.value;
-    if (a.easing==0) return I(a.value)+divide(product(I(b.value)-a.value,frame-first),I(b.frame)-a.frame);
-    if (a.easing==2) {
-      const double t=double(frame-first)/double(I(b.frame)-a.frame);
-      const double eased=a.power<0 ? std::sqrt(1-std::pow(1-t,-double(a.power))) : 1-std::sqrt(1-std::pow(t,a.power));
-      return integer(std::fma(double(b.value)-a.value,eased,double(a.value)));
+Word track_value(const KbcsRenderKey *keys, int count, Word frame) {
+  if (keys[0].frame == keys[count - 1].frame) return keys[0].value;
+  if (frame == keys[count - 1].frame) return keys[count - 1].value;
+  for (int i = 0; i + 1 < count; ++i) {
+    const auto &a = keys[i], &b = keys[i + 1];
+    if (frame < a.frame || frame >= b.frame) continue;
+    if (a.easing == 1) return a.value;
+    const Word elapsed = subtract(frame, a.frame);
+    const Word span = subtract(b.frame, a.frame);
+    const Word delta = subtract(b.value, a.value);
+    if (a.easing == 0)
+      return add(a.value, signed_divide(multiply(delta, elapsed), span));
+    if (a.easing == 2) {
+      const double t = double(elapsed) / double(span);
+      const double eased = a.power < 0
+          ? std::sqrt(1 - std::pow(1 - t, double(subtract(0, a.power))))
+          : 1 - std::sqrt(1 - std::pow(t, double(a.power)));
+      return fcvtzs(std::fma(double(delta), eased, double(a.value)));
     }
-    if (a.easing!=3) throw 1;
-    int low=i,high=i;
-    while (low>0 && keys[low-1].easing==3) --low;
-    while (high<count-1) { ++high; if(keys[high].easing!=3) break; }
-    I sum=0;
-    for (int j=low;j<=high;++j) {
-      I value=product(keys[j].value,4096);
-      for (int k=low;k<=high;++k) if(k!=j)
-        value=divide(product(value,frame-I(keys[k].frame)),I(keys[j].frame)-keys[k].frame);
-      if ((value>0 && sum>INT64_MAX-value) || (value<0 && sum<INT64_MIN-value)) throw 2;
-      sum+=value;
+    if (a.easing != 3) return 0;
+    int low = i, high = i + 1;
+    while (low > 0 && keys[low - 1].easing == 3) --low;
+    while (high < count - 1 && keys[high].easing == 3) ++high;
+    uint64_t sum = 0;
+    for (int j = low; j <= high; ++j) {
+      I value = I(keys[j].value) * 4096;
+      for (int k = low; k <= high; ++k) {
+        if (k == j) continue;
+        value = signed_divide(multiply_wide(value, I(frame) - keys[k].frame),
+                              I(keys[j].frame) - keys[k].frame);
+      }
+      sum += uint64_t(value);
     }
-    return divide(sum,4096);
+    return word(std::bit_cast<I>(sum) / 4096);
   }
   return 0;
 }
@@ -87,17 +139,17 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       (key_count && !keys) || in->units[0]<=0 || in->units[1]<=0 || in->units[2]<=0 ||
       (in->facing!=1 && in->facing!=-1) || in->loop<0 || in->loop>1 || in->anchor<0 || in->anchor>2) return 1;
   try {
-    const I su=in->units[0],ou=in->units[2];
+    const Word su=in->units[0],ou=in->units[2];
     I maximum=1;
     for(int i=0;i<track_count;++i) {
       const auto &t=tracks[i];
-      if(t.part<0 || t.part>=count || t.property<0 || t.property>14 || t.first<0 || t.count<0 || t.first>I(key_count)-t.count) return 1;
+      if(t.first<0 || t.count<0 || t.first>I(key_count)-t.count) return 1;
       if(!t.count) continue;
       const auto *k=keys+t.first; const I first=k[0].frame,last=k[t.count-1].frame;
       maximum=std::max(maximum,last);
       if (t.loop!=-1) maximum=std::max(maximum,first+(last-first)*t.loop);
     }
-    const I frame=in->loop ? modulo(in->frame,maximum+1) : in->frame;
+    const Word frame=in->loop ? word(modulo(in->frame,maximum+1)) : in->frame;
     std::vector<Part> parts(size_t(count),Part{});
     for(int i=0;i<count;++i) {
       auto &p=parts[size_t(i)];
@@ -113,20 +165,24 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
     }
     for(int i=0;i<count;++i) if(!valid_parent(parts,i,parts[size_t(i)].v[0])) return 1;
     for(int i=0;i<track_count;++i) {
-      const auto &t=tracks[i];if(!t.count)continue;
+      const auto &t=tracks[i];
+      if(!t.count || t.part<0 || t.part>=count || t.property<0 || t.property>14) continue;
       const auto *k=keys+t.first;
-      const I first=k[0].frame,last=k[t.count-1].frame,period=last-first;
-      I at=frame;
-      if (frame>=first && frame>=last && period) {
-        const I elapsed=frame-first;
-        at=t.loop==-1 || (t.loop>0 && elapsed/period<t.loop) ? first+elapsed%period : last;
+      const Word first=k[0].frame,last=k[t.count-1].frame;
+      if (frame<first) continue;
+      Word at=frame;
+      if (frame>=last && last!=first) {
+        const Word elapsed=subtract(frame,first),period=subtract(last,first);
+        const Word iteration=signed_divide(elapsed,period);
+        at=t.loop==-1 || (t.loop>0 && iteration<t.loop)
+            ? add(subtract(elapsed,multiply(iteration,period)),first) : last;
       }
-      bool active=false; const I value=track_value(k,t.count,at,active);if(!active)continue;
+      const Word value=track_value(k,t.count,at);
       auto &p=parts[size_t(t.part)];const auto prop=t.property;
       if(prop==0)p.v[0]=value;
       else if(prop<=3)p.v[size_t(prop)]=value;
-      else if(prop<=7)p.v[size_t(prop)]=p.base[size_t(prop)]+value;
-      else if(prop==11)p.v[10]=p.base[10]+value;
+      else if(prop<=7)p.v[size_t(prop)]=add(p.base[size_t(prop)],value);
+      else if(prop==11)p.v[10]=add(p.base[10],value);
       else if(prop==8)p.factor_x=p.factor_y=value;
       else if(prop==9)p.factor_x=value;
       else if(prop==10)p.factor_y=value;
@@ -140,34 +196,35 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       bool progressed=false;
       for(auto &p:parts) {
         if(p.done || (p.v[0]>=0 && !parts[size_t(p.v[0])].done))continue;
-        p.sx=divide(product(p.base[8],p.factor_x),su);p.sy=divide(product(p.base[9],p.factor_y),su);p.alpha=divide(product(p.base[11],p.factor_alpha),ou);
         if(p.v[0]<0) {
-          p.sx*=in->facing;p.flip_x=p.local_x;p.flip_y=p.local_y;
-          // 0044af4c: 根は位置の加算値だけを使い、モデルの基礎位置を含めない。
-          p.matrix={1,0,float(p.v[4]-p.base[4]),0,1,float(p.v[5]-p.base[5])};
+          p.sx=local_coordinate(p.base[8],p.factor_x,su);
+          p.sy=local_coordinate(p.base[9],p.factor_y,su);
+          p.alpha=local_coordinate(p.base[11],p.factor_alpha,ou);
+          if(in->facing<0)p.sx=subtract(0,p.sx);
+          p.flip_x=p.local_x;p.flip_y=p.local_y;
+          // 0046e63c: 根の行列へ渡すのは位置加算の2成分。
+          p.matrix={1,0,float(subtract(p.v[4],p.base[4])),0,1,float(subtract(p.v[5],p.base[5]))};
         } else {
           const auto &parent=parts[size_t(p.v[0])];
-          p.sx=divide(divide(product(product(p.base[8],p.factor_x),parent.sx),su),su);
-          p.sy=divide(divide(product(product(p.base[9],p.factor_y),parent.sy),su),su);
-          p.alpha=divide(divide(product(product(p.base[11],p.factor_alpha),parent.alpha),ou),ou);
-          p.flip_x=p.local_x!=parent.flip_x;p.flip_y=p.local_y!=parent.flip_y;p.matrix=parent.matrix;
-          const float x=float(divide(product(parent.sx,p.v[4]),su)),y=float(divide(product(parent.sy,p.v[5]),su));
-          p.matrix[2]=float(double(parent.matrix[2])+double(float(parent.matrix[1]*y))+double(float(parent.matrix[0]*x)));
-          p.matrix[5]=float(double(parent.matrix[5])+double(float(parent.matrix[4]*y))+double(float(parent.matrix[3]*x)));
+          p.sx=inherited_factor(p.base[8],p.factor_x,parent.sx,su);
+          p.sy=inherited_factor(p.base[9],p.factor_y,parent.sy,su);
+          p.alpha=inherited_factor(p.base[11],p.factor_alpha,parent.alpha,ou);
+          p.flip_x=p.local_x!=parent.flip_x;p.flip_y=p.local_y!=parent.flip_y;
+          const Word x=local_coordinate(parent.sx,p.v[4],su),y=local_coordinate(parent.sy,p.v[5],su);
+          p.matrix=parent.matrix;
+          p.matrix[2]=translate_row(parent.matrix.data(),x,y);
+          p.matrix[5]=translate_row(parent.matrix.data()+3,x,y);
         }
-        if(p.local_x)p.sx=-p.sx;if(p.local_y)p.sy=-p.sy;
-        double angle=double(p.v[10])*6.283185307179586/double(in->units[1]);
-        if(in->facing<0)angle=-angle;if(p.flip_x!=p.flip_y)angle=-angle;
-        if(angle!=0) {
-          const float sn=float(std::sin(double(float(angle)))),cs=float(std::cos(double(float(angle))));const auto m=p.matrix;
-          p.matrix={float(float(sn*m[1])+float(m[0]*cs)),float(float(cs*m[1])-float(m[0]*sn)),m[2],
-                    float(float(sn*m[4])+float(m[3]*cs)),float(float(cs*m[4])-float(m[3]*sn)),m[5]};
-        }
+        if(p.local_x)p.sx=subtract(0,p.sx);
+        if(p.local_y)p.sy=subtract(0,p.sy);
+        rotate_part(p,in->units[1],in->facing<0);
         if(p.v[1]>=0 && p.v[2]>=0 && p.v[2]<cut_count) {
           const auto &cut=cuts[p.v[2]];
-          const I left=divide(product(-p.sx,p.v[6]),su),top=divide(product(-p.sy,p.v[7]),su);
-          const I right=left+divide(product(p.sx,cut.width),su),bottom=top+divide(product(p.sy,cut.height),su);
-          const std::array<std::array<I,2>,4> corners{{{left,top},{left,bottom},{right,bottom},{right,top}}};
+          const Word left=local_coordinate(subtract(0,p.sx),p.v[6],su);
+          const Word top=local_coordinate(subtract(0,p.sy),p.v[7],su);
+          const Word right=add(left,local_coordinate(p.sx,cut.width,su));
+          const Word bottom=add(top,local_coordinate(p.sy,cut.height,su));
+          const std::array<std::array<Word,2>,4> corners{{{left,top},{left,bottom},{right,bottom},{right,top}}};
           for(int j=0;j<4;++j){const auto v=point(p,corners[size_t(j)][0],corners[size_t(j)][1]);p.points[size_t(j)*2]=v[0];p.points[size_t(j)*2+1]=v[1];}
           p.visible=true;
         }
@@ -175,30 +232,46 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       }
       if(!progressed)return 1;
     }
+#ifdef KBCS_POSE_VERIFY
+    if (pose_witness) {
+      size_t i = 0;
+      for (const auto &p : parts) {
+        pose_witness[i++] = p.v[0];
+        pose_witness[i++] = p.sx;
+        pose_witness[i++] = p.sy;
+        pose_witness[i++] = p.alpha;
+        for (float component : p.matrix) pose_witness[i++] = std::bit_cast<Word>(component);
+      }
+    }
+#endif
     if(warp) {
       if(count<2)return 1;const auto &p=parts[1];
-      *warp={((float(p.base[8])*float(p.factor_x))/float(su))/float(su),integer(double(p.v[5])),integer(double(divide(product(p.alpha,255),ou)))};return 0;
+      *warp={((float(p.base[8])*float(p.factor_x))/float(su))/float(su),p.v[5],local_coordinate(p.alpha,255,ou)};return 0;
     }
     if(contact) {
       const int index=std::max(0,in->config[0]);if(index>=count)return 1;const auto &p=parts[size_t(index)];
       // 0044b854の0x4c/0x54は原点の基礎値/加算値。位置ではない。
-      const auto at=point(p,divide(product(I(in->config[2])-p.v[6],p.sx),su),divide(product(I(in->config[3])-p.v[7],p.sy),su));
+      const auto at=configuration_point(p,*in);
       std::copy(at.begin(),at.end(),contact);return 0;
     }
     std::array<int32_t,2> anchor{};
     if(in->anchor) {
       const int index=std::max(0,in->config[0]);if(index>=count)return 1;const auto &p=parts[size_t(index)];
-      anchor=point(p,divide(product(I(in->config[2])-p.v[6],p.sx),su),divide(product(I(in->config[3])-p.v[7],p.sy),su));
+      anchor=configuration_point(p,*in);
     }
     std::vector<int> order;for(int i=0;i<count;++i)order.push_back(i);
-    std::sort(order.begin(),order.end(),[&](int a,int b){return parts[size_t(a)].v[3]*count+a<parts[size_t(b)].v[3]*count+b;});
+    // 00470270–00470334: ZはW幅の符号付き値で、同じZでは部品番号順。
+    std::sort(order.begin(),order.end(),[&](int a,int b){
+      const Word za=parts[size_t(a)].v[3],zb=parts[size_t(b)].v[3];
+      return za==zb ? a<b : za<zb;
+    });
     std::vector<KbcsPosePacket> packets;int blend=0;
     for(int i:order) {
       const auto &p=parts[size_t(i)];if(!p.visible)continue;
       if(p.v[12]>=0 && p.v[12]<4)blend=int(p.v[12]);
-      const I alpha=divide(product(p.alpha,255),ou);if(!alpha)continue;
+      const Word alpha=local_coordinate(p.alpha,255,ou);if(!alpha)continue;
       KbcsPosePacket packet{i,int(p.v[2]),blend,std::clamp(double(alpha)/255.,0.,1.),{}};
-      for(size_t j=0;j<8;++j)packet.points[j]=integer(double(p.points[j])-anchor[j%2]);packets.push_back(packet);
+      for(size_t j=0;j<8;++j)packet.points[j]=subtract(p.points[j],anchor[j%2]);packets.push_back(packet);
     }
     std::copy(packets.begin(),packets.end(),output);*written=int32_t(packets.size());return 0;
   } catch(int code) { return uint32_t(code); } catch(...) { return 3; }
@@ -209,6 +282,16 @@ extern "C" uint32_t kbcs_core_pose(const KbcsPoseInput *in,const KbcsRenderPart 
  const KbcsRenderKey *keys,int32_t key_count,KbcsPosePacket *output,int32_t *written) {
  return pose(in,parts,count,cuts,cut_count,tracks,track_count,keys,key_count,output,written,nullptr);
 }
+#ifdef KBCS_POSE_VERIFY
+extern "C" uint32_t kbcs_verify_pose(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
+ const KbcsRenderCut *cuts,int32_t cut_count,const KbcsRenderTrack *tracks,int32_t track_count,
+ const KbcsRenderKey *keys,int32_t key_count,KbcsPosePacket *output,int32_t *written,int32_t *witness) {
+  pose_witness = witness;
+  const auto status = kbcs_core_pose(in,parts,count,cuts,cut_count,tracks,track_count,keys,key_count,output,written);
+  pose_witness = nullptr;
+  return status;
+}
+#endif
 extern "C" uint32_t kbcs_core_model_contact(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,int32_t *out) {
  if(!out)return 1;const KbcsRenderCut cut{};KbcsPosePacket packet{};int32_t written=0;
  return pose(in,parts,count,&cut,1,nullptr,0,nullptr,0,&packet,&written,out);

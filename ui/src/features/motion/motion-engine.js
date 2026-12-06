@@ -281,8 +281,8 @@ function evaluateIntegerPose(project, motion, animationFrame) {
   const parts = model.parts.map(part => resetPart(part, model.parts.length, model));
 
   for (const track of motion.tracks) {
-    const trackFrame = resolveTrackFrame(track, animationFrame);
-    const value = evaluateTrack(track, trackFrame);
+    if (!parts[track.partIndex]) continue;
+    const value = evaluateTrack(track, animationFrame);
     if (value !== undefined) applyProperty(parts[track.partIndex], track.property, value, parts, model);
   }
 
@@ -343,11 +343,12 @@ function positiveModulo(value, divisor) {
 
 function resolveTrackFrame(track, frame) {
   const { loop, firstFrame, lastFrame } = track;
-  const period = lastFrame - firstFrame;
-  if (frame < firstFrame || frame < lastFrame || period === 0) return frame;
-  const elapsed = frame - firstFrame;
-  if (loop === -1 || (loop > 0 && Math.trunc(elapsed / period) < loop)) {
-    return firstFrame + elapsed % period;
+  if (frame < lastFrame || lastFrame === firstFrame) return frame;
+  const period = (lastFrame - firstFrame) | 0;
+  const elapsed = (frame - firstFrame) | 0;
+  const cycles = (elapsed / period) | 0;
+  if (loop === -1 || (loop > 0 && cycles < loop)) {
+    return (firstFrame + elapsed - Math.imul(cycles, period)) | 0;
   }
   return lastFrame;
 }
@@ -355,9 +356,10 @@ function resolveTrackFrame(track, frame) {
 function evaluateTrack(track, frame) {
   const { keys } = track;
   if (keys.length === 0 || frame < keys[0].frame) return undefined;
+  frame = resolveTrackFrame(track, frame);
   const last = keys.at(-1);
   if (keys[0].frame === last.frame) return keys[0].value;
-  if (frame >= last.frame) return last.value;
+  if (frame === last.frame) return last.value;
 
   for (let index = 0; index + 1 < keys.length; index += 1) {
     const current = keys[index];
@@ -367,18 +369,20 @@ function evaluateTrack(track, frame) {
     if (current.easing === 1) return current.value;
     if (current.easing === 3) return evaluateLagrange(keys, index, frame);
 
-    const numerator = frame - current.frame;
-    const denominator = next.frame - current.frame;
+    const numerator = (frame - current.frame) | 0;
+    const denominator = (next.frame - current.frame) | 0;
+    const delta = (next.value - current.value) | 0;
     if (current.easing === 0) {
-      return current.value + nativeDivide((next.value - current.value) * numerator, denominator);
+      return (current.value + ((Math.imul(delta, numerator) / denominator) | 0)) | 0;
     }
+    if (current.easing !== 2) return 0;
 
     const progress = numerator / denominator;
     const power = current.easingPower;
     const eased = power < 0
-      ? Math.sqrt(1 - Math.pow(1 - progress, -power))
+      ? Math.sqrt(1 - Math.pow(1 - progress, (-power) | 0))
       : 1 - Math.sqrt(1 - Math.pow(progress, power));
-    return truncateFusedInterpolation(current.value, next.value - current.value, eased);
+    return truncateFusedInterpolation(current.value, delta, eased);
   }
 
   return 0;
@@ -386,22 +390,27 @@ function evaluateTrack(track, frame) {
 
 const doubleBits = new DataView(new ArrayBuffer(8));
 
+function truncateArmInteger(value) {
+  return Math.trunc(Math.max(-0x80000000, Math.min(0x7fffffff, value))) || 0;
+}
+
 function truncateFusedInterpolation(start, delta, weight) {
   const product = delta * weight;
   const sum = start + product;
   // 整数境界から離れていれば二重丸めで切り捨て結果は変わらない。
-  if (weight === 0 || weight === 1 ||
+  if (!Number.isFinite(sum) || Math.abs(weight) < 2 ** -87 || Math.abs(weight) >= 2 ** 53 || weight === 1 ||
       Math.abs(sum - Math.round(sum)) > (Math.abs(start) + Math.abs(product)) * Number.EPSILON) {
-    return Math.trunc(sum) || 0;
+    return truncateArmInteger(sum);
   }
 
   // 倍精度の仮数に展開し、積和を厳密に求めてから一度だけ丸める。
   doubleBits.setFloat64(0, weight);
   const bits = doubleBits.getBigUint64(0);
-  const exponent = 1075 - Number(bits >> 52n);
+  const exponent = 1075 - Number((bits >> 52n) & 0x7ffn);
   const significand = (bits & ((1n << 52n) - 1n)) | (1n << 52n);
-  const exact = (BigInt(start) << BigInt(exponent)) + BigInt(delta) * significand;
-  return Math.trunc(Number(exact) * 2 ** -exponent) || 0;
+  const signedDelta = weight < 0 ? -delta : delta;
+  const exact = (BigInt(start) << BigInt(exponent)) + BigInt(signedDelta) * significand;
+  return truncateArmInteger(Number(exact) * 2 ** -exponent);
 }
 
 function evaluateLagrange(keys, index, frame) {
@@ -419,18 +428,17 @@ function evaluateLagrange(keys, index, frame) {
     for (let other = low; other <= high; other += 1) {
       if (other === current) continue;
       value = divideBigIntTowardZero(
-        value * BigInt(frame - keys[other].frame),
+        BigInt.asIntN(64, value * BigInt(frame - keys[other].frame)),
         BigInt(keys[current].frame - keys[other].frame),
       );
     }
     sum += value;
   }
-  return Number(divideBigIntTowardZero(sum, 4096n));
+  return Number(BigInt.asIntN(32, BigInt.asIntN(64, sum) / 4096n));
 }
 
 function divideBigIntTowardZero(numerator, denominator) {
-  if (denominator === 0n) throw new Error("ラグランジュ補間のフレームが重複しています");
-  return numerator / denominator;
+  return denominator === 0n ? 0n : BigInt.asIntN(64, numerator / denominator);
 }
 
 function applyProperty(part, property, value, parts, model) {
@@ -441,25 +449,25 @@ function applyProperty(part, property, value, parts, model) {
   else if (property === 3) {
     part.zIndex = Math.trunc(value);
     part.zOrder = part.zIndex * parts.length + part.index;
-  } else if (property === 4) part.x = base.x + value;
-  else if (property === 5) part.y = base.y + value;
-  else if (property === 6) part.pivotX = base.pivotX + value;
-  else if (property === 7) part.pivotY = base.pivotY + value;
+  } else if (property === 4) part.x = (base.x + value) | 0;
+  else if (property === 5) part.y = (base.y + value) | 0;
+  else if (property === 6) part.pivotX = (base.pivotX + value) | 0;
+  else if (property === 7) part.pivotY = (base.pivotY + value) | 0;
   else if (property === 8) {
     part.scaleFactorX = value;
     part.scaleFactorY = value;
-    part.scaleX = nativeDivide(base.scaleX * value, model.scaleUnit);
-    part.scaleY = nativeDivide(base.scaleY * value, model.scaleUnit);
+    part.scaleX = scaleCoordinate(base.scaleX, value, model.scaleUnit, false);
+    part.scaleY = scaleCoordinate(base.scaleY, value, model.scaleUnit, false);
   } else if (property === 9) {
     part.scaleFactorX = value;
-    part.scaleX = nativeDivide(base.scaleX * value, model.scaleUnit);
+    part.scaleX = scaleCoordinate(base.scaleX, value, model.scaleUnit, false);
   } else if (property === 10) {
     part.scaleFactorY = value;
-    part.scaleY = nativeDivide(base.scaleY * value, model.scaleUnit);
-  } else if (property === 11) part.angle = base.angle + value;
+    part.scaleY = scaleCoordinate(base.scaleY, value, model.scaleUnit, false);
+  } else if (property === 11) part.angle = (base.angle + value) | 0;
   else if (property === 12) {
     part.opacityFactor = value;
-    part.opacity = nativeDivide(base.opacity * value, model.opacityUnit);
+    part.opacity = scaleCoordinate(base.opacity, value, model.opacityUnit, false);
   } else if (property === 13) part.flipX = value === 0 ? 1 : -1;
   else if (property === 14) part.flipY = value === 0 ? 1 : -1;
 }
@@ -512,55 +520,50 @@ function calculatePartTransform(part, parent, project, facing, interpolated) {
   const { model, imgcut } = project;
   const scaleUnit = model.scaleUnit;
   const opacityUnit = model.opacityUnit;
-  const divide = interpolated ? divideInterpolated : nativeDivide;
   const transform = interpolated ? transformInterpolatedPoint : transformPoint;
+  const scale = (factor, value, unit) => scaleCoordinate(factor, value, unit, interpolated);
+  const add = interpolated ? (a, b) => a + b : (a, b) => (a + b) | 0;
   part.usesInterpolatedMath = interpolated;
 
   if (!parent) {
-    part.nativeScaleX = divide(part.base.scaleX * part.scaleFactorX, scaleUnit);
-    part.nativeScaleY = divide(part.base.scaleY * part.scaleFactorY, scaleUnit);
-    part.nativeOpacity = divide(part.base.opacity * part.opacityFactor, opacityUnit);
-    if (facing < 0) part.nativeScaleX = -part.nativeScaleX;
+    part.nativeScaleX = scale(part.base.scaleX, part.scaleFactorX, scaleUnit);
+    part.nativeScaleY = scale(part.base.scaleY, part.scaleFactorY, scaleUnit);
+    part.nativeOpacity = scale(part.base.opacity, part.opacityFactor, opacityUnit);
+    if (facing < 0) part.nativeScaleX = add(0, -part.nativeScaleX);
     part.nativeFlipX = part.flipX < 0;
     part.nativeFlipY = part.flipY < 0;
-    part.matrix = createTranslationMatrix(part.x - part.base.x, part.y - part.base.y);
+    part.matrix = createTranslationMatrix(add(part.x, -part.base.x), add(part.y, -part.base.y));
   } else {
-    part.nativeScaleX = divide(
-      divide(part.base.scaleX * part.scaleFactorX * parent.nativeScaleX, scaleUnit),
-      scaleUnit,
-    );
-    part.nativeScaleY = divide(
-      divide(part.base.scaleY * part.scaleFactorY * parent.nativeScaleY, scaleUnit),
-      scaleUnit,
-    );
-    part.nativeOpacity = divide(
-      divide(part.base.opacity * part.opacityFactor * parent.nativeOpacity, opacityUnit),
-      opacityUnit,
-    );
+    part.nativeScaleX = inheritFactor(part.base.scaleX, part.scaleFactorX, parent.nativeScaleX, scaleUnit, interpolated);
+    part.nativeScaleY = inheritFactor(part.base.scaleY, part.scaleFactorY, parent.nativeScaleY, scaleUnit, interpolated);
+    part.nativeOpacity = inheritFactor(part.base.opacity, part.opacityFactor, parent.nativeOpacity, opacityUnit, interpolated);
     part.nativeFlipX = (part.flipX < 0) !== parent.nativeFlipX;
     part.nativeFlipY = (part.flipY < 0) !== parent.nativeFlipY;
     part.matrix = translateMatrix(
       parent.matrix,
-      divide(parent.nativeScaleX * part.x, scaleUnit),
-      divide(parent.nativeScaleY * part.y, scaleUnit),
+      scale(parent.nativeScaleX, part.x, scaleUnit),
+      scale(parent.nativeScaleY, part.y, scaleUnit),
+      interpolated,
     );
   }
 
-  if (part.flipX < 0) part.nativeScaleX = -part.nativeScaleX;
-  if (part.flipY < 0) part.nativeScaleY = -part.nativeScaleY;
+  if (part.flipX < 0) part.nativeScaleX = add(0, -part.nativeScaleX);
+  if (part.flipY < 0) part.nativeScaleY = add(0, -part.nativeScaleY);
 
-  let angle = part.angle * TWO_PI / model.angleUnit;
+  let angle = interpolated
+    ? Math.fround(part.angle * TWO_PI / model.angleUnit)
+    : Math.fround(Math.fround(Math.fround(part.angle) * 360) / Math.fround(model.angleUnit)) * Math.PI / 180;
   if (facing < 0) angle = -angle;
   if (part.nativeFlipX !== part.nativeFlipY) angle = -angle;
-  part.matrix = rotateMatrix(part.matrix, angle);
+  part.matrix = rotateMatrix(part.matrix, angle, interpolated);
 
   const cut = imgcut.cuts[part.imageIndex];
   if (!cut || part.id < 0 || part.imageIndex < 0) return;
 
-  const left = divide(-part.nativeScaleX * part.pivotX, scaleUnit);
-  const top = divide(-part.nativeScaleY * part.pivotY, scaleUnit);
-  const right = left + divide(part.nativeScaleX * cut.width, scaleUnit);
-  const bottom = top + divide(part.nativeScaleY * cut.height, scaleUnit);
+  const left = scale(-part.nativeScaleX, part.pivotX, scaleUnit);
+  const top = scale(-part.nativeScaleY, part.pivotY, scaleUnit);
+  const right = add(left, scale(part.nativeScaleX, cut.width, scaleUnit));
+  const bottom = add(top, scale(part.nativeScaleY, cut.height, scaleUnit));
   part.vertices = [
     transform(part.matrix, left, top),
     transform(part.matrix, left, bottom),
@@ -569,41 +572,75 @@ function calculatePartTransform(part, parent, project, facing, interpolated) {
   ];
 }
 
-function divideInterpolated(numerator, denominator) {
-  if (denominator === 0) throw new Error("0では除算できません");
-  return numerator / denominator;
+function scaleCoordinate(scale, coordinate, unit, interpolated) {
+  if (interpolated) return scale * coordinate / unit;
+  return (Math.imul(scale, coordinate) / unit) | 0;
+}
+
+function inheritFactor(base, factor, parent, unit, interpolated) {
+  const product = base * factor * parent;
+  if (interpolated) return product / unit / unit;
+  if (Number.isSafeInteger(product)) return Math.trunc(Math.trunc(product / unit) / unit) | 0;
+  const exact = BigInt.asIntN(64, BigInt(base) * BigInt(factor) * BigInt(parent));
+  return Number(BigInt.asIntN(32, exact / BigInt(unit) / BigInt(unit)));
 }
 
 function createTranslationMatrix(x, y) {
   return [1, 0, Math.fround(x), 0, 1, Math.fround(y)];
 }
 
-function translateMatrix(matrix, x, y) {
+// 2つの単精度値の積は倍精度で正確。和が単精度の中点に丸まった場合だけ誤差を補う。
+const floatBits = new DataView(new ArrayBuffer(4));
+
+function floatMultiplyAdd(a, b, c) {
+  const product = a * b;
+  const sum = product + c;
+  const rounded = Math.fround(sum);
+  if (sum === rounded || !Number.isFinite(rounded)) return rounded;
+  const cRounded = sum - product;
+  const error = (product - (sum - cRounded)) + (c - cRounded);
+  if (error === 0 || (error > 0) !== (sum > rounded)) return rounded;
+  floatBits.setFloat32(0, rounded);
+  const bits = floatBits.getUint32(0);
+  const step = rounded === 0 || (rounded > 0) === (sum > rounded) ? 1 : -1;
+  floatBits.setUint32(0, bits + step);
+  const adjacent = floatBits.getFloat32(0);
+  return (rounded + adjacent) / 2 === sum ? adjacent : rounded;
+}
+
+function translateRow(matrix, index, x, y) {
+  const product = Math.fround(matrix[index + 1] * Math.fround(y));
+  return Math.fround(matrix[index + 2] + floatMultiplyAdd(matrix[index], Math.fround(x), product));
+}
+
+function translateMatrix(matrix, x, y, interpolated) {
+  const point = interpolated ? transformInterpolatedPoint(matrix, x, y)
+    : { x: translateRow(matrix, 0, x, y), y: translateRow(matrix, 3, x, y) };
   const result = matrix.slice();
-  result[2] = Math.fround(matrix[2] + Math.fround(matrix[1] * y) + Math.fround(matrix[0] * x));
-  result[5] = Math.fround(matrix[5] + Math.fround(matrix[4] * y) + Math.fround(matrix[3] * x));
+  result[2] = point.x;
+  result[5] = point.y;
   return result;
 }
 
-function rotateMatrix(matrix, angle) {
-  if (angle === 0) return matrix;
-  const sine = Math.fround(Math.sin(Math.fround(angle)));
-  const cosine = Math.fround(Math.cos(Math.fround(angle)));
+function rotateMatrix(matrix, angle, interpolated) {
+  if (interpolated && angle === 0) return matrix;
+  const sine = Math.fround(Math.sin(angle)), cosine = Math.fround(Math.cos(angle));
   const [a, b, tx, c, d, ty] = matrix;
+  const combine = interpolated ? (x, y, z) => Math.fround(Math.fround(x * y) + z) : floatMultiplyAdd;
   return [
-    Math.fround(Math.fround(sine * b) + Math.fround(a * cosine)),
-    Math.fround(Math.fround(cosine * b) - Math.fround(a * sine)),
+    combine(a, cosine, Math.fround(sine * b)),
+    combine(-a, sine, Math.fround(cosine * b)),
     tx,
-    Math.fround(Math.fround(sine * d) + Math.fround(c * cosine)),
-    Math.fround(Math.fround(cosine * d) - Math.fround(c * sine)),
+    combine(c, cosine, Math.fround(sine * d)),
+    combine(-c, sine, Math.fround(cosine * d)),
     ty,
   ];
 }
 
 function transformPoint(matrix, x, y) {
   return {
-    x: Math.trunc(Math.fround(matrix[2] + Math.fround(matrix[1] * y) + Math.fround(matrix[0] * x))),
-    y: Math.trunc(Math.fround(matrix[5] + Math.fround(matrix[4] * y) + Math.fround(matrix[3] * x))),
+    x: truncateArmInteger(translateRow(matrix, 0, x, y)),
+    y: truncateArmInteger(translateRow(matrix, 3, x, y)),
   };
 }
 
@@ -620,10 +657,9 @@ function calculateModelAnchor(parts, model, configIndex = 0) {
   const targetIndex = config[0] < 0 ? 0 : config[0];
   const target = parts.find(part => part.index === targetIndex);
   if (!target?.matrix) return { x: 0, y: 0 };
-  const divide = target.usesInterpolatedMath ? divideInterpolated : nativeDivide;
   const transform = target.usesInterpolatedMath ? transformInterpolatedPoint : transformPoint;
-  const localX = divide((config[2] - target.pivotX) * target.nativeScaleX, model.scaleUnit);
-  const localY = divide((config[3] - target.pivotY) * target.nativeScaleY, model.scaleUnit);
+  const localX = scaleCoordinate(target.nativeScaleX, config[2] - target.pivotX, model.scaleUnit, target.usesInterpolatedMath);
+  const localY = scaleCoordinate(target.nativeScaleY, config[3] - target.pivotY, model.scaleUnit, target.usesInterpolatedMath);
   return transform(target.matrix, localX, localY);
 }
 
@@ -667,7 +703,7 @@ export function buildNativeDrawPackets(project, motionKey, frame, options = {}) 
     if (part.glow >= 0 && part.glow < 4) blendMode = part.glow;
     const opacityByte = part.usesInterpolatedMath
       ? part.nativeOpacity * 255 / project.model.opacityUnit
-      : nativeDivide(part.nativeOpacity * 255, project.model.opacityUnit);
+      : scaleCoordinate(part.nativeOpacity, 255, project.model.opacityUnit, false);
     const finalAlpha = part.usesInterpolatedMath
       ? opacityByte * externalAlpha / 255
       : nativeDivide(opacityByte * externalAlpha, 255);
