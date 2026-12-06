@@ -1,6 +1,7 @@
+use super::action::{self, ActionInput};
 use super::{catalog, cells, inputs, integer, native};
 use anyhow::{Context, Result, ensure};
-use kbcs_bridge::{actor, battle, production, render};
+use kbcs_bridge::{actor, battle, production};
 use kbcs_data::combos::Combo;
 use kbcs_data::{
     equipment, formations::Member, model::Form, store::Database, support::Precision,
@@ -397,15 +398,6 @@ pub(super) fn raw_attack(definition: &actor::Definition) -> [i32; 3] {
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct ActionInput {
-    seed: u32,
-    effects: u32,
-    #[serde(default)]
-    geometry_only: bool,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct DetailInput {
     build_id: String,
     unit_id: u32,
@@ -653,85 +645,16 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             price: unit_price(&definition, &member, if kind < 3 { kind } else { 1 }),
             definition,
         };
-        if let Some(action) = &input.action {
-            if !action.geometry_only {
-                let manifest = kbcs_data::motions::manifest(
-                    database,
-                    region,
-                    "unit",
-                    input.unit_id,
-                    form.index,
-                )?;
-                let clips = manifest["body"]["animations"]
-                    .as_array()
-                    .context("モーション一覧なし")?;
-                for (index, clip) in ["00", "01", "02"].into_iter().enumerate() {
-                    // 精霊など、原本に移動・待機がない個体でも攻撃の時計は取得する。
-                    if clip != "02" && !clips.iter().any(|entry| entry["key"] == clip) {
-                        continue;
-                    }
-                    let model = crate::motion_pose::resource_model(&manifest, "body", clip)?;
-                    [profile.motion.encoded[index], profile.motion.plain[index]] =
-                        native(model.clock_lengths())?;
-                }
+        if let Some(request) = &input.action {
+            if !request.geometry_only {
+                profile.motion = action::motion_clocks(database, region, ("unit", input.unit_id, form.index))?;
             }
-            let (waves, areas) = super::secondary_rules(&constants)?;
-            let result = native(battle::detail::action(
-                &profile,
-                &env,
-                &conditions,
-                &waves,
-                &areas,
-                action.seed,
-                action.effects,
-                action.geometry_only,
-            ))?;
-            let mut damage = Vec::new();
-            if action.geometry_only && result.geometry.hit_count > 0 {
-                let mut kinds = std::collections::BTreeSet::from([(0, 100)]);
-                kinds.extend(result.distribution_bands.iter().map(|entry| {
-                    let kind = match entry.band.kind {
-                        0 | 1 => 1,
-                        2 | 3 => 2,
-                        _ => 3,
-                    };
-                    (kind, entry.band.rate)
-                }));
-                for (kind, rate) in kinds {
-                    let (value, _) = native(battle::detail::estimate(
-                        &profile,
-                        &env,
-                        &conditions,
-                        &hit,
-                        [0, 0],
-                        [kind, rate],
-                        0,
-                    ))?;
-                    damage.push((kind, rate, value.selected));
-                }
-            }
-            let ground_y = if action.geometry_only {
-                let layout = native(render::layout(&render::SceneInput {
-                    width: 50_000.,
-                    center: 0.,
-                    zoom: 1.,
-                    cut_height: 1,
-                    castle: [0; 3],
-                    focus: 0,
-                    viewport_width: 960,
-                    battle_rows: 2,
-                }))?;
-                Some(
-                    layout.y_origin
-                        + (f64::from(result.position.origin_y) - layout.y_origin + layout.y_offset) * layout.zoom,
-                )
-            } else {
-                None
-            };
-            let mut response = serde_json::to_value(result)?;
-            response["groundY"] = json!(ground_y);
-            response["damage"] = json!(damage);
-            return Ok(response);
+            return action::response(&profile, &env, &conditions, &constants, request, |effect| {
+                let (value, _) = native(battle::detail::estimate(
+                    &profile, &env, &conditions, &hit, [0, 0], effect, 0,
+                ))?;
+                Ok(value.selected)
+            });
         }
         apply_price_combos(
             &mut profile.price,

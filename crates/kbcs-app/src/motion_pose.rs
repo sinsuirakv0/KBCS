@@ -95,7 +95,7 @@ fn frame_pose(
     input: &Input,
     frame: i32,
 ) -> Result<Vec<kbcs_bridge::render::Packet>> {
-    if input.battle && input.kind == "unit" {
+    if input.battle && matches!(input.kind.as_str(), "unit" | "enemy") {
         model.pose_config(frame, 0, input.facing)
     } else {
         model.pose(frame, false, !input.battle, input.facing)

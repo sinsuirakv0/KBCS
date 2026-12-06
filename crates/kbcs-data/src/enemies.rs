@@ -149,6 +149,18 @@ pub(crate) fn import(
     Ok(())
 }
 
+pub fn raw_cells(database: &Database, region: &str, id: u32) -> Result<Vec<String>> {
+    let raw: String = database.connection.query_row(
+        "SELECT raw_cells FROM enemy WHERE region=?1 AND id=?2",
+        params![region, id], |row| row.get(0),
+    )?;
+    Ok(serde_json::from_str(&raw)?)
+}
+
+pub fn is_castle(id: u32, marker: i32) -> bool {
+    marker > 0 || definitions().castles.contains(&id)
+}
+
 pub fn read(connection: &Connection, region: &str) -> Result<Vec<Enemy>> {
     let mut statement=connection.prepare("SELECT id,name,description,hp,knockbacks,speed,range,drop_amount,interval_raw,area,attack_cycle,animation_length,motion_path,icon_path,raw_cells FROM enemy WHERE region=? ORDER BY id")?;
     let records = statement.query_map([region], |row| {
@@ -287,9 +299,7 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
             .filter(|(column, _, _)| get(*column) > 0)
             .map(|(_, key, _)| key.clone())
             .collect();
-        if definitions.castles.contains(&enemy.id)
-            && !attributes.iter().any(|value| value == "base")
-        {
+        if is_castle(enemy.id, (get(49) > 0).into()) && !attributes.iter().any(|value| value == "base") {
             attributes.push("base".into());
         }
         let mut abilities = abilities(&enemy.raw);
@@ -301,17 +311,17 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
         }
         let foreswings: Vec<_> = enemy.attacks.iter().map(|hit| hit.foreswing).collect();
         let pre = foreswings.iter().flatten().copied().max();
-        let ranges: Vec<_> = if get(35) != 0 || get(36) != 0 {
-            enemy
-                .attacks
-                .iter()
-                .filter_map(|hit| hit.range)
-                .map(|[start, end]| [start.min(end), start.max(end)])
-                .collect()
-        } else {
-            Vec::new()
-        };
-        enemies.push(json!({"id":enemy.id,"name":enemy.name,"description":enemy.description,"hp":enemy.hp,"knockbacks":enemy.knockbacks,"speed":enemy.speed,"range":enemy.range,"drop":enemy.drop,"attackType":if enemy.area{"範囲"}else{"単体"},"attacks":enemy.attacks.iter().map(|hit|hit.damage).collect::<Vec<_>>(),"foreswings":foreswings,"abilityHits":enemy.attacks.iter().map(|hit|hit.ability_enabled).collect::<Vec<_>>(),"attackCycle":enemy.attack_cycle,"backswing":enemy.animation_length.zip(pre).map(|(length,pre)|length-pre),"attackInterval":enemy.interval_raw*2,"icon":enemy.icon_path,"ranges":ranges,"attributes":attributes,"species":definitions.species.iter().filter(|(column,_,_)|get(*column)>0).map(|(_,key,_)|key).collect::<Vec<_>>(),"abilities":abilities,"castleRange":if get(36)!=0{get(35)}else{enemy.range},"width":get(8),"attackLimit":get(50),"star":get(69),"invulnerable":get(49)!=0,"selfDestruct":get(52)==2,"soul":get(54),"deathMotion":get(63)!=0,"motion":null}));
+        let hit_ranges: Vec<_> = enemy
+            .attacks
+            .iter()
+            .map(|hit| {
+                hit.range
+                    .filter(|&range| range != [0, 0])
+                    .map(|[start, end]| [start.min(end), start.max(end)])
+            })
+            .collect();
+        let ranges: Vec<_> = hit_ranges.iter().flatten().copied().collect();
+        enemies.push(json!({"id":enemy.id,"name":enemy.name,"description":enemy.description,"hp":enemy.hp,"knockbacks":enemy.knockbacks,"speed":enemy.speed,"range":enemy.range,"drop":enemy.drop,"attackType":if enemy.area{"範囲"}else{"単体"},"attacks":enemy.attacks.iter().map(|hit|hit.damage).collect::<Vec<_>>(),"foreswings":foreswings,"abilityHits":enemy.attacks.iter().map(|hit|hit.ability_enabled).collect::<Vec<_>>(),"attackCycle":enemy.attack_cycle,"backswing":enemy.animation_length.zip(pre).map(|(length,pre)|length-pre),"attackInterval":enemy.interval_raw*2,"icon":enemy.icon_path,"ranges":ranges,"hitRanges":hit_ranges,"attributes":attributes,"species":definitions.species.iter().filter(|(column,_,_)|get(*column)>0).map(|(_,key,_)|key).collect::<Vec<_>>(),"abilities":abilities,"castleRange":if get(36)!=0{get(35)}else{enemy.range},"width":get(8),"attackLimit":get(50),"star":get(69),"invulnerable":get(49)!=0,"selfDestruct":get(52)==2,"soul":get(54),"deathMotion":get(63)!=0,"motion":null}));
     }
     let choices = |fields: &[Field]| {
         fields

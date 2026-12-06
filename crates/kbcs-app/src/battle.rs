@@ -26,6 +26,11 @@ use unit::{
 };
 #[cfg(not(target_os = "emscripten"))]
 pub(crate) use unit::detail;
+#[cfg(not(target_os = "emscripten"))]
+#[path = "battle_action.rs"]
+mod action;
+#[cfg(not(target_os = "emscripten"))]
+pub(crate) use action::enemy as enemy_action;
 
 #[cfg(not(target_os = "emscripten"))]
 #[derive(Deserialize)]

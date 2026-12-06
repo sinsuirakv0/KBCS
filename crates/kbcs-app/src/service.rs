@@ -915,6 +915,13 @@ impl Service {
                 &database, &self.region, serde_json::from_slice(body)?,
             )?));
         }
+        if path == "/api/enemy-detail-action" {
+            ensure!(method == "POST" && body.len() <= 4096, "敵詳細の計算入力が不正です");
+            let database = Database::open(&self.root, &self.region)?;
+            return Ok(Reply::json(crate::battle::enemy_action(
+                &database, &self.region, serde_json::from_slice(body)?,
+            )?));
+        }
         if path == "/api/calculate" {
             ensure!(method == "POST", "POSTが必要です");
             ensure!(body.len() <= 1_000_000, "計算入力が大きすぎます");
@@ -1402,10 +1409,16 @@ impl Service {
                 .transpose()?
                 .unwrap_or(0);
             let database = Database::open(&self.root, &self.region)?;
-            let logical = format!("Data/unit{:03}.csv", id + 1);
+            let enemy = url.query_pairs().any(|(key, value)| key == "kind" && value == "enemy");
+            let logical = if enemy { "Data/t_unit.csv".into() } else { format!("Data/unit{:03}.csv", id + 1) };
             let (original, kind, sha, bytes) = database.source(&logical)?;
+            let text = if enemy {
+                kbcs_data::enemies::raw_cells(&database, &self.region, id)?.join(",")
+            } else {
+                String::from_utf8_lossy(&bytes).into_owned()
+            };
             return Ok(Reply::json(
-                json!({"metadata":database.metadata()?,"logical":logical,"original":original,"sourceKind":kind,"sha256":sha,"text":String::from_utf8_lossy(&bytes)}),
+                json!({"metadata":database.metadata()?,"logical":logical,"original":original,"sourceKind":kind,"sha256":sha,"text":text}),
             ));
         }
         let name = if path.ends_with('/') {

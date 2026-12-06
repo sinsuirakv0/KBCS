@@ -102,6 +102,7 @@ uint32_t kbcs_core_unit_detail_action_position(const KbcsBattleProfile*,const Kb
 /* 抽選値0の判定帯と、発生位置の抽選範囲・向き・発動率・命中周期数。 */
 typedef struct {KbcsUnitActionBand band;int32_t positions,step,chance,repeats;} KbcsUnitActionDistributionBand;
 typedef void (*KbcsUnitActionDistributionSink)(void*,const KbcsUnitActionDistributionBand*);
+uint32_t kbcs_core_enemy_detail_damage(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsActorHitContext*,int32_t,int32_t,int32_t,int32_t (*)[3]);
 uint32_t kbcs_core_unit_detail_action_distribution(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,
  const KbcsActorWaveRules*,const KbcsActorAreaRules*,uint32_t,uint32_t,KbcsUnitActionGeometry*,KbcsUnitActionPosition*,
  KbcsUnitActionSink,KbcsUnitActionDistributionSink,void*);

@@ -42,11 +42,11 @@ int detailCycle(Context &ctx,int slot,const KbcsActorMotion &motion,int animatio
  return cycle;
 }
 
-int detailTableCycle(Context &ctx,int slot,int animation,int interval){
- const int hits=n_00a95b24(ctx,0,slot);
+int detailTableCycle(Context &ctx,int slot,int animation,int interval,int side=0){
+ const int hits=n_00a95b24(ctx,side,slot);
  if(!hits)return 0;
- int last=n_00a95bd0(ctx,0,slot,0);
- for(int hit=1;hit<hits;++hit)last=std::max(last,int(n_00a95bd0(ctx,0,slot,hit)));
+ int last=n_00a95bd0(ctx,side,slot,0);
+ for(int hit=1;hit<hits;++hit)last=std::max(last,int(n_00a95bd0(ctx,side,slot,hit)));
  const auto cycle=std::max(int64_t(animation),int64_t(last)+interval-1);
  if(cycle>INT32_MAX)throw AttackFailure{2};
  return int(cycle);
@@ -255,9 +255,9 @@ extern "C" uint32_t kbcs_core_unit_detail_estimate(const KbcsBattleProfile *prof
 }
 
 namespace {
-void actionDistribution(Context &context,int slot,int hitCount,const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules,
+void actionDistribution(Context &context,int side,int slot,int hitCount,const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules,
  KbcsUnitActionDistributionSink sink,void *user){
- const int origin=actorAt(context.actors,0,slot).words[3];
+ const int origin=actorAt(context.actors,side,slot).words[3];
  std::vector<KbcsUnitActionBand> bands;
  context.actionBands=&bands;
  const auto send=[&](KbcsUnitActionBand band,int positions,int step,int chance,int repeats){
@@ -268,9 +268,9 @@ void actionDistribution(Context &context,int slot,int hitCount,const KbcsActorWa
  const auto secondary=[](void*,KbcsActor (*)[51],uint32_t*,const KbcsActorSecondaryHit*,int32_t*)->uint32_t{return 0;};
  KbcsActorWaves waves{};KbcsActorWaveSegments segments{};
  for(int hit=0;hit<hitCount;++hit){
-  if(const int chance=secondaryChance(context,0,slot,hit,0);chance>0){
+  if(const int chance=secondaryChance(context,side,slot,hit,0);chance>0){
    // 単一の波を戦闘と同じ処理で進め、実際に判定が出る区間だけを取り出す。
-   auto &wave=waves.records[0];initializeWave(context,wave,0,slot,hit);
+   auto &wave=waves.records[0];initializeWave(context,wave,side,slot,hit);
    int sounds=0;
    while(wave.side||wave.state){
     advanceWaves(context,waves,segments,waveRules,sounds);
@@ -279,14 +279,14 @@ void actionDistribution(Context &context,int slot,int hitCount,const KbcsActorWa
    for(const auto &band:bands)send(band,1,1,chance,1);
    bands.clear();
   }
-  if(const int chance=secondaryChance(context,0,slot,hit,1);chance>0){
-   const auto placement=surgePlacement(context,0,slot);
-   KbcsActorSurge surge{};surge.x=placement.x;surge.hit=hit;surge.mini=miniSurge(context,0,slot);
-   const int repeats=n_00a989dc(context,0,slot);
+  if(const int chance=secondaryChance(context,side,slot,hit,1);chance>0){
+   const auto placement=surgePlacement(context,side,slot);
+   KbcsActorSurge surge{};surge.side=side;surge.x=placement.x;surge.hit=hit;surge.mini=miniSurge(context,side,slot);
+   const int repeats=n_00a989dc(context,side,slot);
    if(repeats>0)send(surgeBand(surge,context.read(0xc23e68,4),context.read(0xc23e78,4),0),placement.bound,placement.step,chance,repeats);
   }
-  if(const int chance=secondaryChance(context,0,slot,hit,2);chance>0){
-   const auto placement=explosionPlacement(context,0,slot);
+  if(const int chance=secondaryChance(context,side,slot,hit,2);chance>0){
+   const auto placement=explosionPlacement(context,side,slot);
    KbcsActorExplosion explosion{};explosion.x=placement.x;explosion.hit=hit;
    for(int phase=0;phase<3;++phase)for(int half=0;half<(phase?2:1);++half)
     send(explosionBand(explosion,areaRules,phase,half),placement.bound,placement.step,chance,1);
@@ -296,42 +296,74 @@ void actionDistribution(Context &context,int slot,int hitCount,const KbcsActorWa
 }
 }
 
+extern "C" uint32_t kbcs_core_enemy_detail_damage(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+ const KbcsActorHitContext *hit,int32_t flags,int32_t kind,int32_t rate,int32_t (*out)[3]){
+ if(!profile||!input||!hit||!out||profile->spawn.side!=1||flags<0||flags>7||kind<0||kind>3||rate<0||rate>100)return 1;
+ try{
+  auto env=*input;KbcsActor actors[2][51]{};uint32_t seed=1;
+  const int slot=detailSpawn(*profile,env,{},actors,seed),target=1;
+  ActorPool pool{actors,{},std::max(slot,target)+1};ActorPoolScope scope(pool);
+  auto &dummy=actors[0][target].words;dummy[0]=2;dummy[7]=dummy[8]=1000000000;dummy[240]=1;
+  Context ctx{profile->definition,env,actors,profile->spawn,seed};
+  auto &enemy=actors[1][slot].words;
+  if(flags&1){const int threshold=n_00a998cc(ctx,1,slot);if(threshold>0)enemy[8]=int32_t(int64_t(enemy[7])*threshold/100);}
+  auto context=*hit;context.effects.target_count=1;
+  KbcsActorClock clock{};
+  for(int i=0;i<3;++i)(*out)[i]=0;
+  for(int i=0;i<int(n_00a95b24(ctx,1,slot));++i){
+   const bool enabled=n_00a95f08(ctx,1,slot,i);
+   if(kind&&!enabled)continue;
+   KbcsActorSecondaryHit call{};call.attack_type=kind;call.hit.side=1;call.hit.slot=slot;call.hit.target=target;call.hit.hit=i;call.hit.rate=rate;
+   if(kind==1)call.hit.kind=n_00a97a14(ctx,1,slot)==1;
+   if(kind==2)call.hit.kind=int(miniSurge(ctx,1,slot))<<1;
+   call.hit.flags[0]=enabled&&(flags&2)&&n_00a9a0cc(ctx,1,slot)>0;
+   call.hit.flags[5]=enabled&&(flags&4)&&n_00a98658(ctx,1,slot)>0;
+   int ignored=0;(*out)[i]=detailHit(ctx,context,clock,call,slot,ignored,nullptr,nullptr);
+  }
+  return 0;
+ }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
+}
+
 extern "C" uint32_t kbcs_core_unit_detail_action_distribution(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
  const KbcsUnitDetailConditions *conditions,const KbcsActorWaveRules *waveRules,const KbcsActorAreaRules *areaRules,
  uint32_t seed,uint32_t enabled,KbcsUnitActionGeometry *geometry,KbcsUnitActionPosition *position,
  KbcsUnitActionSink frameSink,KbcsUnitActionDistributionSink distributionSink,void *user){
- if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!geometry||profile->spawn.side)return 1;
+ if(!profile||!input||!conditions||!waveRules||!areaRules||!seed||enabled>31||!geometry||profile->spawn.side<0||profile->spawn.side>1)return 1;
  try{
   auto env=*input;KbcsActor actors[2][51]{};
   const int slot=detailSpawn(*profile,env,*conditions,actors,seed);
   ActorPool pool{actors,{},slot+1};ActorPoolScope scope(pool);
-  auto &words=actors[0][slot].words;
+  const int side=profile->spawn.side,direction=side?1:-1;
+  auto &words=actors[side][slot].words;
   const int originX=words[3]/10,originY=words[4]/10+words[5]*4;
-  // 006dda04の敵側通常攻撃が使う味方の左端と右端。
-  if(position)*position={{words[14],words[15]},originY};
+  // 006dda04の通常攻撃が使う接触端。敵は原点から左へ引いた座標を使う。
+  if(position){
+   position->hurt_range[0]=-direction*words[14];position->hurt_range[1]=-direction*words[15];
+   position->origin_y=originY;
+  }
   const auto &motion=profile->motion;
   Context ctx{profile->definition,env,actors,profile->spawn,seed};
   KbcsUnitActionGeometry result{};
   result.range=words[13];
   // 006eb8c0の通常移動。味方は内部Xの負方向へ進む。
-  result.move_per_frame=-int32_t(n_00a943dc(ctx,0,slot));
-  result.castle_range=n_00a97f6c(ctx,0,slot,0)?int32_t(n_00a980b8(ctx,0,slot,0)):result.range;
-  result.hit_count=n_00a95b24(ctx,0,slot);
+  result.move_per_frame=direction*int32_t(n_00a943dc(ctx,side,slot));
+  result.castle_range=n_00a97f6c(ctx,side,slot,0)?int32_t(n_00a980b8(ctx,side,slot,0)):result.range;
+  result.hit_count=n_00a95b24(ctx,side,slot);
   for(int hit=0;hit<result.hit_count;++hit){
-   // 006dda04の味方側。相手の幅を加える前の接触座標を原点相対で返す。
-   const bool special=n_00a97f6c(ctx,0,slot,hit);
-   const int start=special?int32_t(n_00a980b8(ctx,0,slot,hit)):0;
-   const int end=special?start+int32_t(n_00a98224(ctx,0,slot,hit)):result.range;
-   result.ranges[hit][0]=-std::max(start,end);result.ranges[hit][1]=-std::min(start,end);
+   // 006dda04で相手の幅を加える前の接触座標を原点相対で返す。
+   const bool special=n_00a97f6c(ctx,side,slot,hit);
+   const int start=special?int32_t(n_00a980b8(ctx,side,slot,hit)):0;
+   const int end=special?start+int32_t(n_00a98224(ctx,side,slot,hit)):result.range;
+   result.ranges[hit][0]=std::min(direction*start,direction*end);result.ranges[hit][1]=std::max(direction*start,direction*end);
   }
   *geometry=result;
-  if(distributionSink&&result.hit_count)actionDistribution(ctx,slot,result.hit_count,*waveRules,*areaRules,distributionSink,user);
+  if(distributionSink&&result.hit_count)actionDistribution(ctx,side,slot,result.hit_count,*waveRules,*areaRules,distributionSink,user);
   if(!frameSink||!result.hit_count)return 0;
-  const int interval=n_00a95c2c(ctx,0,slot);
+  const int interval=n_00a95c2c(ctx,side,slot);
   const int animation=motion.encoded[2]==-1?motion.plain[2]:motion.encoded[2];
-  const int cycle=detailTableCycle(ctx,slot,animation,interval);
+  const int cycle=detailTableCycle(ctx,slot,animation,interval,side);
   // 命中対象を置かず、選択した攻撃を開始する。
-  n_00a94274(ctx,0,slot,2);n_00a9478c(ctx,0,slot,0);
+  n_00a94274(ctx,side,slot,2);n_00a9478c(ctx,side,slot,0);
   struct Preview {
    const KbcsActorEnvironment &env;
    uint32_t enabled;
@@ -354,9 +386,9 @@ extern "C" uint32_t kbcs_core_unit_detail_action_distribution(const KbcsBattlePr
   for(int frame=1;frame<100000;++frame){
    preview.hit=0;
    if(words[1]==2){
-    n_006d8584(ctx,0,0,slot);
-    if(words[1]!=2){n_00a94274(ctx,0,slot,1);n_00a9478c(ctx,0,slot,0);}
-   }else n_009f4688(ctx,0,0,0,slot);
+    if(side)n_006d8cf8(ctx,0,0,slot);else n_006d8584(ctx,0,0,slot);
+    if(words[1]!=2){n_00a94274(ctx,side,slot,1);n_00a9478c(ctx,side,slot,0);}
+   }else n_009f4688(ctx,0,0,side,slot);
    bands.clear();
    if(enabled){
     int sounds=0;

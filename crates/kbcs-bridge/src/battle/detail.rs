@@ -420,7 +420,28 @@ pub fn action(
     }
 }
 
+pub fn enemy_damage(
+    profile: &Profile,
+    environment: &actor::Environment,
+    hit: &actor::HitContext,
+    flags: i32,
+    [kind, rate]: [i32; 2],
+) -> Result<[i32; 3], u32> {
+    let mut damage = [0; 3];
+    let status = unsafe { kbcs_core_enemy_detail_damage(profile, environment, hit, flags, kind, rate, &mut damage) };
+    if status == 0 { Ok(damage) } else { Err(status) }
+}
+
 unsafe extern "C" {
+    fn kbcs_core_enemy_detail_damage(
+        profile: *const Profile,
+        environment: *const actor::Environment,
+        hit: *const actor::HitContext,
+        flags: i32,
+        kind: i32,
+        rate: i32,
+        out: *mut [i32; 3],
+    ) -> u32;
     fn kbcs_core_unit_detail_action_distribution(
         profile: *const Profile,
         environment: *const actor::Environment,
