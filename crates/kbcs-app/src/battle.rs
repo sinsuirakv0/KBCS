@@ -2042,7 +2042,7 @@ fn paint_packets(
     y: f64,
 ) -> Result<()> {
     for packet in packets {
-        if packet.opacity <= 0.0 {
+        if packet.opacity == 0.0 {
             continue;
         }
         let cut = asset
@@ -2056,6 +2056,8 @@ fn paint_packets(
             count: 4,
             blend: packet.blend,
             opacity: packet.opacity,
+            // テクスチャ描画へモーションの整数αを伝える。
+            colors: [0, 0, 0, 0, 1, 0],
             cut: [cut.x, cut.y, cut.width, cut.height],
             ..Default::default()
         };

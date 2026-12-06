@@ -114,8 +114,8 @@ pub fn frames(model: Arc<Model>, input: &Input) -> Result<Value> {
 
 pub fn packed_frames(model: Arc<Model>, input: &Input) -> Result<Vec<u8>> {
     validate_frames(input)?;
-    // KMP1、フレーム数、各フレームの番号と枚数に続き、頂点と分割IDを整数で送る。
-    let mut bytes = b"KMP1".to_vec();
+    // KMP2は頂点と分割IDに加え、符号付きαと実テクスチャ番号を送る。
+    let mut bytes = b"KMP2".to_vec();
     bytes.extend((input.frames.len() as u32).to_le_bytes());
     for &frame in &input.frames {
         let packets = frame_pose(&model, input, frame)?;
@@ -123,7 +123,7 @@ pub fn packed_frames(model: Arc<Model>, input: &Input) -> Result<Vec<u8>> {
         bytes.extend((packets.len() as u32).to_le_bytes());
         for packet in packets {
             let opacity = (packet.opacity * 255.).round() as i32;
-            for value in [packet.part, packet.cut, packet.blend, opacity]
+            for value in [packet.part, packet.cut, packet.blend, opacity, packet.texture]
                 .into_iter()
                 .chain(packet.points)
             {

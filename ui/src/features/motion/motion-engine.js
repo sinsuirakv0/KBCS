@@ -1,4 +1,4 @@
-﻿const EXPECTED_HEADERS = {
+const EXPECTED_HEADERS = {
   imgcut: ["[imgcut]"],
   model: ["[modelanim:model]", "[modelanim:model2]", "[mamodel]"],
   animation: ["[modelanim:animation]", "[modelanim:animation2]", "[maanim]"],
@@ -191,8 +191,8 @@ export function parseMaAnim(text) {
     if (track.keys.length === 0) continue;
     lastKeyFrame = Math.max(lastKeyFrame, track.lastFrame);
     if (track.loop !== -1) {
-      const end = track.firstFrame + (track.lastFrame - track.firstFrame) * track.loop;
-      finiteFrameCount = Math.max(finiteFrameCount, end + 1);
+      const end = (track.lastFrame + Math.imul(track.lastFrame - track.firstFrame, track.loop - 1)) | 0;
+      if (end >= finiteFrameCount) finiteFrameCount = (end + 1) | 0;
     }
   }
   // 一覧・再生用の表示期間はトラックの実際の周期と独立している。
@@ -200,8 +200,8 @@ export function parseMaAnim(text) {
   return { version, tracks, lastKeyFrame, totalFrames: hasInfiniteLoop ? -1 : finiteFrameCount, maxFrame, frameCount: maxFrame + 1 };
 }
 
-export function createMotionProject({ image, imgcut, model, motions }) {
-  if (!image || !imgcut || !model || !motions) {
+export function createMotionProject({ image, imgcut, model, motions, textures, directTexture, groupZero = false }) {
+  if ((!textures && (!image || !imgcut)) || !model || !motions) {
     throw new Error("モーションプロジェクトの必須データが不足しています");
   }
 
@@ -210,17 +210,10 @@ export function createMotionProject({ image, imgcut, model, motions }) {
       if (track.partIndex < 0 || track.partIndex >= model.parts.length) {
         throw new Error(`${key}: 存在しないパーツ #${track.partIndex} を参照しています`);
       }
-      if (track.property === 2) {
-        for (const animationKey of track.keys) {
-          if (animationKey.value < 0 || animationKey.value >= imgcut.cuts.length) {
-            throw new Error(`${key}: 存在しない分割画像 #${animationKey.value} を参照しています`);
-          }
-        }
-      }
     }
   }
 
-  return { image, imgcut, model, motions };
+  return { image, imgcut, model, motions, textures, directTexture, groupZero };
 }
 
 function resetPart(base, partCount, model) {
@@ -258,19 +251,31 @@ export function evaluateMotion(project, motionKey, frame, options = {}) {
     && progress > Number.EPSILON
     && (!playbackLoop || currentFrame < motion.maxFrame);
 
-  let parts;
+  let parts = evaluateIntegerPose(project, motion, currentFrame);
+  const facing = options.facing ?? 1;
   if (options.interpolate === true) {
-    const currentParts = evaluateIntegerPose(project, motion, currentFrame);
-    if (!canInterpolate) {
-      parts = currentParts;
-    } else {
-      const nextParts = evaluateIntegerPose(project, motion, currentFrame + 1);
-      parts = interpolatePose(currentParts, nextParts, progress, project.model);
+    if (canInterpolate) {
+      parts = interpolatePose(parts, evaluateIntegerPose(project, motion, currentFrame + 1), progress, project.model);
     }
-    calculateInterpolatedTransforms(parts, project, options.facing ?? 1);
+    calculateInterpolatedTransforms(parts, project, facing);
   } else {
-    parts = evaluateIntegerPose(project, motion, currentFrame);
-    calculateNativeTransforms(parts, project, options.facing ?? 1);
+    if (currentFrame > 0 && parts.some(part => part.id !== -1 && !partTexture(project, part)?.cut)) {
+      const end = motion.totalFrames >= 0 ? Math.min(currentFrame, motion.maxFrame) : currentFrame;
+      let previous;
+      for (let at = 0; at <= end; at += 1) {
+        parts = evaluateIntegerPose(project, motion, at);
+        if (previous) {
+          for (const part of parts) {
+            part.matrix = previous[part.index].matrix;
+            part.vertices = previous[part.index].vertices;
+          }
+        }
+        calculateNativeTransforms(parts, project, facing);
+        previous = parts;
+      }
+    } else {
+      calculateNativeTransforms(parts, project, facing);
+    }
   }
 
   return parts.sort((left, right) => left.zOrder - right.zOrder);
@@ -516,14 +521,28 @@ function calculateTransforms(parts, project, facing, interpolated) {
   }
 }
 
+function partTexture(project, part) {
+  if (part.id === -1) return undefined;
+  const texture = project.textures
+    ? project.textures[project.directTexture ?? (project.groupZero ? 0 : part.id)]
+    : part.id >= 0 ? project : undefined;
+  if (!texture) return undefined;
+  const { image } = texture;
+  const width = image?.naturalWidth || image?.width;
+  const height = image?.naturalHeight || image?.height;
+  const cut = texture.whole ? { x: 0, y: 0, width, height } : texture.imgcut?.cuts[part.imageIndex];
+  return { image, width, height, cut, whole: texture.whole === true };
+}
+
 function calculatePartTransform(part, parent, project, facing, interpolated) {
-  const { model, imgcut } = project;
+  const { model } = project;
   const scaleUnit = model.scaleUnit;
   const opacityUnit = model.opacityUnit;
   const transform = interpolated ? transformInterpolatedPoint : transformPoint;
   const scale = (factor, value, unit) => scaleCoordinate(factor, value, unit, interpolated);
   const add = interpolated ? (a, b) => a + b : (a, b) => (a + b) | 0;
   part.usesInterpolatedMath = interpolated;
+  const cut = partTexture(project, part)?.cut;
 
   if (!parent) {
     part.nativeScaleX = scale(part.base.scaleX, part.scaleFactorX, scaleUnit);
@@ -532,23 +551,25 @@ function calculatePartTransform(part, parent, project, facing, interpolated) {
     if (facing < 0) part.nativeScaleX = add(0, -part.nativeScaleX);
     part.nativeFlipX = part.flipX < 0;
     part.nativeFlipY = part.flipY < 0;
-    part.matrix = createTranslationMatrix(add(part.x, -part.base.x), add(part.y, -part.base.y));
   } else {
     part.nativeScaleX = inheritFactor(part.base.scaleX, part.scaleFactorX, parent.nativeScaleX, scaleUnit, interpolated);
     part.nativeScaleY = inheritFactor(part.base.scaleY, part.scaleFactorY, parent.nativeScaleY, scaleUnit, interpolated);
     part.nativeOpacity = inheritFactor(part.base.opacity, part.opacityFactor, parent.nativeOpacity, opacityUnit, interpolated);
     part.nativeFlipX = (part.flipX < 0) !== parent.nativeFlipX;
     part.nativeFlipY = (part.flipY < 0) !== parent.nativeFlipY;
-    part.matrix = translateMatrix(
-      parent.matrix,
-      scale(parent.nativeScaleX, part.x, scaleUnit),
-      scale(parent.nativeScaleY, part.y, scaleUnit),
-      interpolated,
-    );
   }
 
   if (part.flipX < 0) part.nativeScaleX = add(0, -part.nativeScaleX);
   if (part.flipY < 0) part.nativeScaleY = add(0, -part.nativeScaleY);
+  // 整数姿勢の無効cutは継承値まで更新し、以前の描画行列を保持する。
+  if (!interpolated && part.id !== -1 && !cut) {
+    part.matrix ??= [0, 0, 0, 0, 0, 0];
+    return;
+  }
+  part.matrix = parent
+    ? translateMatrix(parent.matrix, scale(parent.nativeScaleX, part.x, scaleUnit),
+      scale(parent.nativeScaleY, part.y, scaleUnit), interpolated)
+    : createTranslationMatrix(add(part.x, -part.base.x), add(part.y, -part.base.y));
 
   let angle = interpolated
     ? Math.fround(part.angle * TWO_PI / model.angleUnit)
@@ -557,8 +578,12 @@ function calculatePartTransform(part, parent, project, facing, interpolated) {
   if (part.nativeFlipX !== part.nativeFlipY) angle = -angle;
   part.matrix = rotateMatrix(part.matrix, angle, interpolated);
 
-  const cut = imgcut.cuts[part.imageIndex];
-  if (!cut || part.id < 0 || part.imageIndex < 0) return;
+  if (part.id === -1 && !interpolated) {
+    part.vertices = (part.vertices ?? Array.from({ length: 4 }, () => ({ x: 0, y: 0 })))
+      .map(({ x, y }) => transform(part.matrix, x, y));
+    return;
+  }
+  if (!cut) return;
 
   const left = scale(-part.nativeScaleX, part.pivotX, scaleUnit);
   const top = scale(-part.nativeScaleY, part.pivotY, scaleUnit);
@@ -687,32 +712,31 @@ export function buildNativeDrawPackets(project, motionKey, frame, options = {}) 
   } = options;
   const parts = evaluateMotion(project, motionKey, frame, { facing, interpolate, loop });
   const anchor = useModelAnchor ? calculateModelAnchor(parts, project.model) : { x: 0, y: 0 };
-  const imageWidth = project.image.naturalWidth || project.image.width;
-  const imageHeight = project.image.naturalHeight || project.image.height;
-  if (!(imageWidth > 0) || !(imageHeight > 0)) {
-    throw new Error("スプライトシートの寸法を取得できません");
-  }
-
   const externalAlpha = Math.trunc(Math.max(0, Math.min(1, alpha)) * 255);
   let blendMode = 0;
   const packets = [];
   for (const part of parts) {
-    if (!part.vertices) continue;
-    const cut = project.imgcut.cuts[part.imageIndex];
-    if (!cut) continue;
-    if (part.glow >= 0 && part.glow < 4) blendMode = part.glow;
+    const texture = partTexture(project, part);
+    if (texture && part.glow >= 0 && part.glow < 4) blendMode = part.glow;
+    if (!texture?.cut || !part.vertices) continue;
+    const { image, cut, width: imageWidth, height: imageHeight } = texture;
+    if (!(imageWidth > 0) || !(imageHeight > 0)) {
+      throw new Error("スプライトシートの寸法を取得できません");
+    }
     const opacityByte = part.usesInterpolatedMath
       ? part.nativeOpacity * 255 / project.model.opacityUnit
       : scaleCoordinate(part.nativeOpacity, 255, project.model.opacityUnit, false);
     const finalAlpha = part.usesInterpolatedMath
       ? opacityByte * externalAlpha / 255
-      : nativeDivide(opacityByte * externalAlpha, 255);
-    if (finalAlpha <= 0) continue;
+      : externalAlpha === 255 ? opacityByte : nativeDivide(Math.imul(opacityByte, externalAlpha), 255);
+    if (finalAlpha === 0) continue;
 
     packets.push({
       partIndex: part.index,
+      ...(project.textures && { image }),
       blendMode,
-      opacity: Math.max(0, Math.min(1, finalAlpha / 255)),
+      opacity: finalAlpha / 255,
+      rgbOpacity: part.usesInterpolatedMath ? finalAlpha / 255 : Math.fround(Math.imul(255, finalAlpha)) / 65025,
       positions: part.vertices.flatMap(vertex => [
         originX + (vertex.x - anchor.x) * scale,
         originY + (vertex.y - anchor.y) * scale,

@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 #include "battle_camera.h"
 #include "arm_arithmetic.h"
 #include <algorithm>
@@ -20,11 +20,6 @@ using namespace kbcs::arm;
 
 I modulo(I n,I d) { return d ? (n%d+d)%d : 0; }
 
-int32_t integer(double value) {
-  if (!std::isfinite(value) || value<INT32_MIN || value>INT32_MAX) throw 2;
-  return int32_t(value);
-}
-
 // FCVTZSは0方向へ丸め、範囲外を飽和させ、NaNを0にする。
 Word fcvtzs(double value) {
   if (std::isnan(value)) return 0;
@@ -34,6 +29,7 @@ Word fcvtzs(double value) {
 struct Part {
   std::array<Word,13> base{},v{};
   Word factor_x,factor_y,factor_alpha,sx=0,sy=0,alpha=0;
+  Word texture=-1,cut=-1;
   bool flip_x=false,flip_y=false,local_x=false,local_y=false,done=false,visible=false;
   std::array<float,6> matrix{};
   std::array<Word,8> points{};
@@ -42,6 +38,7 @@ struct Part {
 #ifdef KBCS_POSE_VERIFY
 // 検証用ビルドでのみ、描画前の部品状態を比較器に渡す。
 thread_local int32_t *pose_witness = nullptr;
+thread_local int32_t *track_witness = nullptr;
 #endif
 
 // 00467a10 / 00467b50: FMUL → FMADD → FADD の順に単精度へ丸める。
@@ -133,12 +130,23 @@ Word track_value(const KbcsRenderKey *keys, int count, Word frame) {
 
 static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t count,
     const KbcsRenderCut *cuts,int32_t cut_count,const KbcsRenderTrack *tracks,int32_t track_count,
-    const KbcsRenderKey *keys,int32_t key_count,KbcsPosePacket *output,int32_t *written,int32_t *contact,KbcsWarpPose *warp=nullptr) {
-  if (!in || !bases || !cuts || !output || !written || count<1 || count>4096 || cut_count<1 || cut_count>8192 ||
+    const KbcsRenderKey *keys,int32_t key_count,KbcsPosePacket *output,int32_t *written,int32_t *contact,
+    KbcsWarpPose *warp=nullptr,const KbcsPoseTextures *textures=nullptr,KbcsPoseGeometry *geometry=nullptr) {
+  if (!in || !bases || (!output && !contact && !warp) || (output && !written) || count<1 || count>4096 ||
+      cut_count<0 || cut_count>8192 || (cut_count && !cuts) || (!cuts && !textures && !contact && !warp) ||
       track_count<0 || track_count>32768 || key_count<0 || key_count>262144 || (track_count && !tracks) ||
       (key_count && !keys) || in->units[0]<=0 || in->units[1]<=0 || in->units[2]<=0 ||
       (in->facing!=1 && in->facing!=-1) || in->loop<0 || in->loop>1 || in->anchor<0 || in->anchor>2) return 1;
   try {
+    if (textures) {
+      if (!textures->textures || textures->count<1 || textures->count>4096 ||
+          textures->direct < -1 || textures->direct>=textures->count) return 1;
+      for (int i=0;i<textures->count;++i) {
+        const auto &texture=textures->textures[i];
+        if (texture.first_cut<0 || texture.cut_count<0 || texture.first_cut>I(cut_count)-texture.cut_count ||
+            (texture.whole && (texture.width<=0 || texture.height<=0))) return 1;
+      }
+    }
     const Word su=in->units[0],ou=in->units[2];
     I maximum=1;
     for(int i=0;i<track_count;++i) {
@@ -154,14 +162,22 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
     for(int i=0;i<count;++i) {
       auto &p=parts[size_t(i)];
       std::copy_n(bases[i].cells,13,p.base.begin());
-      if(i==0 && in->root_override) {
-        p.base[8]=integer(float(float(in->root[0]*double(su))*in->root[1]));
-        p.base[9]=integer(float(float(in->root[0]*double(su))*in->root[2]));
-        p.base[10]=integer(float(float(in->root[3]*double(in->units[1]))/360.));
-        p.base[11]=integer(float(float(in->root[4]*double(ou))/255.));
+      if(i==0 && in->root_override==1) {
+        const float scale=float(in->root[0])*float(su);
+        p.base[8]=fcvtzs(scale*float(in->root[1]));
+        p.base[9]=fcvtzs(scale*float(in->root[2]));
+        p.base[10]=fcvtzs((float(in->root[3])*float(in->units[1]))/360.0f);
+        p.base[11]=fcvtzs((float(in->root[4])*float(ou))/255.0f);
+      } else if(i==0 && in->root_override==2) {
+        // モデルの拡大率だけを書き換え、初期角度と不透明度は再量子化しない。
+        p.base[8]=local_coordinate(p.base[8],fcvtzs(in->root[0]),1000);
+        p.base[9]=local_coordinate(p.base[9],fcvtzs(in->root[1]),1000);
       }
       p.v=p.base;p.factor_x=su;p.factor_y=su;p.factor_alpha=ou;
-
+      if(geometry) {
+        std::copy_n(geometry[i].matrix,6,p.matrix.begin());
+        std::copy_n(geometry[i].points,8,p.points.begin());
+      }
     }
     for(int i=0;i<count;++i) if(!valid_parent(parts,i,parts[size_t(i)].v[0])) return 1;
     for(int i=0;i<track_count;++i) {
@@ -190,45 +206,84 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
       else if(prop==13)p.local_x=value!=0;
       else if(prop==14)p.local_y=value!=0;
     }
+#ifdef KBCS_POSE_VERIFY
+    if(track_witness) {
+      auto *out=track_witness;
+      for(const auto &p:parts) {
+        out=std::copy_n(p.v.begin(),8,out);
+        *out++=p.factor_x;*out++=p.factor_y;*out++=p.v[10];*out++=p.factor_alpha;
+        *out++=p.local_x;*out++=p.local_y;
+      }
+      return 0;
+    }
+#endif
     for(int i=0;i<count;++i) { auto &p=parts[size_t(i)];if(!valid_parent(parts,i,p.v[0]))p.v[0]=i==0?-1:0; }
     int complete=0;
     while(complete<count) {
       bool progressed=false;
       for(auto &p:parts) {
         if(p.done || (p.v[0]>=0 && !parts[size_t(p.v[0])].done))continue;
-        if(p.v[0]<0) {
+        p.done=true;++complete;progressed=true;
+        const auto *parent=p.v[0]<0 ? nullptr : &parts[size_t(p.v[0])];
+        if(!parent) {
           p.sx=local_coordinate(p.base[8],p.factor_x,su);
           p.sy=local_coordinate(p.base[9],p.factor_y,su);
           p.alpha=local_coordinate(p.base[11],p.factor_alpha,ou);
           if(in->facing<0)p.sx=subtract(0,p.sx);
           p.flip_x=p.local_x;p.flip_y=p.local_y;
-          // 0046e63c: 根の行列へ渡すのは位置加算の2成分。
-          p.matrix={1,0,float(subtract(p.v[4],p.base[4])),0,1,float(subtract(p.v[5],p.base[5]))};
         } else {
-          const auto &parent=parts[size_t(p.v[0])];
-          p.sx=inherited_factor(p.base[8],p.factor_x,parent.sx,su);
-          p.sy=inherited_factor(p.base[9],p.factor_y,parent.sy,su);
-          p.alpha=inherited_factor(p.base[11],p.factor_alpha,parent.alpha,ou);
-          p.flip_x=p.local_x!=parent.flip_x;p.flip_y=p.local_y!=parent.flip_y;
-          const Word x=local_coordinate(parent.sx,p.v[4],su),y=local_coordinate(parent.sy,p.v[5],su);
-          p.matrix=parent.matrix;
-          p.matrix[2]=translate_row(parent.matrix.data(),x,y);
-          p.matrix[5]=translate_row(parent.matrix.data()+3,x,y);
+          p.sx=inherited_factor(p.base[8],p.factor_x,parent->sx,su);
+          p.sy=inherited_factor(p.base[9],p.factor_y,parent->sy,su);
+          p.alpha=inherited_factor(p.base[11],p.factor_alpha,parent->alpha,ou);
+          p.flip_x=p.local_x!=parent->flip_x;p.flip_y=p.local_y!=parent->flip_y;
         }
         if(p.local_x)p.sx=subtract(0,p.sx);
         if(p.local_y)p.sy=subtract(0,p.sy);
-        rotate_part(p,in->units[1],in->facing<0);
-        if(p.v[1]>=0 && p.v[2]>=0 && p.v[2]<cut_count) {
-          const auto &cut=cuts[p.v[2]];
+        // 0046e2e8 / 0046e448 / 0046e4ac: 非描画グループは行列を更新し、無効cutは手前で戻る。
+        if(p.v[1]!=-1 && (cuts || textures)) {
+          Word width,height;
+          if(textures) {
+            const int index=textures->direct>=0 ? textures->direct : textures->group_zero ? 0 : p.v[1];
+            if(index<0 || index>=textures->count) continue;
+            const auto &texture=textures->textures[index];
+            p.texture=index;
+            if(texture.whole) {
+              width=texture.width;height=texture.height;
+            } else {
+              if(p.v[2]<0 || p.v[2]>=texture.cut_count) continue;
+              p.cut=texture.first_cut+p.v[2];
+              width=cuts[p.cut].width;height=cuts[p.cut].height;
+            }
+          } else {
+            if(p.v[1]<0) continue;
+            p.texture=0;
+            if(p.v[2]<0 || p.v[2]>=cut_count) continue;
+            p.cut=p.v[2];
+            width=cuts[p.cut].width;height=cuts[p.cut].height;
+          }
           const Word left=local_coordinate(subtract(0,p.sx),p.v[6],su);
           const Word top=local_coordinate(subtract(0,p.sy),p.v[7],su);
-          const Word right=add(left,local_coordinate(p.sx,cut.width,su));
-          const Word bottom=add(top,local_coordinate(p.sy,cut.height,su));
-          const std::array<std::array<Word,2>,4> corners{{{left,top},{left,bottom},{right,bottom},{right,top}}};
-          for(int j=0;j<4;++j){const auto v=point(p,corners[size_t(j)][0],corners[size_t(j)][1]);p.points[size_t(j)*2]=v[0];p.points[size_t(j)*2+1]=v[1];}
+          const Word right=add(left,local_coordinate(p.sx,width,su));
+          const Word bottom=add(top,local_coordinate(p.sy,height,su));
+          p.points={left,top,left,bottom,right,bottom,right,top};
           p.visible=true;
         }
-        p.done=true;++complete;progressed=true;
+        if(!parent) {
+          // 0046e63c: 根の行列へ渡すのは位置加算の2成分。
+          p.matrix={1,0,float(subtract(p.v[4],p.base[4])),0,1,float(subtract(p.v[5],p.base[5]))};
+        } else {
+          const Word x=local_coordinate(parent->sx,p.v[4],su),y=local_coordinate(parent->sy,p.v[5],su);
+          p.matrix=parent->matrix;
+          p.matrix[2]=translate_row(parent->matrix.data(),x,y);
+          p.matrix[5]=translate_row(parent->matrix.data()+3,x,y);
+        }
+        rotate_part(p,in->units[1],in->facing<0);
+        if (p.visible || p.v[1]==-1) {
+          for(size_t j=0;j<8;j+=2) {
+            const auto v=point(p,p.points[j],p.points[j+1]);
+            p.points[j]=v[0];p.points[j+1]=v[1];
+          }
+        }
       }
       if(!progressed)return 1;
     }
@@ -241,9 +296,18 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
         pose_witness[i++] = p.sy;
         pose_witness[i++] = p.alpha;
         for (float component : p.matrix) pose_witness[i++] = std::bit_cast<Word>(component);
+        for (Word component : p.points) pose_witness[i++] = component;
+        pose_witness[i++] = p.local_x | (p.flip_x << 8) | (p.local_y << 16) | (p.flip_y << 24);
+        pose_witness[i++] = p.v[1];
+        pose_witness[i++] = p.v[2];
+        pose_witness[i++] = local_coordinate(p.alpha,255,ou);
       }
     }
 #endif
+    if(geometry) for(int i=0;i<count;++i) {
+      std::copy(parts[i].matrix.begin(),parts[i].matrix.end(),geometry[i].matrix);
+      std::copy(parts[i].points.begin(),parts[i].points.end(),geometry[i].points);
+    }
     if(warp) {
       if(count<2)return 1;const auto &p=parts[1];
       *warp={((float(p.base[8])*float(p.factor_x))/float(su))/float(su),p.v[5],local_coordinate(p.alpha,255,ou)};return 0;
@@ -267,10 +331,11 @@ static uint32_t pose(const KbcsPoseInput *in,const KbcsRenderPart *bases,int32_t
     });
     std::vector<KbcsPosePacket> packets;int blend=0;
     for(int i:order) {
-      const auto &p=parts[size_t(i)];if(!p.visible)continue;
+      const auto &p=parts[size_t(i)];if(p.texture<0)continue;
+      // 0046e8f8はcutの妥当性やαを調べるより先に合成状態を更新する。
       if(p.v[12]>=0 && p.v[12]<4)blend=int(p.v[12]);
-      const Word alpha=local_coordinate(p.alpha,255,ou);if(!alpha)continue;
-      KbcsPosePacket packet{i,int(p.v[2]),blend,std::clamp(double(alpha)/255.,0.,1.),{}};
+      const Word alpha=local_coordinate(p.alpha,255,ou);if(!alpha || !p.visible)continue;
+      KbcsPosePacket packet{i,p.cut,blend,p.texture,double(alpha)/255.,{}};
       for(size_t j=0;j<8;++j)packet.points[j]=subtract(p.points[j],anchor[j%2]);packets.push_back(packet);
     }
     std::copy(packets.begin(),packets.end(),output);*written=int32_t(packets.size());return 0;
@@ -282,6 +347,13 @@ extern "C" uint32_t kbcs_core_pose(const KbcsPoseInput *in,const KbcsRenderPart 
  const KbcsRenderKey *keys,int32_t key_count,KbcsPosePacket *output,int32_t *written) {
  return pose(in,parts,count,cuts,cut_count,tracks,track_count,keys,key_count,output,written,nullptr);
 }
+
+extern "C" uint32_t kbcs_core_pose_textures(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
+ const KbcsRenderCut *cuts,int32_t cut_count,const KbcsRenderTrack *tracks,int32_t track_count,
+ const KbcsRenderKey *keys,int32_t key_count,const KbcsPoseTextures *textures,KbcsPoseGeometry *geometry,
+ KbcsPosePacket *output,int32_t *written) {
+  return pose(in,parts,count,cuts,cut_count,tracks,track_count,keys,key_count,output,written,nullptr,nullptr,textures,geometry);
+}
 #ifdef KBCS_POSE_VERIFY
 extern "C" uint32_t kbcs_verify_pose(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
  const KbcsRenderCut *cuts,int32_t cut_count,const KbcsRenderTrack *tracks,int32_t track_count,
@@ -291,29 +363,51 @@ extern "C" uint32_t kbcs_verify_pose(const KbcsPoseInput *in,const KbcsRenderPar
   pose_witness = nullptr;
   return status;
 }
+extern "C" uint32_t kbcs_verify_pose_textures(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
+ const KbcsRenderCut *cuts,int32_t cut_count,const KbcsRenderTrack *tracks,int32_t track_count,
+ const KbcsRenderKey *keys,int32_t key_count,const KbcsPoseTextures *textures,KbcsPoseGeometry *geometry,
+ KbcsPosePacket *output,int32_t *written,int32_t *witness) {
+  pose_witness = witness;
+  const auto status = kbcs_core_pose_textures(in,parts,count,cuts,cut_count,tracks,track_count,keys,key_count,textures,geometry,output,written);
+  pose_witness = nullptr;
+  return status;
+}
+extern "C" uint32_t kbcs_verify_tracks(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
+ const KbcsRenderTrack *tracks,int32_t track_count,const KbcsRenderKey *keys,int32_t key_count,int32_t *witness) {
+  int32_t unused;
+  track_witness=witness;
+  const auto status=pose(in,parts,count,nullptr,0,tracks,track_count,keys,key_count,nullptr,nullptr,&unused);
+  track_witness=nullptr;
+  return status;
+}
 #endif
 extern "C" uint32_t kbcs_core_model_contact(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,int32_t *out) {
- if(!out)return 1;const KbcsRenderCut cut{};KbcsPosePacket packet{};int32_t written=0;
- return pose(in,parts,count,&cut,1,nullptr,0,nullptr,0,&packet,&written,out);
+ return pose(in,parts,count,nullptr,0,nullptr,0,nullptr,0,nullptr,nullptr,out);
 }
 
 extern "C" uint32_t kbcs_core_pose_contact(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
  const KbcsRenderTrack *tracks,int32_t track_count,const KbcsRenderKey *keys,int32_t key_count,int32_t *out) {
- if(!out)return 1;const KbcsRenderCut cut{};KbcsPosePacket packet{};int32_t written=0;
- return pose(in,parts,count,&cut,1,tracks,track_count,keys,key_count,&packet,&written,out);
+ return pose(in,parts,count,nullptr,0,tracks,track_count,keys,key_count,nullptr,nullptr,out);
+}
+extern "C" uint32_t kbcs_core_pose_point(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,
+ const KbcsRenderCut *cuts,int32_t cut_count,const KbcsRenderTrack *tracks,int32_t track_count,
+ const KbcsRenderKey *keys,int32_t key_count,KbcsPoseGeometry *geometry,int32_t *out) {
+ return pose(in,parts,count,cuts,cut_count,tracks,track_count,keys,key_count,nullptr,nullptr,out,nullptr,nullptr,geometry);
 }
 extern "C" uint32_t kbcs_core_warp_pose(const KbcsPoseInput *in,const KbcsRenderPart *parts,int32_t count,const KbcsRenderTrack *tracks,int32_t track_count,const KbcsRenderKey *keys,int32_t key_count,KbcsWarpPose *out) {
- if(!out)return 1;const KbcsRenderCut cut{};KbcsPosePacket packet{};int32_t written=0;KbcsWarpPose result{};
- const auto code=pose(in,parts,count,&cut,1,tracks,track_count,keys,key_count,&packet,&written,nullptr,&result);if(!code)*out=result;return code;
+ return out ? pose(in,parts,count,nullptr,0,tracks,track_count,keys,key_count,nullptr,nullptr,nullptr,out) : 1;
 }
 extern "C" uint32_t kbcs_core_warp_packets(const KbcsWarpPose *warp,const int32_t anchor[4],const int32_t origin[2],const KbcsPosePacket *input,int32_t count,KbcsPosePacket *out){
- if(!warp||!anchor||!origin||count<0||count>4096||(!input&&count)||(!out&&count)||!std::isfinite(warp->scale)||std::abs(warp->scale)>100||warp->alpha<0||warp->alpha>255)return 1;
+ if(!warp||!anchor||!origin||count<0||count>4096||(!input&&count)||(!out&&count)||!std::isfinite(warp->scale))return 1;
  try{std::vector<KbcsPosePacket> result;result.reserve(count);
-  for(int i=0;i<count;++i){auto p=input[i];if(!std::isfinite(p.opacity)||p.opacity<0||p.opacity>1)return 1;
-   const int alpha=int(std::round(p.opacity*255.))*warp->alpha/255;p.opacity=double(alpha)/255.;
+  for(int i=0;i<count;++i){auto p=input[i];if(!std::isfinite(p.opacity))return 1;
+   const Word product=multiply(fcvtzs(std::round(p.opacity*255.)),warp->alpha);
+   // 0046c3f0–0046c3fc: W幅の積に254を足し、符号なしで509と比較する。
+   const Word alpha=uint32_t(add(product,254))>=509u ? signed_divide(product,Word(255)) : 0;
+   p.opacity=double(alpha)/255.;
    for(int j=0;j<8;j+=2){
-    p.points[j]=integer(float(std::fma(warp->scale,float(I(p.points[j])-anchor[2]),float(anchor[2]))+float(I(origin[0])-anchor[0])));
-    p.points[j+1]=integer(float(std::fma(warp->scale,float(I(p.points[j+1])-anchor[3]),float(anchor[3]))+float(I(origin[1])-anchor[3]+warp->y)));
+    p.points[j]=fcvtzs(std::fma(warp->scale,float(subtract(p.points[j],anchor[2])),float(anchor[2]))+float(subtract(origin[0],anchor[0])));
+    p.points[j+1]=fcvtzs(std::fma(warp->scale,float(subtract(p.points[j+1],anchor[3])),float(anchor[3]))+float(add(subtract(origin[1],anchor[3]),warp->y)));
    }result.push_back(p);
   }std::copy(result.begin(),result.end(),out);return 0;
  }catch(int code){return uint32_t(code);}catch(...){return 3;}

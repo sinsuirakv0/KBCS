@@ -140,15 +140,21 @@ typedef struct { int32_t part,property,loop,first,count; } KbcsRenderTrack;
 /* 0044beb4/0044bf2c。無限repeatの-1と、平文側の終端値を分ける。 */
 uint32_t kbcs_core_motion_lengths(const KbcsRenderTrack*,int32_t,const KbcsRenderKey*,int32_t,int32_t lengths[2]);
 typedef struct { int32_t units[3],frame,loop,anchor,facing,config[6],root_override; double root[5]; } KbcsPoseInput;
-typedef struct { int32_t part,cut,blend; double opacity; int32_t points[8]; } KbcsPosePacket;
+typedef struct { int32_t part,cut,blend,texture; double opacity; int32_t points[8]; } KbcsPosePacket;
+typedef struct { int32_t first_cut,cut_count,width,height,whole; } KbcsRenderTexture;
+typedef struct { const KbcsRenderTexture *textures; int32_t count,direct,group_zero; } KbcsPoseTextures;
+typedef struct { float matrix[6]; int32_t points[8]; } KbcsPoseGeometry;
 /* 006ddfb8 / 00448fa0。ワープ制御モデルの倍率・縦位置・透過率。 */
 typedef struct { float scale; int32_t y,alpha; } KbcsWarpPose;
 uint32_t kbcs_core_warp_pose(const KbcsPoseInput*,const KbcsRenderPart*,int32_t,const KbcsRenderTrack*,int32_t,const KbcsRenderKey*,int32_t,KbcsWarpPose*);
 uint32_t kbcs_core_warp_packets(const KbcsWarpPose*,const int32_t anchor[4],const int32_t origin[2],const KbcsPosePacket*,int32_t,KbcsPosePacket*);
 uint32_t kbcs_core_pose(const KbcsPoseInput*,const KbcsRenderPart*,int32_t,const KbcsRenderCut*,int32_t,const KbcsRenderTrack*,int32_t,const KbcsRenderKey*,int32_t,KbcsPosePacket*,int32_t*);
+// textureとgeometryは任意。geometryは部品数分の配列を呼出側が初期化・保持する。
+uint32_t kbcs_core_pose_textures(const KbcsPoseInput*,const KbcsRenderPart*,int32_t,const KbcsRenderCut*,int32_t,const KbcsRenderTrack*,int32_t,const KbcsRenderKey*,int32_t,const KbcsPoseTextures*,KbcsPoseGeometry*,KbcsPosePacket*,int32_t*);
 /* 0044b854の整数基準点。contactは初期姿勢、pose_contactは指定Fの姿勢。 */
 uint32_t kbcs_core_model_contact(const KbcsPoseInput*,const KbcsRenderPart*,int32_t,int32_t*);
 uint32_t kbcs_core_pose_contact(const KbcsPoseInput*,const KbcsRenderPart*,int32_t,const KbcsRenderTrack*,int32_t,const KbcsRenderKey*,int32_t,int32_t*);
+uint32_t kbcs_core_pose_point(const KbcsPoseInput*,const KbcsRenderPart*,int32_t,const KbcsRenderCut*,int32_t,const KbcsRenderTrack*,int32_t,const KbcsRenderKey*,int32_t,KbcsPoseGeometry*,int32_t*);
 // 背景・城の描画座標。UIや描画デバイスの状態を参照しない。
 typedef struct { double width,center,zoom; int32_t cut_height,castle[3],focus,viewport_width,battle_rows; } KbcsSceneInput;
 typedef struct { double width,center,zoom,minimum,top,bottom,enemy[4],player_x,viewport_width,y_origin,y_offset; } KbcsSceneLayout;

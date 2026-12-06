@@ -1,3 +1,4 @@
+import { motionAlpha } from "./native-webgl-renderer.js";
 import {parseImgCut,parseMaModel,parseMaAnim} from './motion-engine.js';
 
 export async function decodeMotionProject(resource,files,nativeRequest){
@@ -17,15 +18,18 @@ export async function decodeMotionProject(resource,files,nativeRequest){
 // 原本の姿勢評価は共通C++へ渡す。ここではGPU用のUVだけを対応付ける。
 function unpack(buffer){
   const words=new Int32Array(buffer),frames=new Map();
-  if(words[0]!==0x31504d4b||words[1]<1||words[1]>64)throw Error('姿勢データの形式が不正です。');
+  const hasTexture=words[0]===0x32504d4b;
+  if((!hasTexture&&words[0]!==0x31504d4b)||words[1]<1||words[1]>64)throw Error('姿勢データの形式が不正です。');
+  const header=hasTexture?5:4,stride=header+8;
   let at=2;
   for(let frame=0;frame<words[1];frame++){
     if(at+2>words.length)throw Error('姿勢データが途切れています。');
     const number=words[at++],count=words[at++];
-    if(count<0||at+count*12>words.length)throw Error('姿勢データが途切れています。');
+    if(count<0||at+count*stride>words.length)throw Error('姿勢データが途切れています。');
     const packets=[];
-    for(let part=0;part<count;part++,at+=12){
-      packets.push({part:words[at],cut:words[at+1],blend:words[at+2],opacity:words[at+3]/255,points:words.subarray(at+4,at+12)});
+    for(let part=0;part<count;part++,at+=stride){
+      packets.push({part:words[at],cut:words[at+1],blend:words[at+2],opacity:words[at+3]/255,
+        texture:hasTexture?words[at+4]:0,points:words.subarray(at+header,at+stride)});
     }
     frames.set(number,packets);
   }
@@ -57,12 +61,21 @@ export function prefetchMotionPose(project,clip,frame,facing=1){
 }
 
 function texturePackets(project,packets){
-  const width=project.image.naturalWidth,height=project.image.naturalHeight;
-  const uv=project.nativeUv??=project.imgcut.cuts.map(cut=>[
+  const images=project.textures??[project.image];
+  const uv=project.nativeUv??=images.map(image=>project.imgcut.cuts.map(cut=>cutUv(cut,image)));
+  return packets.map(packet=>{
+    const texture=packet.texture??0;
+    return {partIndex:packet.part,blendMode:packet.blend,...motionAlpha(packet.opacity),positions:packet.points,
+      image:images[texture],uvs:packet.cut<0?[0,0,0,1,1,1,1,0]:uv[texture][packet.cut]};
+  });
+}
+
+function cutUv(cut,image){
+  const width=image.naturalWidth,height=image.naturalHeight;
+  return [
     cut.x/width,cut.y/height,cut.x/width,(cut.y+cut.height)/height,
     (cut.x+cut.width)/width,(cut.y+cut.height)/height,(cut.x+cut.width)/width,cut.y/height,
-  ]);
-  return packets.map(packet=>({partIndex:packet.part,blendMode:packet.blend,opacity:packet.opacity,positions:packet.points,uvs:uv[packet.cut]}));
+  ];
 }
 
 export function cachedNativePackets(project,clip,frame,facing=1){

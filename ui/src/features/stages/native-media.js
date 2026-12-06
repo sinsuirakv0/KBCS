@@ -1,5 +1,5 @@
 import {createAudioPreview,fetchAudioBlob} from '../../shared/browser/audio-preview.js';
-import {NativeWebGLRenderer} from '../motion/native-webgl-renderer.js';
+import {NativeWebGLRenderer,motionAlpha} from '../motion/native-webgl-renderer.js';
 import {escapeHtml as esc} from '../../shared/game/database-view.js';
 import {saveCanvasImage} from '../../shared/browser/capture.js';
 import {initializeSceneGestures} from './scene-controls.js';
@@ -70,7 +70,8 @@ function drawStageCommands(active,commands,textureFor,projectPoint,clip=false){
     const [x,y,rawWidth,rawHeight]=command.cut,w=command.texture===-1||rawWidth<0?width:rawWidth,h=command.texture===-1||rawHeight<0?height:rawHeight;
     if(texture!==batchTexture||batch.length>=16000){flush();batchTexture=texture;}
     const tint=command.texture>=0&&command.colors[3]===1?Array.from(command.colors.slice(0,3),v=>v/255):null;
-    batch.push({tint,tintKey:tint?.join(),blendMode:command.blend,opacity:command.opacity,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
+    const alpha=command.texture>=0&&command.colors[4]===1?motionAlpha(command.opacity):{opacity:command.opacity};
+    batch.push({tint,tintKey:tint?.join(),blendMode:command.blend,...alpha,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
   }
   flush();
 }

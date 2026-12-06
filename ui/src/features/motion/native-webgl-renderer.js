@@ -2,27 +2,31 @@
   attribute vec2 a_position;
   attribute vec2 a_uv;
   attribute float a_opacity;
+  attribute float a_rgbOpacity;
   uniform vec2 u_resolution;
   varying vec2 v_uv;
   varying float v_opacity;
+  varying float v_rgbOpacity;
 
   void main() {
     vec2 clip = a_position / u_resolution * 2.0 - 1.0;
     gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0);
     v_uv = a_uv;
     v_opacity = a_opacity;
+    v_rgbOpacity = a_rgbOpacity;
   }
 `;
 
 const TEXTURE_FRAGMENT_SHADER = `
-  precision mediump float;
+  precision highp float;
   uniform sampler2D u_texture;
   uniform vec3 u_tint;
   varying vec2 v_uv;
   varying float v_opacity;
+  varying float v_rgbOpacity;
 
   void main() {
-    gl_FragColor = texture2D(u_texture, v_uv) * v_opacity * vec4(u_tint, 1.0);
+    gl_FragColor = texture2D(u_texture, v_uv) * vec4(v_rgbOpacity * u_tint, v_opacity);
   }
 `;
 
@@ -46,6 +50,12 @@ const COLOR_FRAGMENT_SHADER = `
 `;
 
 const PREVIEW_BACKGROUND = [46 / 255, 49 / 255, 58 / 255, 1];
+
+// 0046c5a0は白のRGBと透明度を別々の整数値から正規化する。
+export function motionAlpha(opacity) {
+  const alpha = Math.round(opacity * 255);
+  return { opacity: Math.fround(alpha) / 255, rgbOpacity: Math.fround(Math.imul(255, alpha)) / 65025 };
+}
 
 export class NativeWebGLRenderer {
   constructor(canvas, options = {}) {
@@ -93,30 +103,31 @@ export class NativeWebGLRenderer {
     }
 
     const gl = this.gl;
-    const texture = this.getTexture(image);
     this.ensurePacketCapacity(packets.length);
     const vertices = this.vertexData;
     const batches = [];
 
     for (let packetIndex = 0; packetIndex < packets.length; packetIndex += 1) {
       const packet = packets[packetIndex];
-      if (packet.opacity <= 0) continue;
+      if (packet.opacity === 0) continue;
       const indexOffset = packetIndex * 6;
+      const source = packet.image ?? image;
       let batch = batches.at(-1);
-      if (!batch || batch.indexOffset + batch.indexCount !== indexOffset || batch.blendMode !== packet.blendMode || batch.tintKey !== (packet.tintKey || "")) {
-        batch = { tintKey: packet.tintKey || "", tint: packet.tint || [1,1,1], blendMode: packet.blendMode, indexOffset, indexCount: 0 };
+      if (!batch || batch.source !== source || batch.indexOffset + batch.indexCount !== indexOffset || batch.blendMode !== packet.blendMode || batch.tintKey !== (packet.tintKey || "")) {
+        batch = { source, tintKey: packet.tintKey || "", tint: packet.tint || [1,1,1], blendMode: packet.blendMode, indexOffset, indexCount: 0 };
         batches.push(batch);
       }
       batch.indexCount += 6;
 
-      const vertexOffset = packetIndex * 20;
+      const vertexOffset = packetIndex * 24;
       for (let vertexIndex = 0; vertexIndex < 4; vertexIndex += 1) {
-        const offset = vertexOffset + vertexIndex * 5;
+        const offset = vertexOffset + vertexIndex * 6;
         vertices[offset] = x + packet.positions[vertexIndex * 2] * zoom;
         vertices[offset + 1] = y + packet.positions[vertexIndex * 2 + 1] * zoom;
         vertices[offset + 2] = packet.uvs[vertexIndex * 2];
         vertices[offset + 3] = packet.uvs[vertexIndex * 2 + 1];
         vertices[offset + 4] = packet.opacity;
+        vertices[offset + 5] = packet.rgbOpacity ?? packet.opacity;
       }
     }
 
@@ -124,23 +135,25 @@ export class NativeWebGLRenderer {
     gl.uniform2f(this.textureProgram.resolution, this.logicalWidth, this.logicalHeight);
     gl.uniform1i(this.textureProgram.texture, 0);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.vertexBuffer);
     gl.bufferData(
       gl.ARRAY_BUFFER,
-      vertices.subarray(0, packets.length * 20),
+      vertices.subarray(0, packets.length * 24),
       gl.DYNAMIC_DRAW,
     );
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.indexBuffer);
 
     gl.enableVertexAttribArray(this.textureProgram.position);
-    gl.vertexAttribPointer(this.textureProgram.position, 2, gl.FLOAT, false, 20, 0);
+    gl.vertexAttribPointer(this.textureProgram.position, 2, gl.FLOAT, false, 24, 0);
     gl.enableVertexAttribArray(this.textureProgram.uv);
-    gl.vertexAttribPointer(this.textureProgram.uv, 2, gl.FLOAT, false, 20, 8);
+    gl.vertexAttribPointer(this.textureProgram.uv, 2, gl.FLOAT, false, 24, 8);
     gl.enableVertexAttribArray(this.textureProgram.opacity);
-    gl.vertexAttribPointer(this.textureProgram.opacity, 1, gl.FLOAT, false, 20, 16);
+    gl.vertexAttribPointer(this.textureProgram.opacity, 1, gl.FLOAT, false, 24, 16);
+    gl.enableVertexAttribArray(this.textureProgram.rgbOpacity);
+    gl.vertexAttribPointer(this.textureProgram.rgbOpacity, 1, gl.FLOAT, false, 24, 20);
 
     for (const batch of batches) {
+      gl.bindTexture(gl.TEXTURE_2D, this.getTexture(batch.source));
       gl.uniform3fv(this.textureProgram.tint, batch.tint);
       setNativeBlendMode(gl, batch.blendMode);
       gl.drawElements(
@@ -158,7 +171,7 @@ export class NativeWebGLRenderer {
     let capacity = Math.max(16, this.packetCapacity);
     while (capacity < packetCount) capacity *= 2;
     this.packetCapacity = capacity;
-    this.vertexData = new Float32Array(capacity * 20);
+    this.vertexData = new Float32Array(capacity * 24);
     this.indexData = new Uint16Array(capacity * 6);
 
     for (let packetIndex = 0; packetIndex < capacity; packetIndex += 1) {
@@ -251,6 +264,7 @@ function createProgram(gl, vertexSource, fragmentSource) {
     position: gl.getAttribLocation(program, "a_position"),
     uv: gl.getAttribLocation(program, "a_uv"),
     opacity: gl.getAttribLocation(program, "a_opacity"),
+    rgbOpacity: gl.getAttribLocation(program, "a_rgbOpacity"),
     resolution: gl.getUniformLocation(program, "u_resolution"),
     texture: gl.getUniformLocation(program, "u_texture"),
     tint: gl.getUniformLocation(program, "u_tint"),

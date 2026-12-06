@@ -1,4 +1,4 @@
-﻿use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize};
 
 #[repr(C)]
 #[derive(Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -47,8 +47,39 @@ pub struct Packet {
     pub part: i32,
     pub cut: i32,
     pub blend: i32,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub texture: i32,
     pub opacity: f64,
     pub points: [i32; 8],
+}
+fn is_zero(value: &i32) -> bool {
+    *value == 0
+}
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub struct RenderTexture {
+    pub first_cut: i32,
+    pub cut_count: i32,
+    pub width: i32,
+    pub height: i32,
+    pub whole: i32,
+}
+#[repr(C)]
+struct PoseTextures {
+    textures: *const RenderTexture,
+    count: i32,
+    direct: i32,
+    group_zero: i32,
+}
+#[repr(C)]
+#[derive(Clone, Default)]
+pub struct PoseGeometry {
+    matrix: [f32; 6],
+    points: [i32; 8],
+}
+enum PoseRoot {
+    Absolute([f64; 5]),
+    Scale([i32; 2]),
 }
 #[repr(C)]
 #[derive(Default, Debug)]
@@ -139,20 +170,17 @@ unsafe extern "C" {
         count: i32,
         output: *mut Packet,
     ) -> u32;
-    fn kbcs_core_pose_contact(
+    fn kbcs_core_pose_point(
         input: *const PoseInput,
         parts: *const Part,
         count: i32,
+        cuts: *const Cut,
+        cut_count: i32,
         tracks: *const Track,
         track_count: i32,
         keys: *const Key,
         key_count: i32,
-        out: *mut i32,
-    ) -> u32;
-    fn kbcs_core_model_contact(
-        input: *const PoseInput,
-        parts: *const Part,
-        count: i32,
+        geometry: *mut PoseGeometry,
         out: *mut i32,
     ) -> u32;
     fn kbcs_core_motion_lengths(
@@ -303,7 +331,7 @@ pub fn transform(
     if code == 0 { Ok(command) } else { Err(code) }
 }
 unsafe extern "C" {
-    fn kbcs_core_pose(
+    fn kbcs_core_pose_textures(
         input: *const PoseInput,
         parts: *const Part,
         count: i32,
@@ -313,6 +341,8 @@ unsafe extern "C" {
         track_count: i32,
         keys: *const Key,
         key_count: i32,
+        textures: *const PoseTextures,
+        geometry: *mut PoseGeometry,
         output: *mut Packet,
         written: *mut i32,
     ) -> u32;
@@ -369,6 +399,8 @@ pub struct Model {
     keys: Vec<Key>,
     units: [i32; 3],
     configs: Vec<[i32; 6]>,
+    #[serde(default)]
+    retains_geometry: bool,
 }
 fn columns<const N: usize>(line: &str) -> Result<[i32; N], String> {
     let values = line
@@ -543,6 +575,13 @@ impl Model {
                 }
             }
         }
+        let cut_count = cuts.len() as i32;
+        let invalid = |cut| cut < 0 || cut >= cut_count;
+        let retains_geometry = parts.iter().any(|part| part.cells[1] >= 0 && invalid(part.cells[2]))
+            || tracks.iter().filter(|track| track.property == 2).any(|track| {
+                let first = track.first as usize;
+                keys[first..first + track.count as usize].iter().any(|key| invalid(key.value))
+            });
         Ok(Self {
             parts,
             cuts,
@@ -550,6 +589,7 @@ impl Model {
             keys,
             units,
             configs,
+            retains_geometry,
         })
     }
     pub fn pose(
@@ -562,8 +602,14 @@ impl Model {
         self.pose_with_root(frame, repeat, anchor, facing, None)
     }
     pub fn native_point(&self, frame: i32, config_index: usize) -> Result<[i32; 2], u32> {
+        self.point(frame, config_index, &self.tracks, &self.keys)
+    }
+    pub fn contact(&self, config_index: usize) -> Result<[i32; 2], u32> {
+        self.point(0, config_index, &[], &[])
+    }
+    fn point(&self, frame: i32, config_index: usize, tracks: &[Track], keys: &[Key]) -> Result<[i32; 2], u32> {
         let config = *self.configs.get(config_index).ok_or(1u32)?;
-        let input = PoseInput {
+        let mut input = PoseInput {
             units: self.units,
             frame,
             repeat: 0,
@@ -574,41 +620,31 @@ impl Model {
             root: [0.; 5],
         };
         let mut out = [0; 2];
-        let code = unsafe {
-            kbcs_core_pose_contact(
-                &input,
+        let mut history = if self.retains_geometry && !tracks.is_empty() && frame > 0 {
+            self.geometry()
+        } else {
+            Vec::new()
+        };
+        let geometry = if history.is_empty() { std::ptr::null_mut() } else { history.as_mut_ptr() };
+        let mut evaluate = |input: &PoseInput| unsafe {
+            kbcs_core_pose_point(
+                input,
                 self.parts.as_ptr(),
                 self.parts.len() as i32,
-                self.tracks.as_ptr(),
-                self.tracks.len() as i32,
-                self.keys.as_ptr(),
-                self.keys.len() as i32,
+                self.cuts.as_ptr(),
+                self.cuts.len() as i32,
+                tracks.as_ptr(),
+                tracks.len() as i32,
+                keys.as_ptr(),
+                keys.len() as i32,
+                geometry,
                 out.as_mut_ptr(),
             )
         };
-        if code == 0 { Ok(out) } else { Err(code) }
-    }
-    pub fn contact(&self, config_index: usize) -> Result<[i32; 2], u32> {
-        let config = *self.configs.get(config_index).ok_or(1u32)?;
-        let input = PoseInput {
-            units: self.units,
-            frame: 0,
-            repeat: 0,
-            anchor: 0,
-            facing: 1,
-            config,
-            root_override: 0,
-            root: [0.; 5],
-        };
-        let mut out = [0; 2];
-        let code = unsafe {
-            kbcs_core_model_contact(
-                &input,
-                self.parts.as_ptr(),
-                self.parts.len() as i32,
-                out.as_mut_ptr(),
-            )
-        };
+        if !history.is_empty() {
+            self.replay_geometry(&mut input, &mut evaluate)?;
+        }
+        let code = evaluate(&input);
         if code == 0 { Ok(out) } else { Err(code) }
     }
     pub fn pose_config(
@@ -617,23 +653,10 @@ impl Model {
         config_index: usize,
         facing: i32,
     ) -> Result<Vec<Packet>, u32> {
-        self.pose_internal(frame, false, true, facing, None, config_index, true)
+        self.pose_internal(frame, false, true, facing, None, config_index, true, None, None)
     }
     pub fn pose_scaled(&self, frame: i32, scale: [i32; 2]) -> Result<Vec<Packet>, u32> {
-        let part = &self.parts.first().ok_or(1u32)?.cells;
-        self.pose_with_root(
-            frame,
-            false,
-            false,
-            1,
-            Some([
-                1.,
-                f64::from(part[8]) * f64::from(scale[0]) / f64::from(self.units[0]) / 1000.,
-                f64::from(part[9]) * f64::from(scale[1]) / f64::from(self.units[0]) / 1000.,
-                f64::from(part[10]) * 360. / f64::from(self.units[1]),
-                f64::from(part[11]) * 255. / f64::from(self.units[2]),
-            ]),
-        )
+        self.pose_internal(frame, false, false, 1, Some(PoseRoot::Scale(scale)), 0, false, None, None)
     }
     pub fn pose_with_root(
         &self,
@@ -643,7 +666,23 @@ impl Model {
         facing: i32,
         root: Option<[f64; 5]>,
     ) -> Result<Vec<Packet>, u32> {
-        self.pose_internal(frame, repeat, anchor, facing, root, 0, false)
+        self.pose_internal(frame, repeat, anchor, facing, root.map(PoseRoot::Absolute), 0, false, None, None)
+    }
+    pub fn geometry(&self) -> Vec<PoseGeometry> {
+        vec![PoseGeometry::default(); self.parts.len()]
+    }
+    // cutはModel内の平坦な配列を参照し、描画順とパケットのtextureを保持する。
+    pub fn pose_atlases(
+        &self, frame: i32, facing: i32, textures: &[RenderTexture], direct: Option<i32>,
+        group_zero: bool, geometry: &mut [PoseGeometry],
+    ) -> Result<Vec<Packet>, u32> {
+        let atlases = PoseTextures {
+            textures: textures.as_ptr(),
+            count: i32::try_from(textures.len()).map_err(|_| 1u32)?,
+            direct: direct.unwrap_or(-1),
+            group_zero: i32::from(group_zero),
+        };
+        self.pose_internal(frame, false, false, facing, None, 0, false, Some(&atlases), Some(geometry))
     }
     #[allow(clippy::too_many_arguments)]
     fn pose_internal(
@@ -652,11 +691,29 @@ impl Model {
         repeat: bool,
         anchor: bool,
         facing: i32,
-        root: Option<[f64; 5]>,
+        root: Option<PoseRoot>,
         config_index: usize,
         native_anchor: bool,
+        textures: Option<&PoseTextures>,
+        geometry: Option<&mut [PoseGeometry]>,
     ) -> Result<Vec<Packet>, u32> {
-        let input = PoseInput {
+        let inherited = geometry.is_some();
+        let mut history = Vec::new();
+        let geometry = match geometry {
+            Some(value) if value.len() == self.parts.len() => value.as_mut_ptr(),
+            Some(_) => return Err(1),
+            None if self.retains_geometry && frame > 0 => {
+                history.resize(self.parts.len(), PoseGeometry::default());
+                history.as_mut_ptr()
+            }
+            None => std::ptr::null_mut(),
+        };
+        let (root_override, root) = match root {
+            Some(PoseRoot::Absolute(values)) => (1, values),
+            Some(PoseRoot::Scale([x, y])) => (2, [f64::from(x), f64::from(y), 0., 0., 0.]),
+            None => (0, [0.; 5]),
+        };
+        let mut input = PoseInput {
             units: self.units,
             frame,
             repeat: i32::from(repeat),
@@ -667,15 +724,15 @@ impl Model {
             },
             facing,
             config: self.configs.get(config_index).copied().unwrap_or_default(),
-            root_override: i32::from(root.is_some()),
-            root: root.unwrap_or([1., 1., 1., 0., 255.]),
+            root_override,
+            root,
         };
         let mut packets = vec![Packet::default(); self.parts.len()];
         let mut written = 0;
         // バッファの所有者は呼出側。C++は描画デバイスやポインタを保持しない。
-        let code = unsafe {
-            kbcs_core_pose(
-                &input,
+        let mut evaluate = |input: &PoseInput| unsafe {
+            kbcs_core_pose_textures(
+                input,
                 self.parts.as_ptr(),
                 self.parts.len() as i32,
                 self.cuts.as_ptr(),
@@ -684,16 +741,49 @@ impl Model {
                 self.tracks.len() as i32,
                 self.keys.as_ptr(),
                 self.keys.len() as i32,
+                textures.map_or(std::ptr::null(), std::ptr::from_ref),
+                geometry,
                 packets.as_mut_ptr(),
                 &mut written,
             )
         };
+        if !inherited && !history.is_empty() {
+            self.replay_geometry(&mut input, &mut evaluate)?;
+        }
+        let code = evaluate(&input);
         if code != 0 {
             return Err(code);
         }
         packets.truncate(written as usize);
         Ok(packets)
     }
+    fn replay_geometry(&self, input: &mut PoseInput, mut evaluate: impl FnMut(&PoseInput) -> u32) -> Result<(), u32> {
+        let [total, last] = self.clock_lengths()?;
+        let mut end = input.frame;
+        if total >= 0 {
+            end = end.min(last.max(total.saturating_sub(1)));
+        }
+        if input.repeat != 0 {
+            let display_end = self.tracks.iter().filter(|track| track.count > 0).fold(1_i64, |end, track| {
+                let first = i64::from(self.keys[track.first as usize].frame);
+                let last = i64::from(self.keys[(track.first + track.count - 1) as usize].frame);
+                end.max(last).max(if track.repeat == -1 { last } else { first + (last-first)*i64::from(track.repeat) })
+            });
+            end = i64::from(input.frame).rem_euclid(display_end + 1) as i32;
+        }
+        // 描画と設定点を同じ0Fからの保持状態で評価する。
+        input.repeat = 0;
+        for previous in 0..end {
+            input.frame = previous;
+            let code = evaluate(input);
+            if code != 0 {
+                return Err(code);
+            }
+        }
+        input.frame = end;
+        Ok(())
+    }
+
 }
 pub fn warp_packets(
     warp: &WarpPose,
@@ -757,6 +847,19 @@ fn integer_pose_reference_vectors() {
             }
         }
     }
+}
+
+#[test]
+fn invalid_cut_keeps_parent_geometry_for_draw_and_configuration_point() {
+    let model = Model::parse(
+        "[imgcut]\n0\nimage\n1\n0,0,10,10",
+        "[mamodel]\n3\n3\n-1,-1,-1,0,0,0,0,0,100,100,0,255,0\n0,0,0,1,0,0,0,0,100,100,0,255,0\n1,0,0,2,2,0,0,0,100,100,0,255,0\n100,360,255\n1\n2,0,0,0,0,0",
+        Some("[maanim]\n0\n2\n1,2,1\n2\n0,0,1\n1,9,1\n1,4,1\n2\n0,5,1\n1,30,1"),
+    ).unwrap();
+    let packets = model.pose(1, false, false, 1).unwrap();
+    assert_eq!(packets.len(), 1);
+    assert_eq!((packets[0].part, packets[0].points[0]), (2, 7));
+    assert_eq!(model.native_point(1, 0).unwrap(), [7, 0]);
 }
 
 unsafe extern "C" {
