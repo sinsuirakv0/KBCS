@@ -674,7 +674,14 @@ class TrackingTests(unittest.TestCase):
             publication_gate.verify_publication(repository, destination, result, touched)
             self.assertNotIn('v15.7.2 → v15.7.4', target_page.read_text(encoding='utf-8-sig'))
             self.assertNotIn(gap['run'], (result_root.parent / 'README.md').read_text(encoding='utf-8-sig'))
-            self.assertIn(gap['run'], (result_root.parent / 'archive.md').read_text(encoding='utf-8-sig'))
+            self.assertGreater(tracking_pages.retire_inactive_comparisons(repository), 0)
+            self.assertFalse(gap_dir.exists())
+            self.assertFalse((result_root.parent / 'archive.md').exists())
+            self.assertTrue((second_destination / '1-2/README.md').is_file())
+            self.assertFalse((second_destination / '0-1/README.md').exists())
+            self.assertEqual(tracking_pages.render(second, repository, second_destination, 'manifest.json')['run'],
+                             second_result['run'])
+            self.assertTrue((second_destination / '0-1/README.md').is_file())
             two = tracking.build(datasets[:2], root / 'out', pair_dbs=seeds)
             self.assertEqual(read_json(two.with_name('summary.json'))['cycles'], {})
             self.assertEqual([digest(p) for p, _ in original], [sha for _, sha in original])
@@ -713,7 +720,7 @@ class TrackingTests(unittest.TestCase):
                 self.assertTrue(any(sample['bytes'] == '44332211' for sample in captured))
                 if i == 0:
                     headless(config | {'sha256': digest(binary)}, folder, binary, 'index', 0)
-                    with (folder / 'index.jsonl').open(encoding='utf-8-sig') as source:
+                    with (folder / 'index.jsonl').open(encoding='utf-8') as source:
                         indexed = [json.loads(line) for line in source]
                     self.assertEqual(indexed[0]['program_id'], records[0]['program_id'])
                     original_ranges = {entry['address']: entry['ranges'] for entry in indexed if entry['type'] == 'function'}

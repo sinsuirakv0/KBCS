@@ -11,7 +11,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import url2pathname
 
-from indexer.reference import fenced, reference_path
+from indexer.reference import fenced, reference_path, write_reference_index
 from indexer.store import digest, read_json, write_json
 from indexer.upstream import TRACKING_POLICY, tracking_sources
 from matcher.comparison_pages import (COMPARISON_LINK, DIRECTIONS, attach_function_comparisons, catalog_path,
@@ -54,7 +54,7 @@ def label(text):
     return html.escape(str(text)).replace('|', '&#124;').replace('[', '&#91;').replace(']', '&#93;').replace('\n', ' ')
 
 
-def verify_links(directory, repository, asset_url, reference_url):
+def verify_links(directory, repository, asset_url, reference_url, *, reuse_reference_checks=False):
     validated, markers = set(), {}
     checked = 0
     for page in directory.rglob('*.md'):
@@ -72,6 +72,11 @@ def verify_links(directory, repository, asset_url, reference_url):
                 continue
             for href in re.findall(r'\]\(([^)]+)\)', line):
                 if href == asset_url:
+                    continue
+                if reuse_reference_checks and ((reference_url and href.startswith(reference_url + 'research/reference/'))
+                                               or re.match(r'^(?:\.\./)+reference/', href)):
+                    # 版別ページは公開検査済みで、この処理では差し替えない。
+                    checked += 1
                     continue
                 if reference_url and href.startswith(reference_url):
                     path = repository / href.removeprefix(reference_url)
@@ -108,7 +113,8 @@ def render(database, repository, destination, asset_url, reference_url=None):
             raise ValueError('Published tracking directory belongs to a different or incomplete result')
         # 同じDBの旧資料形式だけを作り直す。出典の固定コミットは維持する。
         reference_url = existing['reference_url']
-        if existing.get('navigation_format') == 2 and (destination / 'navigation.json').is_file():
+        if (existing.get('navigation_format') == 2 and not existing.get('publication_pruned')
+                and (destination / 'navigation.json').is_file()):
             if existing.get('navigation_sha256') != digest(destination / 'navigation.json'):
                 raise ValueError('Comparison navigation SHA-256 mismatch')
             verify_links(destination, repository, asset_url, reference_url)
@@ -526,13 +532,83 @@ def refresh_active_index(repository, destination):
     intervals = [current[key] for key in sorted(current, key=lambda key: (key[0], *(
         tuple(map(int, version.split('.'))) for version in key[1:])))]
     write_json(registry, {'format': 1, 'intervals': intervals})
-    shown = {(root / item['page']).parent for item in intervals}
-    archived = [path for path in sorted(root.glob('*/*/*-*/README.md')) if path.parent not in shown]
-    write_page(root / 'archive.md', ['# 過去の比較区間', '', '現行の関数対応判定には使いません。', '', *(
-        f'- [{path.parent.relative_to(root).as_posix()}]({path.relative_to(root).as_posix()})' for path in archived)])
     write_page(root / 'README.md', ['# ネイティブ関数の追跡資料', '', '## 現行の隣接公開版', '', *(
         f'- [v{item["older"]["version"]} → v{item["newer"]["version"]} · {item["older"]["architecture"]}]({item["page"]})'
-        for item in intervals), '', '[過去の比較区間](archive.md)'])
+        for item in intervals), '', '[版別の関数資料](../reference/README.md)'])
+    write_reference_index(reference)
+
+
+def retire_inactive_comparisons(repository):
+    # 掲載中の区間とその根拠だけを残し、照合DBと原本の所在は維持する。
+    root = repository / 'research/comparisons'
+    active = defaultdict(set)
+    for entry in read_json(root / 'active.json')['intervals']:
+        page = root / entry['page']
+        if not page.is_relative_to(root) or page.resolve() != page or not page.is_file():
+            raise ValueError(f'Invalid active comparison path: {page}')
+        active[page.parents[1]].add(page.parent.name)
+
+    reference = repository / 'research/reference'
+    for path in reference.glob('*/*/*/function-comparisons.json'):
+        rows = read_json(path)['rows']
+        targets = {repository / entry['target'].split('#', 1)[0] for entries in rows.values() for entry in entries}
+        if any(target.parent.name not in active.get(target.parents[1], ()) for target in targets):
+            raise ValueError(f'Function navigation still points to an inactive comparison: {path}')
+
+    removed = 0
+    for manifest_path in sorted(root.glob('*/*/manifest.json')):
+        run = manifest_path.parent
+        if not re.fullmatch(r'[0-9a-f]{24}', run.name):
+            continue
+        if run.resolve() != run:
+            raise ValueError(f'Unsafe comparison directory: {run}')
+        manifest = read_json(manifest_path)
+        if manifest.get('format') not in (2, FORMAT) or manifest.get('run') != run.name:
+            raise ValueError(f'Unexpected comparison manifest: {manifest_path}')
+        keep = active.get(run)
+        if not keep:
+            removed += sum(bool(re.fullmatch(r'\d+-\d+', path.name)) for path in run.iterdir() if path.is_dir())
+            shutil.rmtree(run)
+            continue
+
+        navigation_path = run / 'navigation.json'
+        if manifest['navigation_sha256'] != digest(navigation_path):
+            raise ValueError(f'Comparison navigation SHA-256 mismatch: {run}')
+        navigation = read_json(navigation_path)
+        pairs = [pair for pair in navigation['pairs'] if pair['pair'] in keep]
+        if {pair['pair'] for pair in pairs} != keep:
+            raise ValueError(f'Missing active comparison interval in {run}')
+        obsolete = {pair['pair'] for pair in navigation['pairs']} - keep
+        obsolete.update(path.name for path in run.iterdir()
+                        if path.is_dir() and re.fullmatch(r'\d+-\d+', path.name) and path.name not in keep)
+        if not obsolete:
+            continue
+        for pair in sorted(obsolete):
+            path = run / pair
+            if not re.fullmatch(r'\d+-\d+', pair) or path.resolve() != path:
+                raise ValueError(f'Unsafe comparison interval: {path}')
+            if path.is_dir():
+                shutil.rmtree(path)
+        removed += len(obsolete)
+        readme = run / 'README.md'
+        lines = readme.read_text(encoding='utf-8-sig').splitlines()
+        links = {f']({pair}/README.md)' for pair in obsolete}
+        write_page(readme, [line for line in lines if not any(suffix in line for suffix in links)])
+        checked = verify_links(run, repository, manifest['asset_url'], manifest['reference_url'], reuse_reference_checks=True)
+        write_json(navigation_path, navigation | {'pairs': pairs})
+        manifest.update(publication_pruned=True, navigation_sha256=digest(navigation_path),
+                        verified_links=checked)
+        write_json(manifest_path, manifest)
+
+    for path in reference.glob('*/*/*/manifest.json'):
+        manifest = read_json(path)
+        page = manifest.get('tracking_page')
+        if page and not (repository / page).is_file():
+            for key in ('tracking_page', 'tracking_run'):
+                manifest.pop(key, None)
+            write_json(path, manifest)
+    (root / 'archive.md').unlink(missing_ok=True)
+    return removed
 
 
 def refresh_affected_navigation(repository, result):
@@ -601,6 +677,7 @@ def main():
         if args.verify_full:
             from matcher.publication_gate import verify_publication
             verify_publication(repository, destination, result, touched)
+            retire_inactive_comparisons(repository)
 
 
 if __name__ == '__main__':

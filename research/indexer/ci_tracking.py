@@ -199,6 +199,7 @@ def publish_tracking(tag, publish, *, regenerate=False):
             tracking_pages.attach(work, destination, result, verify=True)
             touched = tracking_pages.refresh_affected_navigation(work, result)
             report = publication_gate.verify_publication(work, destination, result, touched)
+            report['removed_inactive_intervals'] = tracking_pages.retire_inactive_comparisons(work)
             if expected:
                 write_json(manifest_path, read_json(manifest_path) | {'migration_window': expected})
             print(json.dumps({'v3_publication_check': report}, ensure_ascii=False), flush=True)

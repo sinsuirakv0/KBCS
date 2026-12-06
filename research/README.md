@@ -1,4 +1,4 @@
-﻿# Ghidra解析キャッシュとバージョン間追跡
+# Ghidra解析キャッシュとバージョン間追跡
 
 最新版の確認・取得、Ghidraの一括抽出、SQLite検索をローカルで実行します。
 初期版はユーザー指定の15.7.2、対象は統合APK内のARM64版 `libnative-lib.so` です。
@@ -13,6 +13,8 @@
 Actionsは新しいJP版の資料を作り、同じABIの前後の公開版を使って関数の由来・構造・処理の変更候補を追跡します。結果は `research/comparisons/` と解析Releaseに保存します。[追跡v3の設計と照会](matcher/docs/tracking-v3.md) · [自動更新と復旧手順](docs/actions-analysis.md)
 
 ## 閲覧用の関数資料を作る
+
+[版別の公開資料](reference/README.md)から、ゲーム版・ABIを選んで関数ページを開けます。[隣接版の比較資料](comparisons/README.md)には、現在の関数ページが参照する比較区間を掲載します。
 
 [出典・生成・プレビュー・比較リンク・再実行の手順](indexer/docs/native-reference.md)を参照してください。
 

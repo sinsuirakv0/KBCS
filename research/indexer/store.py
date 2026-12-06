@@ -31,7 +31,7 @@ def write_json(path, value):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     temp = path.with_suffix(path.suffix + '.partial')
-    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8')
+    temp.write_text(json.dumps(value, ensure_ascii=False, indent=2), encoding='utf-8', newline='\n')
     temp.replace(path)
 
 

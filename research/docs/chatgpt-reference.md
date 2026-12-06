@@ -23,7 +23,7 @@ research/reference/
 
 各関数ページには版・ライブラリ・SO SHA-256・アドレス・名前・状態・確度、呼び出し元／先のリンク、関連文字列、疑似コードを保持します。失敗関数は理由と逆アセンブル、外部関数は実装が対象SOにないことを状態で区別します。名前や型、文字列の意味は未確認で、追加設定による復旧はlowです。
 
-新規生成のMarkdownはBOMなしUTF-8で、擬似コードは1関数1ファイルです。構造詳細の大きい一覧は、関数ページから命令範囲別のassembly/blocks/references/dataページへ進みます。旧形式で分割に使った64 KiBは書き出しツール側の上限でした。現在は全文をまとめ、GitHubの100 MiBの上限を超えるファイルがあれば書き出しを停止します。GitHubのプレビューが省略された場合はRawを使います。[GitHubのファイルと表示の上限](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)
+新規生成および再生成のMarkdownはBOMなしUTF-8で、擬似コードは1関数1ファイルです。構造詳細の大きい一覧は、関数ページから命令範囲別のassembly/blocks/references/dataページへ進みます。旧形式で分割に使った64 KiBは書き出しツール側の上限でした。現在は全文をまとめ、GitHubの100 MiBの上限を超えるファイルがあれば書き出しを停止します。GitHubのプレビューが省略された場合はRawを使います。[GitHubのファイルと表示の上限](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)
 
 疑似コードの見出しにあるUTF-8バイト数が原文の長さです。コードフェンスの直後からそのバイト数を読み、`source_text_sha256` と照合できます。`source_sha256` は元ファイルのBOMを含むハッシュです。`.gitattributes` がGitの改行変換を止めます。
 
@@ -71,7 +71,7 @@ manifestのpages/page_bytesは版別ディレクトリのMarkdownだけを集計
 
 15.7.2 / arm64-v8a / libnative-lib.soについて、25,526関数を26,158ページへ生成しました。疑似コード25,232・失敗2・外部292、lowの復旧3件です。版別Markdownは86,461,962 bytes、最大49,391 bytesで、全ページが64KiB以下です。実際のファイル件数・容量をmanifestと照合済みです。
 
-実データ4関数（JNI入口、最大541,896 bytesの関数、追加設定で復旧した2関数）について、分割ページからコードを連結し、原本のテキストSHA-256と一致しました。リンク先と元DBのSHA-256も確認しています。最小テストは既存2件＋追加統合1件の計3件が通過しました。検証の詳細はローカルのresearch/.local/chatgpt-preview/validation.jsonです。
+旧形式の検証では、実データ4関数（JNI入口、最大541,896 bytesの関数、追加設定で復旧した2関数）のコードを分割ページから連結し、原本のテキストSHA-256と照合しました。リンク先と元DBのSHA-256も照合し、最小テストは3件通過しました。
 
 2026-10-22にPrivate KBCSのmainへ反映しました。[資料の入口](https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/README.md)。この作業環境のChatGPT用GitHub連携から、入口・004184bcの疑似コード・00abf464の20/20ページを取得でき、Git blob SHAもローカルのコミットと一致しました。
 

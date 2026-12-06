@@ -41,7 +41,9 @@ python -m matcher.tracking_pages --db <完成tracking.sqlite> --repository C:/KB
 
 `tracking_pages.render_pages` は比較のファイル・アンカーと両側の入口を `navigation.json` に保存する。識別子は版・ABI・SO SHA・解析リビジョン・入口の組をハッシュ化する。`attach_adjacent_links` は公開順の隣接区間で採用された相手だけを、関数詳細から直接たどれるようにする。未確定のときは根拠がある場合に候補行、それ以外は版の一覧へ進む。
 
-`function-comparisons.json` に各関数のリンクと両側の解析出典を保存する。新しいウィンドウの隣接区間を更新し、範囲外のリンクは出典とリンク先が有効なものを保持する。`carry_function_comparisons` は同じ索引DBと解析出典を要求する。途中版が公開された場合は `refresh_affected_navigation` が旧区間を外す。通常の比較目次は `active.json` を使い、過去の区間は `archive.md` から参照する。
+`function-comparisons.json` に各関数のリンクと両側の解析出典を保存する。新しいウィンドウの隣接区間を更新し、範囲外のリンクは出典とリンク先が有効なものを保持する。`carry_function_comparisons` は同じ索引DBと解析出典を要求する。途中版が公開された場合は `refresh_affected_navigation` が旧区間を外す。比較目次と公開対象区間は `active.json` で管理する。
+
+公開検査の後に `retire_inactive_comparisons` が現行区間に属さない閲覧ページを削除する。現行区間が残るウィンドウは `navigation.json` と目次を絞り、台帳のSHA-256と残存リンクを検査する。絞り込まれたウィンドウを再公開する際は `render` が完成SQLiteから全区間を復元する。解析原本とチェックポイントは保全し、Git公開資料の新規生成はLF・BOMなしUTF-8とする。
 
 `--attach` のローカル生成は `pending_full_validation` になる。隔離した作業ツリーが揃った状態で `--attach --verify-full` を指定すると、本番と同じ公開ゲートを使用する。比較本文を生成する段階でリンクとアンカーを検査し、公開ゲートで関数ページの全件、出典、前後の向き、採用済みリンクの左右対称性、比較行からの戻りを検査する。完了状態は `validated`。
 

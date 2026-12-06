@@ -69,7 +69,7 @@ KBCSはassetsの通知で受け取ったコミットから `current.json` と版
 7. `analyze` は未処理0を確認して最終checkpointを保存し、Releaseタグを後続へ渡す。失敗関数は理由と逆アセンブルを残し、成功件数へ加算しない。
 8. `references` は `publish_reference=false` の単独実行で関数資料の生成を試す。公開時は追跡ジョブで資料と比較を同じ作業領域に揃える。
 9. `structures` は対象と同じABIの直前2公開版と直後1公開版を含めてsidecarの在庫を確認する。不足している版だけ隔離Ghidraプロジェクトで構造を抽出し、元の解析Releaseへ保存する。ReleaseのSHA-256、SO、解析ID、索引、抽出器を照合する。
-10. `match` は検証済みsidecarから連続比較と直接検証を集約する。完成SQLiteを解析Releaseに保存してsizeとSHA-256を照合し、Markdown生成の中断後も再利用する。全リンクの検査後、`research/comparisons/` の公開、版目次への導線、旧比較資料の廃止を同一コミットで行う。比較元がなければ `no_baseline`、追跡公開後は `complete` を版のmanifestに記録する。
+10. `match` は検証済みsidecarから連続比較と直接検証を集約する。完成SQLiteを解析Releaseに保存してsizeとSHA-256を照合し、Markdown生成の中断後も再利用する。全リンクの検査後、`active.json` が選ぶ現行区間と版目次を残し、古い閲覧ページの削除を同じコミットに含める。解析Releaseとチェックポイントは再公開に使う。比較元がなければ `no_baseline`、追跡公開後は `complete` を版のmanifestに記録する。
 
 15.7.2・15.7.3・15.7.4から初回移行する場合は、`checkpoint=native-analysis-15.7.4-arm64-v8a-6cf79e30b2bdfc73` と `publish_reference=true` を指定し、`stage=backfill` の後で `stage=match` を実行する。両段階に同じcheckpointを指定する。通常の更新では在庫確認と不足分の補完を同じパイプライン内で行う。資料生成のプレビューだけなら `stage=references` と `publish_reference=false` を使う。再実行では検証済みsidecarと、同じ入力・エンジン・手動判断で完成したSQLiteを再利用する。SQLite完成前に照合が中断した場合は、sidecarから照合をやり直す。
 

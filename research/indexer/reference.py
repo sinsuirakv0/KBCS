@@ -42,11 +42,20 @@ def reference_path(identity):
 
 
 def write_reference_index(reference):
-    datasets = sorted([*reference.glob('*/*/*/manifest.json'), *reference.glob('*/*/*/*/manifest.json')])
-    links = ''.join(f'- [{path.parent.relative_to(reference).as_posix()}]({path.parent.relative_to(reference).as_posix()}/README.md)\n'
-                    for path in datasets)
-    (reference / 'README.md').write_text('# ネイティブ解析資料\n\n' + links
-        + '\n対象の版・ABI・SO SHA-256を確認し、必要な関数だけ取得してください。\n', encoding='utf-8')
+    datasets = [read_json(path) for path in reference.glob('*/*/*/manifest.json')]
+    datasets.sort(key=lambda row: (tuple(map(int, row['version'].split('.'))), row['architecture'], row['sha256']),
+                  reverse=True)
+    links = ''.join(f'- [v{row["version"]} · {row["architecture"]}]({reference_path(row).as_posix()}/README.md)\n'
+                    for row in datasets if row.get('format') == REFERENCE_FORMAT)
+    navigation = ' · '.join(f'[{label}](../{target})' for label, target in (
+        ('隣接版の比較資料', 'comparisons/README.md'), ('ローカルでの検索', 'README.md'),
+    ) if reference.parent.name == 'research' and (reference.parent / target).is_file())
+    (reference / 'README.md').write_text(
+        '# ネイティブ解析資料\n\n関数ページには擬似コードと命令バイト付きの逆アセンブリを収録します。\n\n'
+        '## ゲーム版・ABI\n\n' + links + '\n'
+        '各版の目次でSO SHA-256と解析の出典を確認できます。\n\n'
+        + (navigation + '\n' if navigation else ''),
+        encoding='utf-8', newline='\n')
     (reference / '.gitattributes').write_text('*.md -text\n*.json -text\n', encoding='ascii')
 
 
