@@ -18,6 +18,7 @@ PAGE = 4096
 CHUNK = 0xb0
 DRAW_TEXTURE_SIZE = 819, 1241
 DRAW_VERTEX_ORDER = 0, 1, 3, 2
+TRACE_SIZE = 22
 
 
 class PoseInput(c.Structure):
@@ -46,9 +47,25 @@ class Track(c.Structure):
 
 class Packet(c.Structure):
     _fields_ = [
-        ("part", i32), ("cut", i32), ("blend", i32), ("opacity", c.c_double),
+        ("part", i32), ("cut", i32), ("blend", i32), ("texture", i32), ("opacity", c.c_double),
         ("points", i32 * 8),
     ]
+
+
+class Geometry(c.Structure):
+    _fields_ = [("matrix",c.c_float*6),("points",i32*8)]
+
+
+class Texture(c.Structure):
+    _fields_ = [(name,i32) for name in ("first","count","width","height","whole")]
+
+
+class Textures(c.Structure):
+    _fields_ = [("slots",c.POINTER(Texture)),("count",i32),("direct",i32),("group_zero",i32)]
+
+
+class Warp(c.Structure):
+    _fields_ = [("scale",c.c_float),("y",i32),("alpha",i32)]
 
 
 def digest(path):
@@ -76,6 +93,8 @@ class Motion:
         version, self.count = int(next(source)), int(next(source))
         self.model_rows = [columns(next(source), 13) for _ in range(self.count)]
         self.parts = (Part * self.count)(*(Part((i32 * 13)(*row)) for row in self.model_rows))
+        self.geometry = (Geometry * self.count)()
+        self.textures = None
         self.units = columns(next(source), 3) if version >= 1 else [100, 360, 255]
         self.config = None
         if version >= 3 and int(next(source, "0")) > 0:
@@ -190,6 +209,7 @@ class Original:
         return c.c_int32(self.cpu.reg_read(reg.UC_ARM64_REG_W0)).value
 
     def write_model(self, motion):
+        motion.geometry = (Geometry * motion.count)()
         data = bytearray(motion.count * CHUNK)
         for i, row in enumerate(motion.model_rows):
             p = i*CHUNK
@@ -201,9 +221,22 @@ class Original:
         self.cpu.mem_write(self.model+0x30, Q.pack(self.order))
         self.cpu.mem_write(self.model+0x48, Q.pack(self.depth))
         self.cpu.mem_write(self.model+0x60, struct.pack("<iii", *motion.units))
-        end = self.rects + len(motion.cuts)*16
-        self.cpu.mem_write(self.texture+0x58, struct.pack("<QQ", self.rects,end))
-        self.cpu.mem_write(self.textures, struct.pack("<QQ", self.texture,0)*4096)
+        specs = motion.textures
+        self.draw_slots = [(0,len(motion.cuts),*DRAW_TEXTURE_SIZE,0)] if not specs else [
+            (t.first,t.count,t.width,t.height,t.whole) for t in specs.slots[:specs.count]]
+        for i,(first,count,width,height,whole) in enumerate(self.draw_slots):
+            texture=self.texture+i*0x100
+            self.cpu.mem_write(texture+0x30,struct.pack("<2i",width,height))
+            self.cpu.mem_write(texture+0x48,Q.pack(texture))
+            self.cpu.mem_write(texture+0x58,struct.pack("<2Q",self.rects+first*16,self.rects+(first+count)*16))
+            self.cpu.mem_write(texture+0x8c,bytes([whole]))
+        if specs:
+            self.cpu.mem_write(self.textures,b"".join(struct.pack("<2Q",self.texture+i*0x100,0) for i in range(specs.count)))
+            if specs.direct>=0:
+                self.cpu.mem_write(self.model,Q.pack(self.texture+specs.direct*0x100))
+            self.cpu.mem_write(self.model+0x6d,bytes([specs.group_zero]))
+        else:
+            self.cpu.mem_write(self.textures, struct.pack("<QQ", self.texture,0)*4096)
         self.cpu.mem_write(self.rects, bytes(motion.cuts))
         self.cut_count = len(motion.cuts)
 
@@ -215,10 +248,10 @@ class Original:
             self.cpu.mem_write(self.track_list, tracks)
             self.cpu.mem_write(self.key_list, bytes(motion.keys))
 
-    def pose(self, motion, frame, facing, use_anchor, raw=False):
+    def pose(self, motion, frame, facing, use_anchor, raw=False, flags=0):
         self.cpu.mem_write(self.memory, Q.pack(self.heap))
         self.cpu.mem_write(self.model+0x6c, bytes([int(facing<0)]))
-        self.run(0x46facc, self.model, self.animation, frame, 0, 1, 0)
+        self.run(0x46facc, self.model, self.animation, frame, 0, 1, flags)
         states = self.cpu.mem_read(self.part_list, motion.count*CHUNK)
         order = self.cpu.mem_read(self.order,motion.count*4)
         if not raw:
@@ -231,25 +264,33 @@ class Original:
             anchor = [0,0]
         return states, order, anchor
 
-    def packets(self, states, order, anchor, opacity_unit):
+    def packets(self, motion, states, order, anchor):
         blend = 0
         packets = []
         for part in order:
             p = part * CHUNK
             group = c.c_int32(sum(struct.unpack_from("<2i",states,p+0x24))).value
             cut = c.c_int32(sum(struct.unpack_from("<2i",states,p+0x2c))).value
-            if group < 0 or not 0 <= cut < self.cut_count:
+            if group == -1:
                 continue
+            if motion.textures:
+                specs = motion.textures
+                texture = specs.direct if specs.direct >= 0 else 0 if specs.group_zero else group
+                if not 0 <= texture < specs.count:
+                    continue
+                first, count, _, _, whole = self.draw_slots[texture]
+            else:
+                texture, first, count, whole = 0, 0, self.cut_count, 0
             candidate, = struct.unpack_from("<i",states,p+0x8c)
             if 0 <= candidate < 4:
                 blend = candidate
             alpha, = struct.unpack_from("<i",states,p+0x80)
-            alpha = int(c.c_int32(255*alpha).value / opacity_unit)
-            if not alpha:
+            alpha = int(c.c_int32(255*alpha).value / motion.units[2])
+            if not alpha or (not whole and not 0 <= cut < count):
                 continue
             corners = struct.unpack_from("<8i",states,p+0x90)
             points = [c.c_int32(value-anchor[j%2]).value for j,value in enumerate(corners)]
-            packets.append((part, cut, blend, min(255,max(0,alpha)), points))
+            packets.append((part, -1 if whole else first+cut, blend, alpha, points, texture))
         return packets
 
     def capture_draws(self):
@@ -257,25 +298,28 @@ class Original:
 
         self.draws = []
         self.draw_context = self.memory + 0x400
-        graphics = self.memory + 0x500
+        graphics = self.draw_context + 0x100
+        renderer = self.memory + 0x800
+        batches = self.memory + 0x760000
         self.cpu.mem_write(self.draw_context, Q.pack(graphics))
-        self.cpu.mem_write(self.texture + 0x30, struct.pack("<2i", *DRAW_TEXTURE_SIZE))
-        self.cpu.mem_write(self.texture + 0x48, Q.pack(self.texture))
-        # GPU結合は止め、原本がバッチへ渡した4頂点とUVを読む。
-        for address in (0x46c528, 0x46c5a0):
-            self.cpu.mem_write(address, bytes.fromhex("c0035fd6"))
+        self.cpu.mem_write(self.draw_context+0x40,struct.pack("<4i",255,255,255,255))
+        self.cpu.mem_write(graphics,struct.pack("<4Q",batches,batches,batches+0x20000,renderer))
+        # 原本の色付き頂点を収集し、GPU用コンテナへの書き込みだけを止める。
+        self.cpu.mem_write(0x55d0f0, bytes.fromhex("e0031faa c0035fd6"))
 
         def capture(cpu, address, size, user_data):
-            positions = cpu.reg_read(self.reg.UC_ARM64_REG_X1)
-            uv = cpu.reg_read(self.reg.UC_ARM64_REG_X3)
+            vertices = cpu.reg_read(self.reg.UC_ARM64_REG_X1)
             blend = cpu.mem_read(graphics + 0x54, 4)
             alpha = cpu.mem_read(graphics + 0x64, 4)
-            self.draws.append(bytes(blend + alpha + cpu.mem_read(positions, 32) + cpu.mem_read(uv, 32)))
+            texture, = struct.unpack("<Q",cpu.mem_read(graphics+0x30,8))
+            self.draws.append(bytes(blend + alpha + struct.pack("<i",(texture-self.texture)//0x100)
+                                    + cpu.mem_read(vertices,128)))
 
-        self.cpu.hook_add(UC_HOOK_CODE, capture, begin=0x46c5a0, end=0x46c5a0)
+        self.cpu.hook_add(UC_HOOK_CODE, capture, begin=0x55d0f0, end=0x55d0f0)
 
     def draw_geometry(self, order, anchor):
         self.draws.clear()
+        self.cpu.mem_write(self.memory + 0x500 + 0x08, Q.pack(self.memory + 0x760000))
         self.cpu.mem_write(self.memory + 0x500 + 0x54, bytes(20))
         for part in order:
             self.run(0x46e8f8, self.part_list + part * CHUNK, self.model, self.draw_context, -anchor[0], -anchor[1])
@@ -294,23 +338,30 @@ class Kbcs:
             c.c_void_p,c.c_void_p,i32,i32,i32,c.POINTER(i32),c.POINTER(i32),
             c.POINTER(Packet),i32,c.POINTER(i32),
         ]
-        self.library.kbcs_verify_pose.argtypes = [
+        self.library.kbcs_verify_pose_textures.argtypes = [
             c.POINTER(PoseInput), c.POINTER(Part), i32, c.POINTER(Cut),i32,
-            c.POINTER(Track),i32,c.POINTER(Key),i32,c.POINTER(Packet),c.POINTER(i32),c.POINTER(i32),
+            c.POINTER(Track),i32,c.POINTER(Key),i32,c.POINTER(Textures),c.POINTER(Geometry),
+            c.POINTER(Packet),c.POINTER(i32),c.POINTER(i32),
         ]
+        self.library.kbcs_verify_tracks.argtypes = [c.POINTER(PoseInput),c.POINTER(Part),i32,
+                                                   c.POINTER(Track),i32,c.POINTER(Key),i32,c.POINTER(i32)]
 
-    def pose(self, motion, frame, facing, use_anchor, repeat=False, raw=False):
+    def pose(self, motion, frame, facing, use_anchor, repeat=False, raw=False, root=None):
         req = PoseInput((i32*3)(*motion.units),frame,repeat,int(bool(use_anchor and motion.config)),facing,
                         (i32*6)(*(motion.config or [0]*6)))
+        if root:
+            req.root_override, values = root
+            req.root[:] = values
         count = motion.count
-        result, written, trace = (Packet*count)(), i32(), (i32*(count*10))()
-        status = self.library.kbcs_verify_pose(c.byref(req),motion.parts,count,motion.cuts,len(motion.cuts),
-            motion.tracks,len(motion.tracks),motion.keys,len(motion.keys),result,c.byref(written),trace)
+        result, written, trace = (Packet*count)(), i32(), (i32*(count*TRACE_SIZE))()
+        status = self.library.kbcs_verify_pose_textures(c.byref(req),motion.parts,count,motion.cuts,len(motion.cuts),
+            motion.tracks,len(motion.tracks),motion.keys,len(motion.keys),motion.textures,motion.geometry,
+            result,c.byref(written),trace)
         if status:
             raise ValueError(f"KBCS姿勢の状態コード: {status}")
         if raw:
             return result, written.value, trace
-        packets = [(p.part,p.cut,p.blend,round(p.opacity*255),list(p.points)) for p in result[:written.value]]
+        packets = [(p.part,p.cut,p.blend,round(p.opacity*255),list(p.points),p.texture) for p in result[:written.value]]
         return packets, trace
 
 
@@ -325,24 +376,26 @@ def compare_fast(native,kbcs,motion,frame,facing):
     return found.value,flags
 
 
-def compare(native, kbcs, motion, frame, facing, anchored, repeat=False, draw=False):
+def compare(native, kbcs, motion, frame, facing, anchored, repeat=False, draw=False, root=None):
     at = frame % (motion.viewer_last+1) if repeat else frame
     states, order, point = native.pose(motion,at,facing,anchored)
-    expected = native.packets(states,order,point,motion.units[2])
-    actual, trace = kbcs.pose(motion,frame,facing,anchored,repeat)
+    expected = native.packets(motion,states,order,point)
+    actual, trace = kbcs.pose(motion,frame,facing,anchored,repeat,root=root)
     mismatch = {}
     if actual != expected:
         pairs = next(((left,right) for left,right in zip(actual,expected) if left!=right),None)
         mismatch["packets"] = [len(actual),len(expected),pairs]
     if draw:
-        width, height = DRAW_TEXTURE_SIZE
         geometry = []
-        for _,cut,blend,alpha,points in actual:
-            x, y, w, h = motion.cut_rows[cut]
+        for _,cut,blend,alpha,points,texture in actual:
+            _,_,width,height,_ = native.draw_slots[texture]
+            x, y, w, h = motion.cut_rows[cut] if cut>=0 else (0,0,width,height)
             uv = ((x,y),(x,y+h),(x+w,y+h),(x+w,y))
-            positions = [points[2*i+j] for i in DRAW_VERTEX_ORDER for j in range(2)]
-            coordinates = [value/size for i in DRAW_VERTEX_ORDER for value,size in zip(uv[i],(width,height))]
-            geometry.append(struct.pack("<2i16f", blend, alpha, *positions, *coordinates))
+            channel=c.c_float(i32(255*alpha).value).value/65025
+            color=(channel,channel,channel,c.c_float(alpha).value/255)
+            vertices=[component for i in DRAW_VERTEX_ORDER
+                      for component in (*points[2*i:2*i+2],uv[i][0]/width,uv[i][1]/height,*color)]
+            geometry.append(struct.pack("<3i32f", blend, alpha, texture, *vertices))
         original = native.draw_geometry(order, point)
         if original != geometry:
             mismatch["geometry"] = [len(original),len(geometry),next(
@@ -351,12 +404,19 @@ def compare(native, kbcs, motion, frame, facing, anchored, repeat=False, draw=Fa
         start = i*CHUNK
         parent = c.c_int32(sum(struct.unpack_from("<2i",states,start+0x1c))).value
         sx,sy,alpha = [struct.unpack_from("<i",states,start+offset)[0] for offset in [0x60,0x6c,0x80]]
-        actual_state = trace[i*10:(i+1)*10]
-        if actual_state[:4] != [parent,sx,sy,alpha]:
-            mismatch.setdefault("state", [i,actual_state[:4],[parent,sx,sy,alpha]])
+        actual_state = trace[i*TRACE_SIZE:(i+1)*TRACE_SIZE]
+        flip, = struct.unpack_from("<i",states,start+0x88)
+        group = i32(sum(struct.unpack_from("<2i",states,start+0x24))).value
+        cut = i32(sum(struct.unpack_from("<2i",states,start+0x2c))).value
+        state = [parent,sx,sy,alpha,flip,group,cut,int(i32(255*alpha).value/motion.units[2])]
+        if actual_state[:4]+actual_state[18:] != state:
+            mismatch.setdefault("state", [i,actual_state[:4]+actual_state[18:],state])
         matrix = struct.unpack_from("<6i",states,start+4)
-        if tuple(actual_state[4:]) != matrix:
-            mismatch.setdefault("matrix", [i,actual_state[4:],matrix])
+        if tuple(actual_state[4:10]) != matrix:
+            mismatch.setdefault("matrix", [i,actual_state[4:10],matrix])
+        vertices = struct.unpack_from("<8i",states,start+0x90)
+        if tuple(actual_state[10:18]) != vertices:
+            mismatch.setdefault("vertices", [i,actual_state[10:18],vertices])
     return expected,mismatch
 
 
@@ -376,7 +436,7 @@ def run_fixture(args,native,kbcs):
             packets_checked += len(packets)
             if mismatch:
                 differences.append([case["stem"],frame,facing,repeat,mismatch])
-            vector["packets"] = [dict(part=p,cut=c,blend=b,opacity=a/255,points=v) for p,c,b,a,v in packets]
+            vector["packets"] = [dict(part=p,cut=c,blend=b,opacity=a/255,points=v) for p,c,b,a,v,_ in packets]
     indices = native.triangle_indices()
     print(json.dumps({"frames":checked,"packets":packets_checked,"triangleIndices":indices,
                       "casesWithDifferences":len(differences),"fixtureDifferences":differences[:15]},ensure_ascii=False))
@@ -385,6 +445,128 @@ def run_fixture(args,native,kbcs):
                     libmSha256=digest(args.libm), triangleIndices=indices)
         args.output.write_text(json.dumps(data,ensure_ascii=False,separators=(",",":")),encoding="utf-8-sig")
     return int(bool(differences))
+
+
+def run_boundaries(native, kbcs):
+    motion = Motion(
+        "[imgcut]\n0\ntextures\n2\n0,0,11,19\n4,3,27,31\n",
+        "[mamodel]\n1\n3\n-1,0,0,0,0,0,1,2,100,100,0,255,2\n"
+        "0,1,0,1,7,11,0,0,100,100,0,255,7\n1,-1,-2,0,13,0,0,0,100,100,0,255,0\n100,360,255\n",
+        "[maanim]\n1\n7\n0,2,1\n4\n0,0,1,0\n1,-1,1,0\n2,77,1,0\n3,0,1,0\n"
+        "0,4,1\n4\n0,3,1,0\n1,80,1,0\n2,110,1,0\n3,11,1,0\n"
+        "1,12,1\n4\n0,300,1,0\n1,-120,1,0\n2,0,1,0\n3,600,1,0\n"
+        "1,13,1\n2\n0,0,1,0\n2,1,1,0\n"
+        "2,5,-1\n3\n-3,-42,3,0\n-3,-50,3,0\n7,25,1,0\n"
+        "1,11,-1\n4\n-5,0,2,0\n4,-30,0,0\n1,137,2,-2\n17,45,1,0\n"
+        "2,4,3\n3\n-4,-2147483648,0,0\n-2,2147483647,4,0\n19,17,1,0\n",
+    )
+    atlases = (Texture*2)(Texture(0,1,64,65,0),Texture(1,1,83,59,0))
+    drawable = 0
+    for whole,direct,group_zero in ((0,-1,0),(1,-1,0),(1,1,0),(0,-1,1)):
+        atlases[1].whole = whole
+        motion.textures = Textures(atlases,2,direct,group_zero)
+        native.write_model(motion)
+        native.write_animation(motion)
+        for frame in (-9,-4,-1,0,1,2,3,4,7,17,19,22,29,43,65,66):
+            for facing in (1,-1):
+                packets, differences = compare(native,kbcs,motion,frame,facing,False,draw=True)
+                if differences:
+                    raise AssertionError((whole,direct,group_zero,frame,facing,differences))
+                drawable += len(packets)
+
+    motion.textures = Textures(atlases,2,-1,0)
+    native.write_model(motion)
+    tracks = motion.tracks
+    req = PoseInput((i32*3)(*motion.units))
+    req.facing = 1
+    traces = 0
+    for frame in (-9,-4,0,1,2,3,4,7,19,22,43,66):
+        req.frame = frame
+        for count in range(1,len(tracks)+1):
+            motion.tracks = (Track*count)(*tracks[:count])
+            native.write_animation(motion)
+            states,_,_ = native.pose(motion,frame,1,False,flags=2)
+            got = (i32*(14*motion.count))()
+            if kbcs.library.kbcs_verify_tracks(c.byref(req),motion.parts,motion.count,tracks,count,
+                                                 motion.keys,len(motion.keys),got):
+                raise AssertionError((frame,count,"track status"))
+            for part in range(motion.count):
+                offset=part*CHUNK
+                offsets = ((0x1c,0x20),(0x24,0x28),(0x2c,0x30),(0x34,0x38),
+                           (0x3c,0x44),(0x40,0x48),(0x4c,0x54),(0x50,0x58))
+                expected = [i32(sum(struct.unpack_from('<i',states,offset+x)[0] for x in pair)).value
+                            for pair in offsets]
+                expected += [struct.unpack_from('<i',states,offset+x)[0] for x in (0x64,0x70)]
+                expected += [i32(sum(struct.unpack_from('<2i',states,offset+0x74))).value]
+                expected += [struct.unpack_from('<i',states,offset+0x84)[0],states[offset+0x88],states[offset+0x8a]]
+                assert got[14*part:14*(part+1)] == expected, (frame,count,part,got[14*part:14*(part+1)],expected)
+                traces += 1
+    motion.tracks = tracks
+    motion.textures = None
+    native.write_model(motion)
+    native.write_animation(motion)
+    root_checks = 0
+    for root in ((1,(1.0,-1.03,2.04,18.75,-81.0)),(1,(0.63,0.89,1.74,-96.0,628.0)),
+                 (2,(-578,1674,0,0,0)),(2,(1923,-808,0,0,0))):
+        mode,(magnification,x,y,degrees,opacity) = root
+        part=native.part_list
+        if mode==1:
+            scale=c.c_float(c.c_float(magnification).value*motion.units[0]).value
+            sx,sy=(int(c.c_float(scale*c.c_float(value).value).value) for value in (x,y))
+            angle=int(c.c_float(c.c_float(c.c_float(degrees).value*motion.units[1]).value / 360).value)
+            raw=int(c.c_float(c.c_float(c.c_float(opacity).value*motion.units[2]).value / 255).value)
+        else:
+            sx,sy=(int(i32(motion.model_rows[0][8+i]*value).value/1000) for i,value in enumerate((magnification,x)))
+            angle,raw=motion.model_rows[0][10:12]
+        native.run(0x46eb10,part,sx,sy)
+        native.run(0x46eb08,part,angle)
+        native.run(0x46eb00,part,raw)
+        for frame in (0,1,3):
+            for facing in (1,-1):
+                _, differences = compare(native,kbcs,motion,frame,facing,False,draw=True,root=root)
+                assert not differences,(root,frame,facing,differences)
+                root_checks += 1
+    print(json.dumps(dict(boundaryPoses=128,tracksApplied=traces,drawCalls=drawable,rootOverrides=root_checks,
+                          warpCases=run_warp_boundaries(native,kbcs))))
+
+
+def run_warp_boundaries(native,kbcs):
+    import random
+
+    rng=random.Random(160004)
+    native.cpu.mem_write(native.model+0x20,Q.pack(native.part_list+CHUNK))
+    native.cpu.mem_write(native.order,bytes(4))
+    native.cpu.mem_write(native.part_list,bytes(CHUNK))
+    native.cpu.mem_write(native.stack+0x8000,bytes(8))
+    evaluate=kbcs.library.kbcs_core_warp_packets
+    evaluate.argtypes=[c.POINTER(Warp),c.POINTER(i32),c.POINTER(i32),c.POINTER(Packet),i32,c.POINTER(Packet)]
+    skipped=0
+    for _ in range(128):
+        warp=Warp(rng.choice([0,.1,.963,1.,1.02,2.26]),rng.choice([-350,-73,0,20]),
+                  rng.choice([-300,-1,0,1,32,127,255,420]))
+        base=rng.choice([-300,-1,0,1,2,32,128,255,410])
+        anchor=[rng.randrange(-500,500) for _ in range(4)]
+        origin=[rng.randrange(-10000,10000),rng.randrange(-2000,2000)]
+        points=[rng.randrange(-1000,1000) for _ in range(8)]
+        native.cpu.mem_write(native.model+0x68,struct.pack('<i',255))
+        native.cpu.mem_write(native.part_list+0x80,struct.pack('<i',base))
+        native.cpu.mem_write(native.part_list+0x90,struct.pack('<8i',*points))
+        native.cpu.reg_write(native.reg.UC_ARM64_REG_S0,struct.unpack('<I',struct.pack('<f',warp.scale))[0])
+        native.draws.clear()
+        native.run(0x46c1e8,native.draw_context,native.model,origin[0]-anchor[0],origin[1]-anchor[3]+warp.y,
+                   anchor[2],anchor[3],warp.alpha,0)
+        actual=Packet()
+        packet=Packet(0,0,0,0,base/255,(i32*8)(*points))
+        assert evaluate(c.byref(warp),(i32*4)(*anchor),(i32*2)(*origin),c.byref(packet),1,c.byref(actual))==0
+        combined=round(actual.opacity*255)
+        assert len(native.draws)==int(combined!=0),(base,warp.alpha,combined)
+        if not combined:
+            skipped+=1
+            continue
+        _, alpha, _ = struct.unpack_from('<3i',native.draws[0])
+        coords=[struct.unpack_from('<2f',native.draws[0],12+i*32) for i in range(4)]
+        assert alpha==combined and coords==[tuple(actual.points[i*2:i*2+2]) for i in DRAW_VERTEX_ORDER]
+    return dict(total=128,omitted=skipped)
 
 
 def run_corpus(args,native,kbcs):
@@ -469,6 +651,7 @@ def main():
     mode=parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--fixture",type=Path)
     mode.add_argument("--assets",type=Path)
+    mode.add_argument("--boundaries",action="store_true")
     parser.add_argument("--select",default=".")
     parser.add_argument("--frames",choices=("sample","all","clocks"),default="sample")
     parser.add_argument("--shard",type=int,default=0)
@@ -487,6 +670,9 @@ def main():
     if args.fixture:
         native.capture_draws()
         return run_fixture(args,native,kbcs)
+    if args.boundaries:
+        native.capture_draws()
+        return run_boundaries(native,kbcs)
     return run_corpus(args,native,kbcs)
 
 
