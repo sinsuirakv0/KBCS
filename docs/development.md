@@ -64,7 +64,13 @@ DBの既定保存先は `%LOCALAPPDATA%/KBCS`。`--data-dir` または `KBCS_DAT
 
 検証はコンパイラのPATHを設定した状態で `cargo test --workspace --locked`。テストデータは一時フォルダだけに作成する。
 
+## CIのビルド成果物
+
+[Build Windows and macOS](https://github.com/sinsuirakv0/KBCS/actions/workflows/build.yml)で対象端末のビルドジョブを確認する。成功したジョブの成果物は`KBCS-windows-x64`、`KBCS-macos-arm64`、`KBCS-macos-x64`で、取得にはGitHubへのログインが必要。外側のZIPを展開し、内側のZIPを[インストール手順](../README.md#インストール手順)に従って使う。OSごとの公開条件は[リリース手順](../scripts/docs/release.md)に記録する。
+
 ## 構成と資料
+
+GitHubの言語集計はアプリのソースを対象にし、ビルドや検証の補助スクリプトは `.gitattributes` で集計対象外にする。C++から取り込む `.inc` はC++に分類する。ソースZIP・tarにはビルドに使うソースと付属文書を収録し、生成済みの関数・比較ページはGitHubで案内する。[関数資料](https://github.com/sinsuirakv0/KBCS/tree/main/research/reference) · [比較資料](https://github.com/sinsuirakv0/KBCS/tree/main/research/comparisons)
 
 |場所|役割|
 |---|---|
