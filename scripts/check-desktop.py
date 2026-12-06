@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # 実画面の操作・ゲーム原本の取得をせず、隠したWebViewで接続を検査する。
 import argparse
 import json

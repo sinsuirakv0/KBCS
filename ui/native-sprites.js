@@ -1,4 +1,4 @@
-﻿// 004460b0 / 00446784 / 0044626c。原画の矩形と縁を共通に転送する。
+// 004460b0 / 00446784 / 0044626c。原画の矩形と縁を共通に転送する。
 export function createNativeSprites(manifest){
  function rect(atlas,cut,x,y,width=cut[2],height=cut[3]){
   const [sx,sy,sw,sh]=cut,left=Math.min(sx,sx+sw),top=Math.min(sy,sy+sh),w=Math.abs(sw)||.000001,h=Math.abs(sh)||.000001;

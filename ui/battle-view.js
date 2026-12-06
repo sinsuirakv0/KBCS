@@ -1,4 +1,4 @@
-﻿// ホストの表示設定。戦闘の論理F・カメラ倍率を変更しない。
+// ホストの表示設定。戦闘の論理F・カメラ倍率を変更しない。
 export const battleAspects=[['20:9','Pixel 8（20:9）'],['16:9','16:9'],['18:9','18:9'],['21:9','21:9'],['auto','領域に合わせる']];
 export function battleViewportWidth(choice,width,height){
  const known=battleAspects.some(([value])=>value===choice)?choice:'20:9';

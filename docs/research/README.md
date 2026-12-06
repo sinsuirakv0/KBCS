@@ -1,4 +1,4 @@
-﻿# 調査資産と参照先
+# 調査資産と参照先
 
 既存 `research/` は移動・削除せず保存する。入口は [research/README.md](../../research/README.md)。検索は `python research/cli/cache.py stats/find/strings/code` を使い、必要な関数だけ読む。
 

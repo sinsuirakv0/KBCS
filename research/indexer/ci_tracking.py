@@ -1,4 +1,4 @@
-﻿import json
+import json
 import gzip
 import os
 import shutil

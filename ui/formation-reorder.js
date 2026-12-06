@@ -1,4 +1,4 @@
-﻿import {formationLayout,insertMember,stepFloating} from './formation-layout.js';
+import {formationLayout,insertMember,stepFloating} from './formation-layout.js';
 
 // PCのペイン境界で切れない浮遊画像。切抜き・金額は通常枠と同じviewを使う。
 export function createFormationGhost(paint,document,member,cost){

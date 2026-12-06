@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 // 15.7.2 ARM64: 0058b7d4 / 0063c560。施設Lvの内部値は表示Lv-1。
 extern "C" uint32_t kbcs_core_castle_health(const KbcsCastleHealthInput* in,KbcsCastleHealthOutput* out) {

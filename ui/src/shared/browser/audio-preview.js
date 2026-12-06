@@ -1,4 +1,4 @@
-﻿// HTTP Rangeに依存しないBlob音源。試聴と戦闘開始で同じ読み込みを使う。
+// HTTP Rangeに依存しないBlob音源。試聴と戦闘開始で同じ読み込みを使う。
 export async function fetchAudioBlob(source,signal){
  const response=await fetch(source,{signal});
  if(!response.ok)throw Error('BGMを読み込めません（'+response.status+'）');

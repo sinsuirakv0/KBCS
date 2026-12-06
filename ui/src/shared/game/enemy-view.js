@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from './database-view.js';
+import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from './database-view.js';
 
 export function enemyImageHtml(database,enemy,size=28) {
   return enemy.icon?'<span class="enemy-icon" style="width:'+size+'px;height:'+size+'px"><img data-enemy-image src="'+escapeHtml(database.imageBase+enemy.icon)+'" alt="" loading="lazy"></span>':'<span class="db-meta" title="画像未収録">—</span>';

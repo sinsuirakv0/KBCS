@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText} from "../../shared/game/database-view.js";
+import {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText} from "../../shared/game/database-view.js";
 export {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText};
 import { calculateUnitStats, rarityNames, unitDetailUrl } from "../../shared/game/unit-stats.js";
 

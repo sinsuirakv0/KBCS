@@ -1,4 +1,4 @@
-﻿"""39000番台までの全系列を原本のまま棚卸しし、共通出現行を現版命令で照合する。"""
+"""39000番台までの全系列を原本のまま棚卸しし、共通出現行を現版命令で照合する。"""
 import argparse,csv,json,re,sys
 from collections import Counter
 from pathlib import Path
@@ -89,5 +89,5 @@ if args.publish:
    selected.setdefault(key,dict(path=path,**row))
  fixture={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,'evidence':report['evidence'],'vectors':list(selected.values())}
  (ROOT/'native/kbcs-core/tests/band-row-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')
-(ROOT/'research/.local/stage-bands-1572.json').write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/stage-bands-1572.json').write_text(json.dumps(report,ensure_ascii=False,separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps({'bands':[dict(base=b['base'],series=b['series'],maps=len(b['maps']),stages=sum(len(m['stages']) for m in b['maps']),definitions=b['definitions'],spawnRows=b['spawnRows'],missing=len(b['missing']),orphans=len(b['orphans'])) for b in bands],'chapterFiles':{k:len(v) for k,v in chapter_files.items()},'conversions':len(conversions),'unassigned':report['unassignedDefinitions']}),flush=True)

@@ -1,4 +1,4 @@
-﻿use crate::{random::Random, stage};
+use crate::{random::Random, stage};
 use serde::Deserialize;
 use std::{any::Any, ffi::c_void, panic::AssertUnwindSafe};
 

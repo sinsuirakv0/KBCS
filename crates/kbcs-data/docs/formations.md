@@ -1,4 +1,4 @@
-﻿# ユーザー編成
+# ユーザー編成
 
 formations::Storeは公式snapshotから独立した `<data-dir>/user/formations.sqlite`（user_version=1）を扱う。保存件数の上限は設けない。公式schema8/importer13は変更しない。
 

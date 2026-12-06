@@ -1,4 +1,4 @@
-﻿"""重み選択後の履歴・付与要求・結果行を現版ARM64で照合する。"""
+"""重み選択後の履歴・付与要求・結果行を現版ARM64で照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -61,7 +61,7 @@ vectors=[execute(mode,seen,radar,winner,result) for mode in [-3,-4] for seen in 
 report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'005dbe5c through 005dd52c, existing map/stage tree nodes, history getter separately executed; controlled grant, allocation, radar and history lookup; actual history write ordering and result rows, not node insertion or inventory grant',
         'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in ['005d996c','00a09734']},'vectors':vectors}
-(ROOT/'research/.local/reward-finish-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/reward-finish-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     (ROOT/'native/kbcs-core/tests/reward-finish-vectors.json').write_text(json.dumps(report,separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps({'vectors':len(vectors)}))

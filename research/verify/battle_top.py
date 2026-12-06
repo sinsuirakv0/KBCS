@@ -1,4 +1,4 @@
-﻿"""006ddfb8上部の実描画をC++命令へ照合。probeは所有状態を制御した描画専用fixture。"""
+"""006ddfb8上部の実描画をC++命令へ照合。probeは所有状態を制御した描画専用fixture。"""
 import argparse,ctypes as c,itertools,json,math,os,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--python-libs',type=Path,required=True);p.add_argument('--library',type=Path,required=True);p.add_argument('--probe',type=Path,required=True);a=p.parse_args();sys.path.insert(0,str(a.python_libs))
@@ -75,4 +75,4 @@ for width,kind,mode,remaining,score,scale,enabled,gauge,wait,visual_frame in cas
  for i,(left,right) in enumerate(zip(actual,expected)):
   assert left[:2]==right[:2] and left[3]==right[3] and all(abs(x-y)<.0001 for x,y in zip(left[2],right[2])),(width,kind,mode,remaining,score,scale,i,left,right)
  records.append({'width':width,'kind':kind,'mode':mode,'remaining':remaining,'score':score,'scale':scale,'fever':enabled,'wait':wait,'gauge':gauge,'commands':written.value})
-counts['drawing']=len(records);report={'version':'15.7.2','nativeSha256':SHA,'counts':counts,'records':records,'controlled':['resolved score/mode/remaining/fever and texture cuts','GPU draw capture, viewport and singleton','powf and digit count'],'limits':['draw fixture sets private owner display state; separate replay verifies actual Session connection','Android GPU pixels are not compared']};(ROOT/'research/.local/battle-top-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(counts))
+counts['drawing']=len(records);report={'version':'15.7.2','nativeSha256':SHA,'counts':counts,'records':records,'controlled':['resolved score/mode/remaining/fever and texture cuts','GPU draw capture, viewport and singleton','powf and digit count'],'limits':['draw fixture sets private owner display state; separate replay verifies actual Session connection','Android GPU pixels are not compared']};(ROOT/'research/.local/battle-top-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(counts))

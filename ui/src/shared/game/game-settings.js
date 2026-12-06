@@ -1,4 +1,4 @@
-﻿export const gameSettingFields = [
+export const gameSettingFields = [
   {key:'level',label:'キャラの初期Lv',min:1,max:200,default:30,group:'display'},
   {key:'pageSize',label:'検索の表示件数',options:[25,50,100],default:50,group:'display'},
   {key:'seconds',label:'時間の単位',options:[true,false],labels:['秒','F'],default:true,group:'display'},

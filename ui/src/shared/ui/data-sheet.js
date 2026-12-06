@@ -1,4 +1,4 @@
-﻿import {escapeHtml} from '../game/database-view.js';
+import {escapeHtml} from '../game/database-view.js';
 
 export const displayStates={missing:'未収録',inactive:'なし',outside:'—',unknown:'未確認',unsupported:'未対応'};
 export const displayValue=(text,active=true)=>({text,active});

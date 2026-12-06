@@ -1,4 +1,4 @@
-﻿"""JP15.7.2のスワイプ・財布点滅・オプション枠を制御して局所実行する。"""
+"""JP15.7.2のスワイプ・財布点滅・オプション枠を制御して局所実行する。"""
 import argparse,json,math,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -65,5 +65,5 @@ n.cpu.mem_write(g,bytes(0x500000));put(0x32fc4c,-48);put(0x32fc50,519);cuts=[]
 n.helpers={0xa08564:1,0x444988:0,0x5c2a5c:7,0x449c34:0,0x449d44:0,0x4460b0:natural}
 n.call(0x5d2408,g,n.memory+0x200)
 out={'version':'15.7.2','abi':'arm64-v8a','nativeSha256':SHA,'swipes':swipes,'camera':camera,'pause':pause,'money':money,'ready':ready,'walletMax':cuts,'volumeBgm':list(struct.unpack('<4i',n.cpu.mem_read(0x2b14a0,16))),'volumeSe':list(struct.unpack('<4i',n.cpu.mem_read(0x2b1bf0,16)))}
-(ROOT/'native/kbcs-core/tests/battle-controls-vectors.json').write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(ROOT/'native/kbcs-core/tests/battle-controls-vectors.json').write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps({'swipes':len(swipes),'camera':camera,'pauseWidths':[row['width'] for row in pause],'money':len(money),'ready':ready,'walletMax':cuts,'volumeBgm':out['volumeBgm'],'volumeSe':out['volumeSe']}))

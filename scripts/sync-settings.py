@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import csv, hashlib, io, json, sys
 
 root=Path(sys.argv[1] if len(sys.argv)>1 else '../KBC-rakv0-assets').resolve()

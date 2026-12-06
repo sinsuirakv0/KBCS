@@ -1,4 +1,4 @@
-﻿// 既存評価器との回帰資料。リポジトリのルートから実行する。
+// 既存評価器との回帰資料。リポジトリのルートから実行する。
 import {readFile,writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {parseImgCut,parseMaModel,parseMaAnim,buildNativeDrawPackets} from '../../ui/src/features/motion/motion-engine.js';

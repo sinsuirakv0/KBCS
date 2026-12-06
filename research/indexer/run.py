@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import contextlib
 import ctypes
 import json

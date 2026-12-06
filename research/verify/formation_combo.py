@@ -1,4 +1,4 @@
-﻿"""15.7.2 ARM64の自動セットを同じ編成・コンボ一覧で局所照合する。"""
+"""15.7.2 ARM64の自動セットを同じ編成・コンボ一覧で局所照合する。"""
 import argparse
 import ctypes
 import json
@@ -141,4 +141,4 @@ for index in range(120):
     cases.append({'combos': combos, 'selection': {'team': team, 'forms': forms, 'locked': [0] * 10, 'selected': selected}, 'first': list(result.first), 'slots': list(result.slots)})
 print(json.dumps({'native': SHA, 'cases': len(cases), 'result': '一致'}, ensure_ascii=True))
 if args.publish:
-    (ROOT / 'native/kbcs-core/tests/formation-combo-vectors.json').write_text(json.dumps({'nativeSha256': SHA, 'cases': cases[:12]}, ensure_ascii=False, indent=2), encoding='utf-8-sig')
+    (ROOT / 'native/kbcs-core/tests/formation-combo-vectors.json').write_text(json.dumps({'nativeSha256': SHA, 'cases': cases[:12]}, ensure_ascii=False, indent=2), encoding='utf-8')

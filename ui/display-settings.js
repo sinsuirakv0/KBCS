@@ -1,4 +1,4 @@
-﻿import {mountDisplayEditor} from './src/shared/ui/display-editor.js';
+import {mountDisplayEditor} from './src/shared/ui/display-editor.js';
 import {loadStageDisplay,stageGroups} from './src/features/stages/display-fields.js';
 import {loadStageDisplayMap} from './src/features/stages/display-data.js';
 import {mountStageSheets} from './src/features/stages/display-sheet.js';

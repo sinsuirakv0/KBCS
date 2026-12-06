@@ -1,4 +1,4 @@
-﻿.battle-inspector{font-size:11px;font-variant-numeric:tabular-nums;min-width:0}
+.battle-inspector{font-size:11px;font-variant-numeric:tabular-nums;min-width:0}
 .battle-inspector-stats{white-space:pre-line;font-size:10px;line-height:1.65;margin:4px 0;color:var(--color-muted)}
 .battle-inspector-filter,.battle-inspector-pages{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:4px 0}
 .battle-inspector-filter{position:sticky;top:0;z-index:1;background:var(--color-surface);padding-block:3px}

@@ -1,4 +1,4 @@
-﻿"""死亡時の効果所有者走査を、行動関数内の実命令区間へ照合する。"""
+"""死亡時の効果所有者走査を、行動関数内の実命令区間へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -81,6 +81,6 @@ for side,unit_route,mask,wave_state,mismatch in itertools.product([0,1],[0,1],ra
  lib.kbcs_core_actor_areas_destroy(handle);count+=1
  if count%61==0 or (mask in [2,4] and wave_state==0 and mismatch==0):records.append({'side':side,'unit_route':unit_route,'mask':mask,'wave_state':wave_state,'mismatch':mismatch,'blocked':out.value})
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'cases':count,'entries':['006eb978','006ed4ec'],'terminals':['006ebb0c','006ed5e0'],'records':records,'controlled':['local entry registers/stack and effect pointer lists','same supplied typed records normalized to native pointer lists','existing action conditions resolved before ownership scan'],'limits':['ownership guard only; full retirement/action dispatcher not executed']}
-(ROOT/'research/.local/actor-owner-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-owner-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-owner-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-owner-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'ownerGuardCases':count,'published':len(records)}))

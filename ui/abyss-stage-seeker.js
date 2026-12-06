@@ -1,4 +1,4 @@
-﻿import {readPageParams,writePageParams} from './native-state.js';
+import {readPageParams,writePageParams} from './native-state.js';
 import {loadStageVariant} from './src/shared/game/stages.js';
 import {enemyImageHtml} from './src/shared/game/enemy-view.js';
 import {stageDetailUrl} from './src/features/stages/model.js';

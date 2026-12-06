@@ -1,4 +1,4 @@
-﻿use crate::{actor, battle_screen, production, render, stage};
+use crate::{actor, battle_screen, production, render, stage};
 use std::ptr::NonNull;
 
 #[repr(i32)]

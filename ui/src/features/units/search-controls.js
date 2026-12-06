@@ -1,4 +1,4 @@
-﻿import {readUnitSettings,rarityNames} from '../../shared/game/unit-stats.js';
+import {readUnitSettings,rarityNames} from '../../shared/game/unit-stats.js';
 import {readGameSettings} from '../../shared/browser/game-settings.js';
 import {researchSettings} from '../../shared/game/game-settings.js';
 import {abilityGroups,getAbilityGroup,getResistanceOptions,unitKinds,rangeFields} from './filters.js';

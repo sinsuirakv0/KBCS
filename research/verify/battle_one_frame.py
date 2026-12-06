@@ -1,4 +1,4 @@
-﻿"""城HP閾値→次Fのボス出現・衝撃波・城破壊を原本の順に連続照合する。"""
+"""城HP閾値→次Fのボス出現・衝撃波・城破壊を原本の順に連続照合する。"""
 import argparse,ctypes as c,itertools,json,os,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--python-libs',type=Path,required=True);p.add_argument('--library',type=Path,required=True)
@@ -87,4 +87,4 @@ for last_damage,immune in itertools.product([0,1],[0,1]):
   assert seed.value==1572
   records.append({'frame':frame,'damage':damage,'immune':immune,'castleHp':pool[1][0].words[8],'allyAction':pool[0][1].words[1],'mode':result.mode,'spawned':state.spawned})
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'result':'equal','records':records,'actual':['006ef2b0','006d9334..006d9454','006d9e44..006d9fc0','006da994..006dac68','006db46c..006db4f8'],'controlled':['successful enemy constructor; resolved boss fields','first attack is lethal, follow-up damage 0/1 supplied before shockwave','victory handler captured; its actor writes independently covered in battle_result.py','stage interval random returns zero'],'limits':['sequential native fragments, not the complete appUpdate instruction stream']}
-(ROOT/'research/.local/battle-one-frame-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report,ensure_ascii=False))
+(ROOT/'research/.local/battle-one-frame-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=False))

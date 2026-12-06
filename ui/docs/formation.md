@@ -1,4 +1,4 @@
-﻿# 編成画面 0.1.25
+# 編成画面 0.1.25
 
 `pages/stage-play` → `pages/formation`。上部は原本画像の切抜きをSVGに配置する。保存・GUI入力はJavaScript/Rust、戦闘・姿勢エンジンとは分離する。
 

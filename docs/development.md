@@ -1,4 +1,4 @@
-﻿# KBCS 開発・解析ガイド（0.1.35）
+# KBCS 開発・解析ガイド（0.1.35）
 
 にゃんこ大戦争のデータ閲覧・解析・編集・戦闘再現を目指すPC向けネイティブアプリ。JP15.7.2の味方・敵・全29系列のステージをSQLiteへ取り込み、ネットワークなしで検索・詳細閲覧できる。
 
@@ -25,6 +25,8 @@
 ステージの背景・城・BGMと、既存C++の冠別報酬記録/抽選条件を表示する。背景拡大ではパン・ズーム・両城・演出再生を利用できる。味方・敵・その他モーションも同じC++の整数姿勢計算へ接続した。描画命令をGUIとheadless CLIで共用する。原本の版、検証範囲、残る差は[描画コア](../native/kbcs-core/docs/render.md)と[実装記録](plans/stage-details-native-render.md)を参照。
 
 ## Windowsでビルド・起動
+
+PowerShellスクリプトはPowerShell 7（`pwsh`）で実行する。ソース・文書の文字コードはBOMなしUTF-8。
 
 Windows 11、WebView2 Runtime、Rust 1.95以上とC/C++20コンパイラが必要。WebView2はシステムのRuntimeを利用し、Electronやブラウザ本体を同梱しない。標準のMSVCターゲットならVisual Studio Build ToolsのC++デスクトップ開発を利用できる。現在の検証環境はRust 1.98.1 `x86_64-pc-windows-gnullvm` とLLVM-MinGW。
 

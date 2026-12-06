@@ -1,4 +1,4 @@
-﻿import html
+import html
 import json
 import os
 import re
@@ -47,7 +47,7 @@ def link(target, page):
 
 def write_page(path, lines):
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text('\n'.join(lines) + '\n', encoding='utf-8-sig', newline='\n')
+    path.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
 
 
 def label(text):

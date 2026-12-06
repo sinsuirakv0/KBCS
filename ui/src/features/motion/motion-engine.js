@@ -1,4 +1,4 @@
-﻿const EXPECTED_HEADERS = {
+const EXPECTED_HEADERS = {
   imgcut: ["[imgcut]"],
   model: ["[modelanim:model]", "[modelanim:model2]", "[mamodel]"],
   animation: ["[modelanim:animation]", "[modelanim:animation2]", "[maanim]"],

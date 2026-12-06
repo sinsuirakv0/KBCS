@@ -1,4 +1,4 @@
-﻿import {deriveSimulationSettings} from "../../../simulation-profile.js";
+import {deriveSimulationSettings} from "../../../simulation-profile.js";
 import {readSimulationProfile} from "../../../simulation-store.js";
 import {readStoredValue} from './storage.js';
 import {gameSettingFields,normalizeGameSettings,defaultGameSettings} from '../game/game-settings.js';

@@ -1,4 +1,4 @@
-﻿export function createLevelControl(input, label, {symbols=['◀◀','◀','▶','▶▶'], editableIn}={}) {
+export function createLevelControl(input, label, {symbols=['◀◀','◀','▶','▶▶'], editableIn}={}) {
   const group = document.createElement('span');
   group.className = 'db-level-control';
   input.type = 'range'; input.step = '1'; input.setAttribute('aria-label', label);

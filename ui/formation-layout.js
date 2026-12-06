@@ -1,4 +1,4 @@
-﻿// 15.7.2 ARM64: 00a82394の空枠、00a8b028のキャラ枠。
+// 15.7.2 ARM64: 00a82394の空枠、00a8b028のキャラ枠。
 export function formationLayout(width=1188){
   return {width,height:278,badgeX:Math.trunc(width/2-462),pageX:Math.trunc(width/2-404),leftX:Math.trunc(width/2-477),rightX:Math.trunc(width/2+397),slots:Array.from({length:10},(_,index)=>({x:Math.trunc(width/2-304)+(index%5)*146,y:90+Math.floor(index/5)*95,width:110,height:85}))};
 }

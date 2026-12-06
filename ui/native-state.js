@@ -1,4 +1,4 @@
-﻿const isDetail=page=>page.endsWith('-detail');
+const isDetail=page=>page.endsWith('-detail');
 const stateKey=(page,route)=>'kbcs:view:'+page+(isDetail(page)?':'+(route.get('id')||route.get('map')||'0'):'');
 const persistentSearch=new Set(['unit-search','enemy-search']);
 

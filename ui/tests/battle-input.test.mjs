@@ -1,4 +1,4 @@
-﻿// 描画前の遮蔽、入力時点でのキー解決、報酬通知の一括準備を検査する。
+// 描画前の遮蔽、入力時点でのキー解決、報酬通知の一括準備を検査する。
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';

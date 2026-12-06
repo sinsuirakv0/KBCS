@@ -1,4 +1,4 @@
-﻿"""JP15.7.2のコンボ図鑑・キャラ情報で使用する原画と定義を同期する。"""
+"""JP15.7.2のコンボ図鑑・キャラ情報で使用する原画と定義を同期する。"""
 import argparse
 import csv
 import io
@@ -67,5 +67,5 @@ assert constants['nativeSha256'] == SHA
 result['orbColors'] = constants['orbColors']
 definition = '// JP15.7.2、00abb824で読み込む表示順・分類・原画cut。sync-combo-ui.pyで同期。\n'
 definition += 'static constexpr int infoAbilities[][3]={\n' + ',\n'.join(' {' + ','.join(map(str, [row[1], row[2], row[5]])) + '}' for row in result['abilities']) + '\n};\n'
-(root / 'native/kbcs-core/src/interface_data.inc').write_text(definition, encoding='utf-8-sig')
-(destination / 'manifest.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8-sig')
+(root / 'native/kbcs-core/src/interface_data.inc').write_text(definition, encoding='utf-8')
+(destination / 'manifest.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')

@@ -1,4 +1,4 @@
-﻿"""同版ARM64の出現処理を連続実行し、候補確定後の再検査と乱数消費を照合する。"""
+"""同版ARM64の出現処理を連続実行し、候補確定後の再検査と乱数消費を照合する。"""
 import argparse,json,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -45,6 +45,6 @@ for name,finite,castle,after,free in [('finite-zero',1,100,0,1),('castle-held-ze
         steps.append({'frame':frame,'states':[list(struct.unpack('<3i',n.cpu.mem_read(n.memory+0x4000,12)))],'globalWait':struct.unpack('<i',n.cpu.mem_read(game+0x84048,4))[0],'bounds':n.bounds,'state':struct.unpack('<I',n.cpu.mem_read(0xc24d18,4))[0],'generated':n.generated.copy(),'seen':struct.unpack('<i',n.cpu.mem_read(game+0xda58,4))[0]})
     vectors.append({'name':name,'row':row,'seed':0x12345678,'success':free!=0,'steps':steps})
 report={'version':'15.7.2','sha256':SHA,'scope':'006ef2b0 repeated updates, actual 009f1e64 allocation/layer path and 0044a8d8 RNG; constructor after first stat getter controlled as success; not full battle','evidence':{a:digest((n.cache/'code'/(a+'.c')).read_bytes()) for a in ['006ef2b0','009f1e64','0044a8d8','0044a8e8']},'vectors':vectors}
-(ROOT/'research/.local/stage-continuous-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/stage-continuous-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:(ROOT/'native/kbcs-core/tests/stage-continuous-vectors.json').write_text(json.dumps(report,separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps(vectors,indent=2))

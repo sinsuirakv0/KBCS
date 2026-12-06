@@ -1,4 +1,4 @@
-﻿import {mountUnitSearchForm,createUnitSearchState,createUnitFilterControls} from './src/features/units/search-controls.js';
+import {mountUnitSearchForm,createUnitSearchState,createUnitFilterControls} from './src/features/units/search-controls.js';
 import {searchUnitPage} from './native-unit-search.js';
 import {imageHtml,handleUnitImages} from './src/shared/game/unit-view.js';
 import {escapeHtml} from './src/features/units/view.js';

@@ -1,4 +1,4 @@
-﻿// moduleとページ本文より前に実行し、初回のホームの描画を止める。
+// moduleとページ本文より前に実行し、初回のホームの描画を止める。
 (()=>{
  let first=true;try{first=!sessionStorage.getItem('kbcs:startup-seen');}catch{}
  if(!first)return;

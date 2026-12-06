@@ -1,4 +1,4 @@
-﻿// 外部画像とSVGの実際の色を取り込み、操作ボタンを除いたPNGを保存する。
+// 外部画像とSVGの実際の色を取り込み、操作ボタンを除いたPNGを保存する。
 async function loadImage(src) {
   const image=new Image();image.src=src;await image.decode();return image;
 }

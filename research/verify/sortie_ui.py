@@ -1,4 +1,4 @@
-﻿"""007acf88の出陣ボタン2部品を、解決済みviewport/押下値で実行する。"""
+"""007acf88の出陣ボタン2部品を、解決済みviewport/押下値で実行する。"""
 import argparse,json,struct,subprocess,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--python-libs',type=Path,required=True);a=p.parse_args();sys.path.insert(0,str(a.python_libs))
@@ -15,4 +15,4 @@ for (width,press),want in zip(cases,expected):
   values=[n.cpu.reg_read(getattr(n.reg,'UC_ARM64_REG_X'+str(i)))&0xffffffff for i in range(2,7)];values=[v if v<2**31 else v-2**32 for v in values];actual.append([values[4],*values[:4]]);return 0
  n.entry=0x7acf88;n.helpers={0x446d2c:capture,0x449aec:width};n.terminals={0x7b3d2c};n.cpu.reg_write(n.reg.UC_ARM64_REG_SP,sp);n.cpu.reg_write(n.reg.UC_ARM64_REG_LR,n.stop)
  n.cpu.emu_start(0x7b3c98,n.stop+4,count=2000);assert n.cpu.reg_read(n.reg.UC_ARM64_REG_PC)==0x7b3d2c;assert actual==want,(width,press,actual,want);records.append({'width':width,'press':press,'sprites':actual})
-report={'version':'15.7.2','nativeSha256':SHA,'cases':len(records),'records':records,'controlled':['viewport getter/texture pointer/press-table value','graphics callback; native arithmetic executed'],'limits':['local drawing fragment; full stage selection/input dispatch/GPU pixels not compared']};(ROOT/'research/.local/sortie-ui-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig');print('native sortie button',len(records),'conditions passed')
+report={'version':'15.7.2','nativeSha256':SHA,'cases':len(records),'records':records,'controlled':['viewport getter/texture pointer/press-table value','graphics callback; native arithmetic executed'],'limits':['local drawing fragment; full stage selection/input dispatch/GPU pixels not compared']};(ROOT/'research/.local/sortie-ui-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8');print('native sortie button',len(records),'conditions passed')

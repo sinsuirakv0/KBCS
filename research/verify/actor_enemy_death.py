@@ -1,4 +1,4 @@
-﻿"""敵KBの移動・終了と、蘇生・撃破数・報酬の分岐を同版ARM64へ照合する。"""
+"""敵KBの移動・終了と、蘇生・撃破数・報酬の分岐を同版ARM64へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -114,5 +114,5 @@ for index,case in enumerate(cases):
   records.append({'side':side,'before':before,'after':sparse(pool),'treasures':list(environment.treasures),'combos':list(environment.combos),'cohort':cohort,'input':{k:getattr(input,k) for k in INPUTS},'output':{k:list(getattr(output,k)) if k=='record_values' else getattr(output,k) for k,_ in Result._fields_}})
 print(json.dumps({'enemyKnockbackCases':len(cases),'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entry':'006ed43c','terminal':'006ece44','records':records,'cases':len(cases),'controlled':['singleton and unit mode/slot lookup','decoded accounting/treasure/combo/scoring inputs','model boundary resolver','native map value lookup/erase with supplied ordered contributor IDs','sound/money/record/bonus display output capture','stack frame locals, register table pointer, enemy data table and D8=SO constant 1','GOT c1b630 relative relocation'],'limits':['enemy action 3 only; recorder/wallet encryption and whole-frame setup outside kernel']}
-(ROOT/'research/.local/actor-enemy-death-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-enemy-death-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-enemy-death-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-enemy-death-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

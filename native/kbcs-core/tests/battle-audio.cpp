@@ -1,4 +1,4 @@
-﻿// 所有戦闘の入力からSEまでを検査する。画面描画や音声デバイスは使用しない。
+// 所有戦闘の入力からSEまでを検査する。画面描画や音声デバイスは使用しない。
 #include "kbcs_battle.h"
 #include <cassert>
 #include <cstdio>

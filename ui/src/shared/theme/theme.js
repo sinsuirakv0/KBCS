@@ -1,4 +1,4 @@
-﻿import {siteBorderColor} from '../game/site-settings.js';
+import {siteBorderColor} from '../game/site-settings.js';
 const themes = new Set(["original", "dark", "light"]);
 
 function renderTheme(theme) {

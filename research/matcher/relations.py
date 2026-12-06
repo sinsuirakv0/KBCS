@@ -1,4 +1,4 @@
-﻿import collections
+import collections
 import re
 import sqlite3
 import hashlib

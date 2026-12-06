@@ -1,4 +1,4 @@
-﻿use serde::Serialize;
+use serde::Serialize;
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]

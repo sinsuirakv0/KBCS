@@ -1,4 +1,4 @@
-﻿import {showStartupProgress} from './startup.js';
+import {showStartupProgress} from './startup.js';
 let state=null,timer,started=false,pendingStartup=false,presenting=false,restarting=false;
 let battleActive=false,visitPending=true,currentPrompt,refreshVersion=0;
 const listeners=new Set();

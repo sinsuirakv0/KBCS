@@ -1,4 +1,4 @@
-﻿"""砲の射程部品と敗北文字の移動を15.7.2 ARM64の実命令へ照合する。画面操作は行わない。"""
+"""砲の射程部品と敗北文字の移動を15.7.2 ARM64の実命令へ照合する。画面操作は行わない。"""
 import argparse, ast, ctypes as c, itertools, json, math, os, sqlite3, struct, sys
 from pathlib import Path
 
@@ -104,5 +104,5 @@ for tick in range(1,160):
 else:raise AssertionError('defeat slide not completed')
 assert out.panel==-100 and out.title[1]==142 and hint.panel[2]==0
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'rangeCases':range_cases,'defeatFrames':defeat_cases,'result':'equal','limits':['controlled renderer, sine library and window getters','continue UI is intentionally skipped after the native title movement; no account, ads or purchase processing','GPU pixels and real audio playback are not compared']}
-(ROOT/'research/.local/cannon-presentation-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/cannon-presentation-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps(report))

@@ -1,4 +1,4 @@
-﻿"""ボス衝撃波の走査と2F連続更新を、006d6d04の実命令へ照合する。"""
+"""ボス衝撃波の走査と2F連続更新を、006d6d04の実命令へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -74,5 +74,5 @@ for x,y,scale,offset_x,offset_y in itertools.product([3200,4800],[4400,5011],[50
 report={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entry':'006d9334','terminal':'006d9454','updates':count,'anchorCases':anchors,'anchorEntry':'006e042c','anchorTerminal':'006e0588',
         'controlled':['singleton','unit-mode flag','boss animation plain length','SE45 and vibration request capture'],
         'limits':['boss fragment only; preceding attacks and full battle main are outside this comparison']}
-(ROOT/'research/.local/actor-boss-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-boss-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 print(json.dumps(report))

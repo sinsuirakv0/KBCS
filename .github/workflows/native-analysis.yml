@@ -1,4 +1,4 @@
-﻿name: Native analysis pipeline
+name: Native analysis pipeline
 
 run-name: ${{ inputs.migration_base != '' && format('Native v3 migration {0}', inputs.checkpoint) || 'Native analysis pipeline' }}
 

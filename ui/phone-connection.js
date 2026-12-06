@@ -1,4 +1,4 @@
-﻿export async function phoneConnection(method='GET'){
+export async function phoneConnection(method='GET'){
  const response=await fetch('/api/phone',{method});
  const result=await response.json();
  if(!response.ok)throw Error(result.error||'スマホ接続を確認できません');

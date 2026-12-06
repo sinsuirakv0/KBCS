@@ -1,4 +1,4 @@
-﻿"""通常死亡の時計・残存効果による保留・枠解放を原本の両陣営で照合する。"""
+"""通常死亡の時計・残存効果による保留・枠解放を原本の両陣営で照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -90,5 +90,5 @@ for side,mode,frame,body,soul,blocked,peer,rate in cases:
  if count%47==0 or (rate>0 and peer in [1,4]):records.append({'side':side,'mode':mode,'before':before,'after':sparse(pool),'input':{k:getattr(input,k) for k,_ in Input._fields_},'output':{k:getattr(output,k) for k,_ in Result._fields_}})
 print(json.dumps({'retirementCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006ebb0c','006ed5e0'],'terminals':['006eb6a4','006ece44'],'records':records,'cases':count,'controlled':['singleton and decoded unit mode','body motion kind 8 length and soul ID+1000 length lookup','production slot and cannon base getter','precomputed remaining attack-effect guard','native death notification capture','castle cooldown write projected into explicit output'],'limits':['action 4 only, action 21 death surge emission and effect ownership scan are separate']}
-(ROOT/'research/.local/actor-retirement-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-retirement-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-retirement-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-retirement-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

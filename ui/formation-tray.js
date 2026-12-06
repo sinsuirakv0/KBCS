@@ -1,4 +1,4 @@
-﻿// 一時枠は編成の10枠と分離し、キャラの個別設定を同じオブジェクトで移す。
+// 一時枠は編成の10枠と分離し、キャラの個別設定を同じオブジェクトで移す。
 export function addFormationMember(slots,tray,member){
  for(const [group,values]of [['slots',slots],['tray',tray]]){
   const index=values.findIndex(value=>value?.unitId===member.unitId);

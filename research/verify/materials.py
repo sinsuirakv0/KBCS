@@ -1,4 +1,4 @@
-﻿"""15.7.2 ARM64の開発素材抽選と素材ID対応を局所実行する。"""
+"""15.7.2 ARM64の開発素材抽選と素材ID対応を局所実行する。"""
 import argparse
 import csv
 import io
@@ -72,7 +72,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'Material count rounding and two-stage sampler 007df270..007df3a4; RNG controlled; item lookup 006f308c with source table fields',
         'evidence':{address:digest((native.cache/'code'/(address+'.c')).read_bytes()) for address in ['007de628','007df104','006f308c','006f53b8']},
         'sources':assets.sources,'itemIds':ids,'profiles':profiles,'vectors':vectors}
-(ROOT/'research/.local/materials-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/materials-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={key:value for key,value in report.items() if key not in ['profiles','sources']}
     (ROOT/'native/kbcs-core/tests/material-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')

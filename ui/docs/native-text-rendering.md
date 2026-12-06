@@ -1,4 +1,4 @@
-﻿# ゲーム画面の文字描画
+# ゲーム画面の文字描画
 
 戦闘準備は `native-text.js` の `prepareBattleText()`、にゃんコンボ図鑑は `prepareNativeText()` を使う。戦闘Canvasは `native-font.js` の `battleFont()` でRobotoとNoto Sans CJK JP Boldをウェイト700に揃える。初回はウェイトごとに既定の英字・ひらがなで読み込み、返されたfaceの名前と状態を確認する。日本語の太字を読み込めない場合は既存の書体列にフォールバックする。
 

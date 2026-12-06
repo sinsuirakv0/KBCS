@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber,formatTime} from '../../shared/game/database-view.js';
+import {escapeHtml,formatNumber,formatTime} from '../../shared/game/database-view.js';
 import {imageHtml} from '../../shared/game/unit-view.js';
 
 import {rarityNames} from '../../shared/game/unit-stats.js';

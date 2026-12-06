@@ -1,4 +1,4 @@
-﻿"""現版ARM64の出現待機初期化と敵城行の先行消費を照合する。"""
+"""現版ARM64の出現待機初期化と敵城行の先行消費を照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -71,7 +71,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'009eadc8 fragments 009ee368..009ee520 and 009f0a60..009f0b58; preallocated vectors, controlled RNG, mode flag, castle getter and actor construction; not full battle initialization',
         'evidence':{address:digest((native.cache/'code'/(address+'.c')).read_bytes()) for address in ['009eadc8','00a06c68','00a06dc8']},
         'vectors':vectors,'stages':actual}
-(ROOT/'research/.local/stage-start-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/stage-start-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={key:value for key,value in report.items() if key!='stages'}
     (ROOT/'native/kbcs-core/tests/stage-start-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')

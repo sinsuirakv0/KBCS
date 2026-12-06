@@ -1,4 +1,4 @@
-﻿"""JP15.7.2 ARM64の暗転頂点・矩形境界・HUD経済式を局所実行する。"""
+"""JP15.7.2 ARM64の暗転頂点・矩形境界・HUD経済式を局所実行する。"""
 import argparse,json,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -54,5 +54,5 @@ for page in [0,1]:
   pages.append({'page':page,'direction':direction,'states':values})
 
 out={'version':'15.7.2','abi':'arm64-v8a','nativeSha256':SHA,'paramSource':assets.files['Data/param.tsv'],'fade':fade,'hits':hits,'economy':economy,'charges':charges,'pages':pages}
-path=ROOT/'native/kbcs-core/tests/battle-screen-vectors.json';path.write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+path=ROOT/'native/kbcs-core/tests/battle-screen-vectors.json';path.write_text(json.dumps(out,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps({'fade':len(fade),'hits':len(hits),'economy':len(economy),'charges':len(charges),'pageSteps':len(pages)*6}))

@@ -1,4 +1,4 @@
-﻿use crate::{equipment, model::Form, store::Database, talents::Talent};
+use crate::{equipment, model::Form, store::Database, talents::Talent};
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};

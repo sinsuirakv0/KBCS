@@ -1,4 +1,4 @@
-﻿"""烈波・反射待ち・爆波を原本順で連続実行し、履歴・命中引数・RNG・寿命を比較する。"""
+"""烈波・反射待ち・爆波を原本順で連続実行し、履歴・命中引数・RNG・寿命を比較する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -170,7 +170,7 @@ for side,kind,mini,scenario,applied in itertools.product([0,1],range(3),[0,1],ra
    expected=snapshot(True,handle,expected_pool,expected_seed,native_events);actual=snapshot(False,handle,pool,seed.value,[])
    if expected!=actual or native_hits!=cpp_hits:
     details={'case':case_count,'side':side,'kind':kind,'mini':mini,'scenario':scenario,'mode':mode,'frame':frame,'phase':phase,'expected':expected,'actual':actual,'nativeHits':native_hits,'cppHits':cpp_hits}
-    (ROOT/'research/.local/actor-secondary-diff.json').write_text(json.dumps(details,indent=2),encoding='utf-8-sig');raise AssertionError({k:v for k,v in details.items() if k not in ['expected','actual']})
+    (ROOT/'research/.local/actor-secondary-diff.json').write_text(json.dumps(details,indent=2),encoding='utf-8');raise AssertionError({k:v for k,v in details.items() if k not in ['expected','actual']})
    updates+=1;hit_count+=len(cpp_hits)
    if case_count%9==0 and (frame in [0,1,2,14,15,34,49,50,51,81,139] or frame==frames-1):
     # 個体全域の比較は毎phase実施。代表fixtureでは初期値からの差分だけを保存する。
@@ -182,6 +182,6 @@ for side,kind,mini,scenario,applied in itertools.product([0,1],range(3),[0,1],ra
  case_count+=1
  if case_count%8==0:print(json.dumps({'cases':case_count,'phaseUpdates':updates,'hits':hit_count}),flush=True)
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'parameterSource':{'logicalPath':'Data/param.tsv',**assets.sources['Data/param.tsv']},'cases':case_count,'phaseUpdates':updates,'hits':hit_count,'records':records,'controlled':['singleton/unit modes','successful heap allocation/deletion/memcpy and string conversion/insert','param.tsv getter and reflection model lengths explicitly supplied','SE and shake captured','006e4aec/006e79bc ABI capture, applied return and optional HP/action/RNG mutation','tree cleanup frees omitted after removal; live tree search/insert/rebalance use original instructions'],'limits':['secondary state progression only; actual hit bodies and whole battle dispatch not executed','normalization of native pointer lists/history trees into typed records and target-indexed history','cancellation state writer and owner retirement guards are not part of these functions']}
-(ROOT/'research/.local/actor-secondary-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-secondary-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-secondary-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-secondary-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'secondaryCases':case_count,'phaseUpdates':updates,'hits':hit_count,'published':len(records)}))

@@ -1,4 +1,4 @@
-﻿"""各内部種別と章・EXのXP入口を同版ARM64へ通し、共通補正と取得元を確認する。"""
+"""各内部種別と章・EXのXP入口を同版ARM64へ通し、共通補正と取得元を確認する。"""
 import argparse,json,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -46,6 +46,6 @@ for band in witness['bands']:
     actual.append(dict(map=entry['id'],stage=stage['stage'],**execute(3,entry['kind'],stage['stage'],base,clears,study,treasure,combo,okame)))
 report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,'scope':'XP入口の内部種別/画面mode/章clear状態を制御、取得元と減衰helper呼出を検査。章の実保存先選択や報酬付与全体とは別。EX表は通常報酬表として読まない。',
  'evidence':{'0058bad0':digest((native.cache/'code/0058bad0.c').read_bytes())},'stageWitnessSha256':digest(path.read_bytes()),'vectors':vectors,'actual':actual}
-(ROOT/'research/.local/band-experience-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/band-experience-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:(ROOT/'native/kbcs-core/tests/band-experience-vectors.json').write_text(json.dumps({k:v for k,v in report.items() if k!='actual'},separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps({'vectors':len(vectors),'actual':len(actual)}))

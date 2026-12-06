@@ -1,4 +1,4 @@
-﻿import {readBattleJson} from './battle-support.js';
+import {readBattleJson} from './battle-support.js';
 const list=document.getElementById('inventory-list'),status=document.getElementById('inventory-status'),search=document.getElementById('inventory-search');
 const rows=document.getElementById('inventory-rows'),countHeading=document.getElementById('inventory-count-heading');
 let mode='display',items=[],counts=new Map(),characters=new Map();

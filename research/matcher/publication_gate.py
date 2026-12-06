@@ -1,4 +1,4 @@
-﻿import re
+import re
 import time
 from functools import lru_cache
 from itertools import takewhile

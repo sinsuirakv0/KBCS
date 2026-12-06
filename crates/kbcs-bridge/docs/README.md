@@ -1,4 +1,4 @@
-﻿# kbcs-bridge
+# kbcs-bridge
 
 `build.rs`→native/kbcs-coreのC++20をccで静的ビルド。ABI=3、ruleset=1507021。固定幅PODの借用は呼出中だけで、所有権と例外を渡さない。
 

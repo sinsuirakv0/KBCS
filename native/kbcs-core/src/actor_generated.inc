@@ -1,4 +1,4 @@
-﻿// 生成元: research/cli/export_actor.py。JP15.7.2 ARM64、原本の分岐を保持する。
+// 生成元: research/cli/export_actor.py。JP15.7.2 ARM64、原本の分岐を保持する。
 uint32_t n_0058bef8(Context &ctx,int32_t param_1,int32_t param_2,int32_t param_3,...);
 void n_005bb5f0(Context &ctx,int64_t param_1,int32_t param_2,...);
 uint32_t n_005bbc90(Context &ctx,...);

@@ -1,4 +1,4 @@
-﻿import {battleFrameSamples,decodeBattleFrame} from './battle-frame.js';
+import {battleFrameSamples,decodeBattleFrame} from './battle-frame.js';
 import {readBattleJson} from './battle-support.js';
 
 const post=(body,signal)=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});

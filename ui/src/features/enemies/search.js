@@ -1,4 +1,4 @@
-﻿import {readEnemySettings,writeEnemySettings} from '/native-enemy-statistics.js';
+import {readEnemySettings,writeEnemySettings} from '/native-enemy-statistics.js';
 import {prepareEnemyStatistics} from '/native-enemy-statistics.js';
 import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';

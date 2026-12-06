@@ -1,4 +1,4 @@
-﻿use crate::{formations::Member, model::Form, store::Database, talents::Talent};
+use crate::{formations::Member, model::Form, store::Database, talents::Talent};
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::{

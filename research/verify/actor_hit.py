@@ -1,4 +1,4 @@
-﻿"""命中本体を同版ARM64へ比較する。外部プロフィールとOS/コンテナだけを制御する。"""
+"""命中本体を同版ARM64へ比較する。外部プロフィールとOS/コンテナだけを制御する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -337,6 +337,6 @@ for side, condition, target, attack_type, flags_on, combo_override in cases:
 print(json.dumps({'hitCases': count, 'published': len(records)}))
 report = {'version': '15.7.2', 'sha256': SHA, 'librarySha256': hashlib.sha256(args.library.read_bytes()).hexdigest(), 'cases': count, 'records': records,
           'controlled': ['profile/form/orb/treasure/combo/parameter inputs', 'attribute map construction and destruction', 'allocation and tree rebalance', 'debug strings', 'notifications'], 'entries': ['006e4aec', '006e79bc']}
-(ROOT / 'research/.local/actor-hit-1572.json').write_text(json.dumps(report, indent=2), encoding='utf-8-sig')
+(ROOT / 'research/.local/actor-hit-1572.json').write_text(json.dumps(report, indent=2), encoding='utf-8')
 if args.publish:
-    (ROOT / 'native/kbcs-core/tests/actor-hit-vectors.json').write_text(json.dumps(report, separators=(',', ':')), encoding='utf-8-sig')
+    (ROOT / 'native/kbcs-core/tests/actor-hit-vectors.json').write_text(json.dumps(report, separators=(',', ':')), encoding='utf-8')

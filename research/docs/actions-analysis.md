@@ -1,4 +1,4 @@
-﻿# GitHub Actions自動解析 v1
+# GitHub Actions自動解析 v1
 
 ## 対象と現在の状態
 

@@ -1,4 +1,4 @@
-﻿"""版固定のparam/本能玉属性と、BattleTextureContextの確認済みモーション参照を出力する。"""
+"""版固定のparam/本能玉属性と、BattleTextureContextの確認済みモーション参照を出力する。"""
 import hashlib
 import json
 from pathlib import Path
@@ -74,11 +74,11 @@ for base,prefix,suffixes in [(0x2328,'skill_barrier_e',['','_destruction','_brea
         path='ImageData/'+prefix+suffix+'.maanim'
         assert path in assets.files,path
         models[hex(base+index*0x38)]=path
-(ROOT/'research/.local/battle-clock-models.json').write_text(json.dumps(models,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/battle-clock-models.json').write_text(json.dumps(models,indent=2),encoding='utf-8')
 target=ROOT/'crates/kbcs-data/resources/battle-inputs.json'
 previous=json.loads(target.read_text(encoding='utf-8-sig')) if target.exists() else {}
 output={'version':'15.7.2','versionCode':1507021,'parameters':parameters,'equipmentMasks':masks,'sources':assets.sources,'cannon':cannon,
         'clockSource':{'function':'009f560c','sha256':hashlib.sha256(source.encode()).hexdigest(),'loader':'0044ba98','lengths':['0044beb4','0044bf2c']},
         'clocks':{k:v for k,v in previous.get('clocks',{}).items() if models.get(k)==v['path']}}
-target.write_text(json.dumps(output,separators=(',',':')),encoding='utf-8-sig')
+target.write_text(json.dumps(output,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'parameters':len(parameters),'masks':len(masks),'models':models}))

@@ -1,4 +1,4 @@
-﻿param(
+param(
     [string]$LlvmBin = $env:KBCS_LLVM_BIN,
     [switch]$DebugBuild,
     [string]$OutputDirectory = ''

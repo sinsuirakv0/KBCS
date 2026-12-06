@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from '../../shared/game/database-view.js';
+import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from '../../shared/game/database-view.js';
 import {enemyDetailUrl} from '../../shared/game/enemy-stats.js';
 
 import {enemyImageHtml,enemyAttributesHtml,enemyAbilitiesHtml} from '../../shared/game/enemy-view.js';

@@ -1,4 +1,4 @@
-﻿// 005d287c/005d2c18。遮断の走査を全波動の命中より先に行い、候補を後から確定する。
+// 005d287c/005d2c18。遮断の走査を全波動の命中より先に行い、候補を後から確定する。
 namespace {
 uint8_t &waveHit(KbcsActorWaves &waves,int target,int index){return target<51?waves.hits[target][index]:activePool->extra[target-51].waves[index];}
 void stopWave(KbcsActorWave &wave,KbcsActorWaveSegment (&segments)[6]){

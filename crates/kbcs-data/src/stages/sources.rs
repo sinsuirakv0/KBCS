@@ -1,4 +1,4 @@
-﻿use super::{Row, number, rows};
+use super::{Row, number, rows};
 use crate::store::Database;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};

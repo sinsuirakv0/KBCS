@@ -1,4 +1,4 @@
-﻿const TEXTURE_VERTEX_SHADER = `
+const TEXTURE_VERTEX_SHADER = `
   attribute vec2 a_position;
   attribute vec2 a_uv;
   attribute float a_opacity;

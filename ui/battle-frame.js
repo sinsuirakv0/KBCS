@@ -1,4 +1,4 @@
-﻿const decoder=new TextDecoder();
+const decoder=new TextDecoder();
 
 // 数値配列をコピーせず、LEレコードから借用する。計算やfloat32化はしない。
 function parseBattleFrame(header,buffer,start,mobile=false){

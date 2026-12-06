@@ -1,4 +1,4 @@
-﻿import { initializeThemeControls } from "../shared/theme/theme.js";
+import { initializeThemeControls } from "../shared/theme/theme.js";
 
 import {initializeSiteSettings} from '../shared/browser/game-settings.js';
 import {initializeWorkspace} from "/workspace.js";

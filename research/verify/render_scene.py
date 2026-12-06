@@ -1,4 +1,4 @@
-﻿"""保存済み背景を同じC++描画経路で一括評価する（GPU画像一致の試験ではない）。"""
+"""保存済み背景を同じC++描画経路で一括評価する（GPU画像一致の試験ではない）。"""
 import argparse, json, sqlite3, subprocess, tempfile, time
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -23,5 +23,5 @@ with tempfile.TemporaryDirectory(prefix='kbcs-scene-') as temporary:
  assert len(rows)==len(inputs)
  assert all(row['core']=='C++' and row['commands']>0 for row in rows)
  report=dict(database=str(path),backgrounds=len(ids),conditions=len(rows),seconds=round(time.monotonic()-start,3),missing=[row for row in rows if row['missing']],staticModels=[row for row in rows if row['issues']])
- args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+ args.output.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  print(json.dumps({key:len(value) if isinstance(value,list) else value for key,value in report.items()},ensure_ascii=False))

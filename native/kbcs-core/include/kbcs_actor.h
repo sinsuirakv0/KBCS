@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "kbcs_production.h"
 
 #ifdef __cplusplus

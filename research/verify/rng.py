@@ -1,4 +1,4 @@
-﻿"""現版の非0シードの乱数列と、個体生成のレイヤー抽選入口を照合する。"""
+"""現版の非0シードの乱数列と、個体生成のレイヤー抽選入口を照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -89,7 +89,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'0044a8e8 nonzero seed, signed bounds including nonpositive no-op; 009f1e64 allocation scan through first stat getter, setters controlled; not full actor construction or zero-seed OS initialization',
         'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in ['0044a8d8','0044a8e8','009f1e64','006ef2b0']},
         'vectors':vectors,'actors':actors,'schedulers':schedulers,'inverted':inverted}
-(ROOT/'research/.local/random-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/random-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     (ROOT/'native/kbcs-core/tests/random-vectors.json').write_text(json.dumps(report,separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps({'randomSteps':sum(len(v['steps']) for v in vectors),'actorEntrances':len(actors),'schedulers':len(schedulers),'invertedIntervals':len(inverted)}))

@@ -1,4 +1,4 @@
-﻿"""GUIを操作せず、実DBの戦闘セッションをまとめ更新と1F更新で照合する。原本全戦闘の証明ではない。"""
+"""GUIを操作せず、実DBの戦闘セッションをまとめ更新と1F更新で照合する。原本全戦闘の証明ではない。"""
 import argparse
 import copy
 import hashlib
@@ -17,7 +17,7 @@ source=json.loads(args.input.read_text(encoding='utf-8-sig'))
 
 def run(data,name):
     path=root/'research/.local'/f'{args.input.stem}-{name}.json'
-    path.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8-sig')
+    path.write_text(json.dumps(data,ensure_ascii=False),encoding='utf-8')
     started=time.perf_counter()
     result=subprocess.run([str(args.executable.resolve()),'battle-replay','--input',str(path)],capture_output=True)
     if result.returncode:
@@ -62,5 +62,5 @@ report={'input':str(args.input),'executableSha256':hashlib.sha256(args.executabl
         'maxUnits':max(v['runtime']['units'] for v in first),'maxEnemies':max(v['runtime']['enemies'] for v in first),
         'batchSeconds':batch_seconds,'singleSeconds':single_seconds,'result':'equal',
         'limits':['実DB/入力経路とbatch境界の比較。ARM64の全フレーム照合ではない','命中局所の原本比較はactor-hit-1572.json']}
-path=root/'research/.local'/f'{args.input.stem}-session-report.json';path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+path=root/'research/.local'/f'{args.input.stem}-session-report.json';path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps(report,ensure_ascii=True))

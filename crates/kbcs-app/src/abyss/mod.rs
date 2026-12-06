@@ -1,4 +1,4 @@
-﻿mod engine;
+mod engine;
 #[cfg(target_arch = "x86_64")]
 mod simd;
 

@@ -1,4 +1,4 @@
-﻿import {bindDetailNavigation,readPageParams} from '../native-state.js';
+import {bindDetailNavigation,readPageParams} from '../native-state.js';
 import {createSessionId} from '../src/shared/browser/session-id.js';
 // BGMのシーク・取得待ちの取消、編成設定の復元、速度と表示比率の回帰。
 import assert from 'node:assert/strict';

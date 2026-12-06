@@ -1,4 +1,4 @@
-﻿# AndroidへのUSB出力
+# AndroidへのUSB出力
 
 ホームの「スマホに接続」から、USBデバッグを許可したAndroidを1台接続する。PCにはAndroid SDK Platform-Toolsのadbが必要。SDKの環境変数、標準SDKフォルダ、PATHの順に探す。AndroidではChromeで表示と操作を行う。［[Platform-Tools](https://developer.android.com/tools/releases/platform-tools)・[USB転送](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server)］
 

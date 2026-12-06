@@ -1,4 +1,4 @@
-﻿pub struct Random {
+pub struct Random {
     state: u32,
 }
 unsafe extern "C" {

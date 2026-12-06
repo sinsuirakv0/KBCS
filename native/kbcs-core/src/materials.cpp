@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 #include <cmath>
 
 static uint32_t validate(const KbcsMaterialInput *input, int32_t &draws, int32_t &total) {

@@ -1,4 +1,4 @@
-﻿"""戦闘用の二種類のモーション長を0044beb4/0044bf2cへ直接比較する。"""
+"""戦闘用の二種類のモーション長を0044beb4/0044bf2cへ直接比較する。"""
 import argparse
 import ctypes as c
 import itertools
@@ -45,9 +45,9 @@ for offset,path in models.items():
   tracks.append((header[2],frames))
  clocks[offset]={'path':path,'lengths':compare(tracks),'source':assets.sources[path]}
 report={'version':'15.7.2','sha256':SHA,'cases':len(records),'records':records,'clocks':clocks}
-(ROOT/'research/.local/actor-motion-lengths-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-motion-lengths-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 if args.publish:
  path=ROOT/'crates/kbcs-data/resources/battle-inputs.json';data=json.loads(path.read_text(encoding='utf-8-sig'));data['clocks']=clocks
  data.setdefault('clockSource',{}).update({'function':'009f560c','loader':'0044ba98','lengths':['0044beb4','0044bf2c']})
- path.write_text(json.dumps(data,separators=(',',':')),encoding='utf-8-sig')
+ path.write_text(json.dumps(data,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'syntheticCases':len(records),'actualClocks':clocks}))

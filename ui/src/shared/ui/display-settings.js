@@ -1,4 +1,4 @@
-﻿const version=1;
+const version=1;
 const forbidden=new Set(['__proto__','constructor','prototype']);
 const own=(value,key)=>Object.hasOwn(value,key);
 export const displayOptions={

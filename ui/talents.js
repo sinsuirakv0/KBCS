@@ -1,4 +1,4 @@
-﻿import {calculateUnitStats} from './src/shared/game/unit-stats.js';
+import {calculateUnitStats} from './src/shared/game/unit-stats.js';
 import {applyUnitTalents} from './talent-effects.js';
 export {applyUnitTalents};
 

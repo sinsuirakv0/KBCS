@@ -1,4 +1,4 @@
-﻿"""ゾンビキラーの同F/後続Fを、各段階の全個体/RNG/死亡通知までARM64へ比較する。"""
+"""ゾンビキラーの同F/後続Fを、各段階の全個体/RNG/死亡通知までARM64へ比較する。"""
 import argparse
 import ast
 import ctypes as c
@@ -187,10 +187,10 @@ for source, gap, lethal in [('angel', 0, True), ('unit', 0, True), ('angel', 1, 
     lib.kbcs_core_actor_hits_destroy(owner)
 
 report = {'version': '15.7.2', 'sha256': SHA, 'sequences': records, 'limits': ['制御した直接命中/砲撃/被弾/死亡の連続区間。全mainの自動行動やGPU画素を比較したものではない', '無保護対象。保護は既存の独立したARM照合を使用']}
-(ROOT / 'research/.local/battle-trait-sequence-1572.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8-sig')
+(ROOT / 'research/.local/battle-trait-sequence-1572.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
 if args.publish:
     path = ROOT / 'native/kbcs-core/tests/battle-traits-vectors.json'
     fixture = json.loads(path.read_text(encoding='utf-8-sig'))
     fixture['sequences'] = records
-    path.write_text(json.dumps(fixture, ensure_ascii=False, separators=(',', ':')), encoding='utf-8-sig')
+    path.write_text(json.dumps(fixture, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 print(json.dumps({'sequences': len(records), 'phases': sum(len(case['steps']) for case in records)}))

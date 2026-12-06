@@ -1,4 +1,4 @@
-﻿"""出現予定による城HP保持旗の計算を006d9e44..006d9fc0と比較する。"""
+"""出現予定による城HP保持旗の計算を006d9e44..006d9fc0と比較する。"""
 import argparse,ctypes as c,json,os,random,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--python-libs',type=Path,required=True);p.add_argument('--library',type=Path,required=True)
@@ -35,4 +35,4 @@ for case in range(1024):
  assert lib.kbcs_core_stage_castle_guard(data,status,size,c.byref(context),pending,c.byref(actual))==0
  assert actual.value==expected,(case,hp,maximum,pending,mode,damage,actual.value,expected);count+=1
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'cases':count,'result':'equal','actual':['006d9e44..006d9fc0 and row getters'],'controlled':['castle presence/CSV damage-condition flag','resolved castle HP/pending damage/cumulative damage getters'],'boundaries':['HP 0/1/2','count 0/1/2 and spawned limit','boss 0/1/2','32-bit multiply/subtract wrap','sticky flag','wait and kills intentionally ignored']}
-(ROOT/'research/.local/stage-castle-guard-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig');print(json.dumps(report))
+(ROOT/'research/.local/stage-castle-guard-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8');print(json.dumps(report))

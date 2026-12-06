@@ -1,4 +1,4 @@
-﻿// 本文の初回描画より前に、読み込みとページ遷移を設定する。
+// 本文の初回描画より前に、読み込みとページ遷移を設定する。
 (()=>{
  if(window.top!==window)return;
  const page=location.pathname.replace(/\/(?:index\.html)?$/,'');

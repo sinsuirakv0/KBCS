@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import csv
 import json
 import shutil
@@ -42,11 +42,11 @@ def build_reference(root):
         with db:
             db.execute("UPDATE functions SET status='external' WHERE external=1")
             db.execute("UPDATE functions SET confidence='low' WHERE status='cached' AND error LIKE 'Recovered with %'")
-        with (root / 'catalog.tsv').open('w', encoding='utf-8-sig', newline='') as stream:
+        with (root / 'catalog.tsv').open('w', encoding='utf-8', newline='') as stream:
             writer = csv.writer(stream, delimiter='\t')
             writer.writerow(('address', 'name', 'bytes', 'external', 'thunk', 'status', 'confidence', 'file', 'error'))
             writer.writerows(db.execute('SELECT address,name,size,external,thunk,status,confidence,file,error FROM functions ORDER BY address'))
-        with (root / 'external-functions.tsv').open('w', encoding='utf-8-sig', newline='') as stream:
+        with (root / 'external-functions.tsv').open('w', encoding='utf-8', newline='') as stream:
             writer = csv.writer(stream, delimiter='\t')
             writer.writerow(('address', 'name'))
             writer.writerows(db.execute('SELECT address,name FROM functions WHERE external=1 ORDER BY name'))
@@ -86,7 +86,7 @@ SO SHA-256: `{identity['sha256']}`
 
 疑似コードはGhidraによる復元で、型・名前・処理の意味は未確認です。アドレスはこの解析状態のGhidraアドレスを使います。元のSOと版・SHA-256を対応させて参照してください。
 '''
-    (root / 'README.md').write_text(guide, encoding='utf-8-sig')
+    (root / 'README.md').write_text(guide, encoding='utf-8')
     return report
 
 

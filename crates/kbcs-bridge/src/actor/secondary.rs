@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 use std::ptr::NonNull;
 
 #[repr(C)]

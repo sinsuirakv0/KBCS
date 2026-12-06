@@ -1,4 +1,4 @@
-﻿use std::collections::BTreeMap;
+use std::collections::BTreeMap;
 
 // 件数と容量を制限し、最後に参照した順に保持する。
 pub struct Cache<T> {

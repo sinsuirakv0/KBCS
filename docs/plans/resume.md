@@ -1,4 +1,4 @@
-﻿# 再開メモ（2026-10-30 / UI・キー操作の修正）
+# 再開メモ（2026-10-30 / UI・キー操作の修正）
 
 - 起動のホーム先行表示は、全HTMLのheadへ同期startup-boot.jsを挿入し、本文より前に青背景/中央ロゴを出して解消する。startup.jsは不透明な画面を設置して遮蔽を解除する。ホーム設定リンクは他の機能と同じボタン列へ移動。
 - 準備2倍は戦闘の上限2、3倍は上限3。2段のSpaceは操作しないだけでなくbuttonの既定クリックも抑止し、フォーカス中の段数ボタンを押さない。repeatでも抑止する。
@@ -701,7 +701,7 @@ python research/verify/band_experience.py --python-libs D:/KBC/KBC-rakv0-lab/uni
 ./scripts/build.ps1 -LlvmBin 'D:/KBC/KBC-LINEbot-v2/.tools/llvm-mingw-20260922-ucrt-x86_64/bin'
 ```
 
-cargo fmt後は日本語ファイルのBOMを復元する。起動中の配布exeは上書きせず、対象の検証・停止・WaitForExit後に更新する。0.1.8までの基盤は前回コミット済み。0.1.9〜0.1.14の変更は未送信。今回の変更をreset・削除しない。この再開作業ではcommit・GitHub書込は行っていない。
+この時点ではcargo fmt後に日本語ファイルのBOMを復元していた。現在の文字コード方針はAGENTS.mdを参照。起動中の配布exeは上書きせず、対象の検証・停止・WaitForExit後に更新する。0.1.8までの基盤は前回コミット済み。0.1.9〜0.1.14の変更は未送信。今回の変更をreset・削除しない。この再開作業ではcommit・GitHub書込は行っていない。
 
 公開画面の確認画像は`.local/stage-db-0.1.15.png`。DB/実行ファイルのSHAと旧snapshot保全の記録は`.local/publication-0.1.15.json`。
 

@@ -1,4 +1,4 @@
-﻿import {decodeMotionProject,nativePackets} from './native-pose.js';
+import {decodeMotionProject,nativePackets} from './native-pose.js';
 import {createEffectSequence} from './effect-sequence.js';
 import {evaluateMotion} from './motion-engine.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';

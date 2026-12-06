@@ -1,4 +1,4 @@
-﻿// 取得待ちの通知・終了境界・同一SE・ミュート・破棄を、音声デバイスを使わず検査する。
+// 取得待ちの通知・終了境界・同一SE・ミュート・破棄を、音声デバイスを使わず検査する。
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 const requests=new Map(),sources=[];

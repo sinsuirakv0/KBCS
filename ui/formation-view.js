@@ -1,4 +1,4 @@
-﻿import {formationLayout} from './formation-layout.js';
+import {formationLayout} from './formation-layout.js';
 import {resolveFormationMember} from './formation-model.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 

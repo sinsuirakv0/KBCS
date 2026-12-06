@@ -1,4 +1,4 @@
-﻿// 起動通知の順序と応答、初回取得、ホームからの再取得と再起動を検証する。
+// 起動通知の順序と応答、初回取得、ホームからの再取得と再起動を検証する。
 import assert from 'node:assert/strict';
 class Element {
   constructor(tag,owner){this.tag=tag;this.owner=owner;this.children=[];this.handlers={};this.textContent='';const classes=new Set();this.classList={add:(...values)=>values.forEach(v=>classes.add(v)),contains:value=>classes.has(value)};}

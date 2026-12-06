@@ -1,4 +1,4 @@
-﻿"""ステージのキャラ報酬を15.7.2 ARM64の入手ハンドラーと照合する。"""
+"""ステージのキャラ報酬を15.7.2 ARM64の入手ハンドラーと照合する。"""
 import argparse,ctypes as c,itertools,json,os,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
@@ -37,6 +37,6 @@ for kind,seen,plus,score in itertools.product(range(4),[0,1],[0,9,10],[0,1]):
  cases.append({'input':dict((key,getattr(i,key)) for key,_ in Input._fields_),'score':score,'expected':expected})
 report={'version':'15.7.2','nativeSha256':SHA,'cases':len(cases),'result':'equal' if a.library else 'native-recorded','controlled':['item lookup -1','drop_chara id/save/unit lookup','unitbuy limit','decoded stage reward getter','notification and radar getters'],'actual':['006e34b0 character ownership/evolution/result branches'],'vectors':cases}
 if a.library:report['librarySha256']=digest(a.library.read_bytes())
-(ROOT/'research/.local/character-reward-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/character-reward-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps({key:value for key,value in report.items() if key!='vectors'},ensure_ascii=False))
 if not a.library:print(sorted(set((v['input']['kind'],v['input']['seen'],v['expected'][0]) for v in cases)))

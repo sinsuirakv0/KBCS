@@ -1,4 +1,4 @@
-﻿import os
+import os
 import re
 from pathlib import Path
 from itertools import takewhile
@@ -46,9 +46,9 @@ def preserve_published_links(repository, previous, base_url):
             if marker and (fence is None or marker[0] == fence):
                 fence = marker[0] if fence is None else None
             lines.append(line if fence else re.sub(r'\]\(([^)]+)\)', pin, line))
-        updated = ''.join(lines).encode('utf-8-sig')
-        if updated != original:
-            page.write_bytes(updated)
+        updated = ''.join(lines)
+        if updated != text:
+            page.write_bytes(updated.encode('utf-8'))
 
 
 def overlay(path, direction, link, heading):
@@ -68,11 +68,13 @@ def overlay(path, direction, link, heading):
         raise ValueError(f'Duplicate navigation blocks: {path}')
     if not replaced:
         header += block
-    content = (header + separator + body).encode('utf-8-sig')
+    updated = header + separator + body
+    if updated == text:
+        return
+    content = updated.encode('utf-8')
     if len(content) > GIT_FILE_LIMIT:
         raise ValueError(f'Linked page exceeds Git file limit: {path}')
-    if content != before:
-        path.write_bytes(content)
+    path.write_bytes(content)
 
 
 def catalog_path(source, direction):

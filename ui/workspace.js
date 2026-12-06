@@ -1,4 +1,4 @@
-﻿import {mountUnitSearchForm} from './src/features/units/search-controls.js';
+import {mountUnitSearchForm} from './src/features/units/search-controls.js';
 const element=id=>document.getElementById(id);
 const icons={left:'M3 3h18v18H3zM9 3v18',right:'M3 3h18v18H3zM15 3v18',bottom:'M3 3h18v18H3zM3 15h18',close:'m6 6 12 12M6 18 18 6'};
 const icon=name=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+icons[name]+'"/></svg>';

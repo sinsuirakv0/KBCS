@@ -1,4 +1,4 @@
-﻿"""保存済み15.7.2 ARM64と同版原本で、番台と0番台の読込を照合する。"""
+"""保存済み15.7.2 ARM64と同版原本で、番台と0番台の読込を照合する。"""
 import argparse
 import csv
 import hashlib
@@ -395,7 +395,7 @@ def main():
                    'entry': '006ef2b0', 'scope': 'Native ARM64 scheduler; controlled flags, castle values, RNG and spawn helper; not full battle simulation', 'vectors': scheduler}
         (ROOT / 'native/kbcs-core/tests/stage-vectors.json').write_text(json.dumps(fixture, separators=(',', ':')) + '\n', encoding='utf-8')
     destination = ROOT / 'research/.local/stages-1572-band0.json'
-    destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8-sig')
+    destination.write_text(json.dumps(report, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
     print(json.dumps({'report': str(destination), 'maps': len(maps), 'stages': len(stages),
                       'nativeRows': row_count, 'sources': len(assets.sources), 'bandBoundaries': len(bands) * 2,
                       'internalKinds': len(mappings), 'schedulerCases': len(scheduler),

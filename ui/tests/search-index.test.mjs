@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import test from 'node:test';
 import settingsCatalog from '../settings-catalog.js';
 import {createUnitSearchState} from '../src/features/units/search-controls.js';

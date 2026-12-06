@@ -1,4 +1,4 @@
-﻿import {inheritSimulationSettings} from "../../../simulation-profile.js";
+import {inheritSimulationSettings} from "../../../simulation-profile.js";
 export const defaultEnemySettings={health:100,attack:100,alien:600,starred:1500,god1:100,god2:100,god3:100,seconds:true,strengthen:false,critical:false,savage:false,accountingLevel:30,accountingTreasure:300};
 import {accountingMultiplier} from './game-settings.js';
 const bounded=(value,fallback,min,max)=>value==null||value===''||!Number.isFinite(Number(value))?fallback:Math.max(min,Math.min(max,Number(value)));

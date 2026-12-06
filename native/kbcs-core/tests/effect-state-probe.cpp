@@ -1,4 +1,4 @@
-﻿// 解析専用DLL。所有者の非公開プールを検査し、配布バイナリには含めない。
+// 解析専用DLL。所有者の非公開プールを検査し、配布バイナリには含めない。
 #include "../src/actor.cpp"
 
 extern "C" uint32_t kbcs_audit_equipment(const KbcsBattleOrb *orbs,const int32_t *grades,int32_t count,uint32_t traits,int32_t values[26][4],int32_t present[26]){

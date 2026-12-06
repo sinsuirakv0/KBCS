@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import sys,json,hashlib,struct
 import argparse
 parser=argparse.ArgumentParser(description='15.7.2 ARM64の局所実行による計算照合')
@@ -140,7 +140,7 @@ for incoming in [0,1]:
   for attack,scale,wave in [(103,97,17),(1,99,20),(10007,121,39)]:
    value,_,_=hit({'attack':attack,'incoming':incoming,'attackKind':kind,'attackScale':scale,'waveRate':wave})
    preparations.append({'input':{'attack':attack,'kind':kind,'percent':scale,'wavePercent':wave},'incoming':incoming,'result':value})
-(root/'research/.local/hit-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'entry':'006e4aec','scope':'Native ARM64 direct-hit instructions; controlled helper returns, flags and actor data; not full game','vectors':results},indent=2),encoding='utf-8-sig')
+(root/'research/.local/hit-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'entry':'006e4aec','scope':'Native ARM64 direct-hit instructions; controlled helper returns, flags and actor data; not full game','vectors':results},indent=2),encoding='utf-8')
 
 
 
@@ -162,7 +162,7 @@ percentage=[]
 for hp,rates in [(101,[20,20]),(3,[20,20]),(1,[20,20]),(101,[100,20]),(100003,[1,17,33])]:
  damage,remaining=percentage_health(hp,rates);percentage.append({'hp':hp,'percentages':rates,'damage':damage,'remainingBasis':remaining})
 
-(root/'research/.local/percentage-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'instructions':'006d970c-006d9764','parameter':{'key':'battle_metal_killer_hp_type','value':parameters['battle_metal_killer_hp_type']},'scope':'Native ARM64 queue loop with controlled current HP, rates and helper max; current-HP selector separately read in pseudocode and verified asset','vectors':percentage},indent=2),encoding='utf-8-sig')
+(root/'research/.local/percentage-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'instructions':'006d970c-006d9764','parameter':{'key':'battle_metal_killer_hp_type','value':parameters['battle_metal_killer_hp_type']},'scope':'Native ARM64 queue loop with controlled current HP, rates and helper max; current-HP selector separately read in pseudocode and verified asset','vectors':percentage},indent=2),encoding='utf-8')
 
 
 def cannon_curve(level):
@@ -178,7 +178,7 @@ def cannon_curve(level):
  u.hook_add(UC_HOOK_CODE,hook);u.emu_start(0x63a050,stop+4,count=20000)
  return u.reg_read(UC_ARM64_REG_X0)&0xffffffff
 curve=[cannon_curve(level) for level in range(1,21)];assert curve==list(range(75,1501,75));print('Native curve: 20 levels matched')
-(root/'research/.local/cannon-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'function':'0063a050','curve':{'endLevel':20,'start':75,'end':1500,'easing':0},'values':curve},indent=2),encoding='utf-8-sig')
+(root/'research/.local/cannon-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'function':'0063a050','curve':{'endLevel':20,'start':75,'end':1500,'easing':0},'values':curve},indent=2),encoding='utf-8')
 
 growth_vectors=[]
 for kind in ['health','attack']:
@@ -212,7 +212,7 @@ def treasure_bonus(chapters):
  return u.reg_read(UC_ARM64_REG_X0)&0xffffffff
 treasures=[{'chapters':values,'bonus':treasure_bonus(values)} for values in [[0,0,0],[100,100,100],[45,45,45],[100,35,0],[99,99,99]]]
 assert [row['bonus'] for row in treasures]==[0,150,66,67,147]
-(root/'research/.local/growth-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'functions':['00a9e9fc','00a9fb88'],'vectors':growth_vectors},indent=2),encoding='utf-8-sig')
+(root/'research/.local/growth-1572.json').write_text(json.dumps({'version':'15.7.2','architecture':'arm64-v8a','sha256':sha,'functions':['00a9e9fc','00a9fb88'],'vectors':growth_vectors},indent=2),encoding='utf-8')
 
 # 小さい照合ベクトルだけを追跡対象へ保存する。完全な呼出記録は.localに残す。
 if args.publish:
@@ -227,5 +227,5 @@ if args.publish:
  percentage=json.loads((root/'research/.local/percentage-1572.json').read_text(encoding='utf-8-sig'))
  cannon=json.loads((root/'research/.local/cannon-1572.json').read_text(encoding='utf-8-sig'))
  fixture={key:value for key,value in source.items() if key!='vectors'}|{'preparations':preparations,'parameterSource':param,'cannonSources':cannon_sources,'manifestSha256':current['manifestSha256'],'growth':growth_vectors,'treasures':treasures,'vectors':vectors,'poison':poison,'metalKiller':percentage,'cannon':cannon}
- (root/'native/kbcs-core/tests/native-vectors.json').write_text(json.dumps(fixture,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+ (root/'native/kbcs-core/tests/native-vectors.json').write_text(json.dumps(fixture,ensure_ascii=False,indent=2),encoding='utf-8')
 print(f'Native verification: {len(growth_vectors)} base, {len(results)} hit/poison, {len(percentage["vectors"]) if isinstance(percentage,dict) else len(percentage)} metal queues, 20 curve levels, 5 treasure groups')

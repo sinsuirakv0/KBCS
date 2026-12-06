@@ -1,4 +1,4 @@
-﻿import {battleFont,battleTextWeight,loadNativeFonts} from './native-font.js';
+import {battleFont,battleTextWeight,loadNativeFonts} from './native-font.js';
 
 const preparation=new Map();
 function prepareText(weight){

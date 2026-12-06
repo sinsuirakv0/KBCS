@@ -1,4 +1,4 @@
-﻿// 005d76a0の固定画像部分。モーション部品はbattle_visualsと共通poseへ渡す。
+// 005d76a0の固定画像部分。モーション部品はbattle_visualsと共通poseへ渡す。
 // 006dffac..006e02ac: img002の0が地面、1が上下する矢印。左端制限も原本通り。
 extern "C" uint32_t kbcs_core_actor_cannon_range_draw(const KbcsActor *castle,int32_t side,int32_t camera,int32_t frame,const KbcsSceneLayout *scene,const KbcsBattleAtlases *paint,KbcsDrawCommand *out,int32_t capacity,int32_t *count){
  if(!castle||!scene||!paint||!out||!count||side<0||side>1||capacity<2||!paint->cuts[0]||paint->counts[0]<2)return 1;*count=0;

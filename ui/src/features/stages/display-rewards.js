@@ -1,4 +1,4 @@
-﻿import {escapeHtml as esc,formatNumber as number} from '../../shared/game/database-view.js';
+import {escapeHtml as esc,formatNumber as number} from '../../shared/game/database-view.js';
 import {fieldVisible,fieldLabel,fieldDescription,fieldClass,fieldContent,displayValue as value,displayHtml as html,displayState as state} from '../../shared/ui/data-sheet.js';
 import {rewardItemHtml} from './view.js';
 import {dropChances} from './drop-chances.js';

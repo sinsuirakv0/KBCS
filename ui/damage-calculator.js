@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
+import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
 import {detailOrbArt} from './unit-detail-equipment.js';
 import {damageFormulaHtml,defenseFormulaHtml,damageFactorsHtml} from './unit-damage-formula.js';
 

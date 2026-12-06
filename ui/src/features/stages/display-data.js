@@ -1,4 +1,4 @@
-﻿import {loadStageSearchIndex} from '/search-index.js';
+import {loadStageSearchIndex} from '/search-index.js';
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {loadUnitSearchIndex} from '/native-unit-search.js';
 

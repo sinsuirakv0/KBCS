@@ -1,4 +1,4 @@
-﻿export function normalizeUnitQuery(value) {
+export function normalizeUnitQuery(value) {
   return String(value || "").normalize("NFKC").toLowerCase().replace(/[ァ-ヶ]/g, character => String.fromCharCode(character.charCodeAt(0) - 96)).trim();
 }
 

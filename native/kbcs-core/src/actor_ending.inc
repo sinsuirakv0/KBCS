@@ -1,4 +1,4 @@
-﻿// 終了演出の時計。オンライン・広告・課金コンティニューの状態を含めない。
+// 終了演出の時計。オンライン・広告・課金コンティニューの状態を含めない。
 // 00701164/007013b8/0070195c: 専用指定に一致したら一般候補を消し、以後は専用だけを集める。
 extern "C" uint32_t kbcs_core_battle_hint_candidates(const KbcsBattleHintContext *context,const int32_t *groups,int32_t count,const int32_t *settings,int32_t rows,int32_t columns,int32_t *out,int32_t *out_count){
  if(!context||!out_count||count<0||count>4096||rows<0||rows>4096||columns<28||columns>4096||(!groups&&count)||(!out&&count)||(!settings&&rows))return 1;

@@ -1,4 +1,4 @@
-﻿// 006ee6c8。GUI・資金暗号化・プロフィール取得だけを解決済み入力へ置き換える。
+// 006ee6c8。GUI・資金暗号化・プロフィール取得だけを解決済み入力へ置き換える。
 extern "C" uint32_t kbcs_core_battle_computer(const KbcsComputerInput *input,KbcsComputerState *state,
  const KbcsActor opponents[51],uint32_t *seed,KbcsComputerOutput *out){
  if(!input||!state||!opponents||!seed||!*seed||!out)return 1;

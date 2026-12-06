@@ -1,4 +1,4 @@
-﻿# モーションワークスペース
+# モーションワークスペース
 
 0.1.16。キャラ/敵の共通UI。`viewer.js`が選択・再生時計・表示マスク・ファイル/分割一覧・検査を管理し、`motion-engine.js`はDOMに依存せず形式解析と整数姿勢を評価する。`native-webgl-renderer.js`は4合成のpacketだけを描画する。元コードとSHAはupstream.json。参照repositoryは変更しない。
 

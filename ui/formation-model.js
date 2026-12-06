@@ -1,4 +1,4 @@
-﻿// 編成へ新しく追加するキャラの初期値。保存済み・読込済みの設定には適用しない。
+// 編成へ新しく追加するキャラの初期値。保存済み・読込済みの設定には適用しない。
 export function createFormationMember(unit){
   const maximum=unit.rarity<=2;
   const level=maximum?unit.maxLevel:Math.min(unit.maxLevel,unit.rarity===4?60:50);

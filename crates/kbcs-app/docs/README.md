@@ -1,4 +1,4 @@
-﻿# kbcs-app
+# kbcs-app
 
 mainがGUI・CLI・previewを選ぶ。desktop::runはtaoでWindowを作り、wryで埋込みuiを表示する（WindowsはWebView2、macOSはWKWebView）。service::Serviceは専用プロトコルとHTTPプレビューの共通処理を持つ。
 

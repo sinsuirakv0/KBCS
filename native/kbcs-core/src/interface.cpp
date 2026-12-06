@@ -1,4 +1,4 @@
-﻿#include "kbcs_interface.h"
+#include "kbcs_interface.h"
 #include <algorithm>
 #include <vector>
 #include "interface_data.inc"

@@ -1,4 +1,4 @@
-﻿"""EX候補・直接EXの優先順と、同じ実乱数状態の消費を現版ARM64で照合する。"""
+"""EX候補・直接EXの優先順と、同じ実乱数状態の消費を現版ARM64で照合する。"""
 import argparse
 import csv
 import io
@@ -107,7 +107,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,'build':asset
         'scope':'005e1cfc through EX target flags before UI; real 006562ac/0065644c and 0044a8d8 RNG, supplied parsed EX tables and current stage getters; not result-screen timing or EX initialization',
         'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in ['005e1a5c','00655a44',*addresses,'0044a8d8','0044a8e8']},
         'sources':assets.sources,'stageWitnessSha256':digest(witness_path.read_bytes()),'vectors':vectors,'stages':actual,'selectors':selectors}
-(ROOT/'research/.local/ex-transition-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/ex-transition-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={k:v for k,v in report.items() if k not in ['stages','selectors','sources','build']}
     (ROOT/'native/kbcs-core/tests/ex-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')

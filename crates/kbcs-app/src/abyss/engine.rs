@@ -1,4 +1,4 @@
-﻿use anyhow::{Result, ensure};
+use anyhow::{Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::sync::OnceLock;
 

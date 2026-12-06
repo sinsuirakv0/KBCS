@@ -1,4 +1,4 @@
-﻿import {isUnsupported,partialCalculation,talentMaximum,unsupportedTalentHtml} from './effect-support.js';
+import {isUnsupported,partialCalculation,talentMaximum,unsupportedTalentHtml} from './effect-support.js';
 import {unitSheetHtml,unitInformationRow as information,unitStatHelp} from './src/features/units/sheet.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {readUnitSettings,unitDetailUrl} from './src/shared/game/unit-stats.js';

@@ -1,4 +1,4 @@
-﻿import {inheritSimulationSettings} from "../../../simulation-profile.js";
+import {inheritSimulationSettings} from "../../../simulation-profile.js";
 export const rarityNames = ["基本", "EX", "レア", "激レア", "超激レア", "伝説レア"];
 export const formCodes = ["f", "c", "s", "u"];
 

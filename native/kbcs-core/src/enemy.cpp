@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 extern "C" uint32_t kbcs_core_enemy_stat(const KbcsEnemyStatInput *input, KbcsEnemyStatOutput *output) {
   if (!input || !output || input->base < 0 || input->row_percent < 0 || input->row_percent > 1000000 ||

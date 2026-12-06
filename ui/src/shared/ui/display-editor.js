@@ -1,4 +1,4 @@
-﻿import {escapeHtml as esc} from '../game/database-view.js';
+import {escapeHtml as esc} from '../game/database-view.js';
 import {createSessionId} from '../browser/session-id.js';
 import {activeDisplayPreset,displayOptions,readDisplayJson,standardPreset} from './display-settings.js';
 

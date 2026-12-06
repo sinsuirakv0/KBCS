@@ -1,4 +1,4 @@
-﻿import {escapeHtml as esc,formatNumber as number,formatTime} from '../../shared/game/database-view.js';
+import {escapeHtml as esc,formatNumber as number,formatTime} from '../../shared/game/database-view.js';
 import {enemyImageHtml,enemyAttributesHtml} from '../../shared/game/enemy-view.js';
 import {displayConfiguration,readDisplayJson} from '../../shared/ui/display-settings.js';
 import {displayValue as value,displayHtml as html,displayState as state} from '../../shared/ui/data-sheet.js';

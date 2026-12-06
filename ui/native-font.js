@@ -1,4 +1,4 @@
-﻿// 旧経路のCanvasとCSSで配布フォントを優先する。
+// 旧経路のCanvasとCSSで配布フォントを優先する。
 const roboto='KBCS Roboto',noto='KBCS Noto CJK JP',notoBold='KBCS Noto CJK JP Bold';
 export const battleTextWeight=700;
 export const nativeFont=size=>`400 ${size}px "${roboto}", "${noto}", sans-serif`;

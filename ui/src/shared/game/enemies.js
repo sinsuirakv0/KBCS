@@ -1,4 +1,4 @@
-﻿const url="/api/enemies";
+const url="/api/enemies";
 const baseIcon="/icons/enemies/base.png";
 const burrowIcon="/icons/enemies/burrow.png";
 const reviveIcon="/icons/enemies/revive.png";

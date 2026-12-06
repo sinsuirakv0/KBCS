@@ -1,4 +1,4 @@
-﻿// 006d6d04のボス走査。出現Fの通常行動/攻撃が済んだ後に行動7へ移す。
+// 006d6d04のボス走査。出現Fの通常行動/攻撃が済んだ後に行動7へ移す。
 extern "C" uint32_t kbcs_core_actor_boss(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t frames,int32_t *sounds,int32_t *shakes){
  if(!actors||!environment||!sounds||!shakes||frames<0)return 1;*sounds=0;*shakes=0;if(environment->unit_modes[1]&1)return 0;
  for(int boss=0;boss<actorEnd();++boss){auto &w=actorAt(actors,1,boss).words;if(!w[64])continue;

@@ -1,4 +1,4 @@
-﻿pub mod battle_options;
+pub mod battle_options;
 pub mod combos;
 pub mod compatibility;
 pub mod effects;

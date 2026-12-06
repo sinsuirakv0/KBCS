@@ -1,4 +1,4 @@
-﻿"""ABI4の戦闘Rules。原本照合ツール間で同じCレイアウトを共有する。"""
+"""ABI4の戦闘Rules。原本照合ツール間で同じCレイアウトを共有する。"""
 import ctypes as c
 
 class PointRules(c.Structure):

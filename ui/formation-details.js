@@ -1,4 +1,4 @@
-﻿import {createNativeStatistics} from './native-calculation.js';
+import {createNativeStatistics} from './native-calculation.js';
 import {resolveFormationMember} from './formation-model.js';
 import {deriveSimulationSettings} from './simulation-profile.js';
 import {readUnitSettings} from './src/shared/game/unit-stats.js';

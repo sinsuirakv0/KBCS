@@ -1,4 +1,4 @@
-﻿"""原本アイテム定義と通常所持数の加算・変換・上限を現版命令で照合する。"""
+"""原本アイテム定義と通常所持数の加算・変換・上限を現版命令で照合する。"""
 import argparse
 import csv
 import io
@@ -131,7 +131,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,'build':asset
         'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in [*addresses,'006f53b8','005c3468']},
         'sources':assets.sources,'rows':rows,'definitions':definitions,'supported':supported,'unsupported':unsupported,
         'vectors':vectors,'actual':actual,'grants':grants,'nested':nested}
-(ROOT/'research/.local/inventory-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/inventory-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={k:v for k,v in report.items() if k not in ['actual','rows','sources','build','grants']}
     (ROOT/'native/kbcs-core/tests/inventory-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')

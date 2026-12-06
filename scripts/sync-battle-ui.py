@@ -1,4 +1,4 @@
-﻿"""検証済みJP15.7.2原本から戦闘HUDの矩形・出典を同期する。"""
+"""検証済みJP15.7.2原本から戦闘HUDの矩形・出典を同期する。"""
 import argparse,csv,io,json,re,sys
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]
@@ -34,4 +34,4 @@ output['warningSource']=assets.files['res/Warning1_ja.csv']
 output['itemSource']=assets.files['res/GatyaitemName.csv']
 for key in ['sounds','soundSource']:
     if key in existing:output[key]=existing[key]
-(destination/'manifest.json').write_text(json.dumps(output,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(destination/'manifest.json').write_text(json.dumps(output,ensure_ascii=False,indent=2),encoding='utf-8')

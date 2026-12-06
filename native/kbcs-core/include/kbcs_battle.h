@@ -1,4 +1,4 @@
-﻿#pragma once
+#pragma once
 #include "kbcs_actor.h"
 #ifdef __cplusplus
 extern "C" {

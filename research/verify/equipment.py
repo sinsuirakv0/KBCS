@@ -1,4 +1,4 @@
-﻿"""本能玉310件・複数枠・属性木をJP15.7.2 ARM64の取得関数へ渡す。"""
+"""本能玉310件・複数枠・属性木をJP15.7.2 ARM64の取得関数へ渡す。"""
 import argparse
 import ctypes as c
 import json
@@ -223,7 +223,7 @@ def main():
                    'sources': assets.sources, 'list': json.loads(raw), 'attributes': attribute_csv,
                    'cases': witnesses}
         (ROOT / 'native/kbcs-core/tests/equipment-vectors.json').write_text(
-            json.dumps(fixture, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8-sig')
+            json.dumps(fixture, ensure_ascii=False, separators=(',', ':')) + '\n', encoding='utf-8')
     (ROOT / 'research/.local/equipment-1572.json').write_text(json.dumps({
         'nativeSha256': SHA, 'librarySha256': digest(args.library.read_bytes()),
         'sources': assets.sources, 'singles': len(items), 'multi': len(witnesses), 'eligibility': eligibility_checks,

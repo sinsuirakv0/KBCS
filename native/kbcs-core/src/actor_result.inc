@@ -1,4 +1,4 @@
-﻿// 009d4e1c / 009e583c。固定資金はレア度別同時数・総生産数の分岐を通らない。
+// 009d4e1c / 009e583c。固定資金はレア度別同時数・総生産数の分岐を通らない。
 extern "C" uint32_t kbcs_core_battle_bonus(const KbcsBattleRules *rules,int32_t type,int32_t count,int32_t *out){
  if(!rules||!out||type<0||type>=32)return 1;*out=Context::divide(rules->bonus[type],count);return 0;
 }

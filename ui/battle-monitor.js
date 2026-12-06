@@ -1,4 +1,4 @@
-﻿// 計測は1秒ごと。数値は表示/提出時間で、GPU実行時間と混同しない。
+// 計測は1秒ごと。数値は表示/提出時間で、GPU実行時間と混同しない。
 export function createBattleMonitor(root,read,{phone=false}={}){
  const fields=new Map([...root.querySelectorAll('#battle-detail-system [data-stat]')].map(node=>[node.dataset.stat,node]));
  const deviceFields=phone?new Map([...root.querySelectorAll('#battle-detail-phone [data-stat]')].map(node=>[node.dataset.stat,node])):fields;

@@ -1,4 +1,4 @@
-﻿"""0..39000番台のIDと戦闘用ファイル選択を現版命令で照合する。"""
+"""0..39000番台のIDと戦闘用ファイル選択を現版命令で照合する。"""
 import argparse,json,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -85,6 +85,6 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
  'scope':'All 40000 nonnegative IDs; native source-choice prefix stops at formatting boundary, CSV/format allocation not executed; current-kind external state getters controlled; quest/template selection values supplied',
  'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in ['007cd120','007cd2ac','007cd560','007cf4b0','0099fe4c','0071b5b4']},
  'mappingAll':mapping_all,'mapping':mapping,'vectors':vectors,'current':current,'idCases':40000}
-(ROOT/'research/.local/stage-sources-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/stage-sources-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:(ROOT/'native/kbcs-core/tests/stage-source-vectors.json').write_text(json.dumps({k:v for k,v in report.items() if k!='mappingAll'},separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps({'idCases':40000,'mappingVectors':len(mapping),'sources':len(vectors),'current':len(current)}))

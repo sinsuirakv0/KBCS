@@ -1,4 +1,4 @@
-﻿param([string]$Destination = (Join-Path $env:RUNNER_TEMP 'kbcs-llvm'))
+param([string]$Destination = (Join-Path $env:RUNNER_TEMP 'kbcs-llvm'))
 $ErrorActionPreference = 'Stop'
 # ローカルの検証済みビルドと同じコンパイラを固定し、配布元のSHAも照合する。
 $version = '20260922'

@@ -1,4 +1,4 @@
-﻿const state=document.getElementById('data-state');
+const state=document.getElementById('data-state');
 import {initializePhoneConnection} from './phone-connection.js';
 
 initializePhoneConnection(document.getElementById('phone-connect'));

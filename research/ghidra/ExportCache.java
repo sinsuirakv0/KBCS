@@ -73,7 +73,6 @@ public class ExportCache extends HeadlessScript {
             Path partial = root.resolve("index.jsonl.partial");
             int count=0;
             try (BufferedWriter writer=Files.newBufferedWriter(partial, StandardCharsets.UTF_8)) {
-                writer.write('\ufeff');
                 emit(writer, row("type","program","sha256",currentProgram.getExecutableSHA256(),
                     "library",currentProgram.getName(),"language",currentProgram.getLanguageID().toString(),
                     "image_base",key(currentProgram.getImageBase()),"ghidra",ghidra.framework.Application.getApplicationVersion(),
@@ -172,7 +171,6 @@ public class ExportCache extends HeadlessScript {
                                     Path target=root.resolve(filename), temp=root.resolve(filename+".partial");
                                     String code=output.getC();
                                     if(code.isBlank()) throw new IOException("Empty decompiled output");
-                                    if(code.chars().anyMatch(ch->ch>127)) code="\ufeff"+code;
                                     Files.writeString(temp,code,StandardCharsets.UTF_8);
                                     Files.move(temp,target,StandardCopyOption.REPLACE_EXISTING);
                                     status="cached";

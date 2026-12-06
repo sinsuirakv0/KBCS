@@ -1,4 +1,4 @@
-﻿import http.client
+import http.client
 import json
 import re
 import socket

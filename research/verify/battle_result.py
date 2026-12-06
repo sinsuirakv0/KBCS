@@ -1,4 +1,4 @@
-﻿"""勝敗の入口・終了時の個体処理・道場時計・出撃制限を15.7.2 ARM64と照合する。"""
+"""勝敗の入口・終了時の個体処理・道場時計・出撃制限を15.7.2 ARM64と照合する。"""
 import argparse,ctypes as c,itertools,json,os,random,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
@@ -128,4 +128,4 @@ for mode,timer,elapsed in cases:
  assert (s.mode,s.timer,s.elapsed)==(expected_mode,get(0x32f0),get(0x83e74)),(mode,timer,elapsed,tuple((s.mode,s.timer,s.elapsed)))
 counts['dojo_clock']=len(cases)
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'cases':counts,'result':'equal','controlled':['resolved rule vectors/rarity/wallet getters','victory/defeat/timeout save and reward handlers','enemy seen tree already exists'],'actual':['009e583c limit branches','006db46c castle priority','005e0668 defeat actor writes and Xorshift32','005da11c victory actor loop','006d7e48 timer threshold and 006d81a8 elapsed saturation']}
-(ROOT/'research/.local/battle-result-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report,ensure_ascii=False))
+(ROOT/'research/.local/battle-result-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=False))

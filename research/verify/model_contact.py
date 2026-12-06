@@ -1,4 +1,4 @@
-﻿"""0044c884/0044af4c/0044b854の根部品と逆順キーを実命令へ照合する。"""
+"""0044c884/0044af4c/0044b854の根部品と逆順キーを実命令へ照合する。"""
 import argparse,ctypes as c,itertools,json,os,re,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -56,4 +56,4 @@ for frame in range(145):
  assert lib.kbcs_core_pose_contact(c.byref(value),c.byref(part),1,c.byref(track),1,keys,len(keys),out)==0
  assert list(out)==expected,('key',frame,list(out),expected);key_cases+=1
 report={'version':'15.7.2','sha256':SHA,'librarySha256':digest(args.library.read_bytes()),'cases':len(records),'roots':roots,'keyCases':key_cases,'limits':['根部品の原点と原本の逆順キー。全階層/全パケット/GPU画素は別照合']}
-(ROOT/'research/.local/model-contact-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report,ensure_ascii=True))
+(ROOT/'research/.local/model-contact-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=True))

@@ -1,4 +1,4 @@
-﻿"""SEの終了ゲート・オプションcallback・命中音の乱数消費を同版ARM64で検査する。"""
+"""SEの終了ゲート・オプションcallback・命中音の乱数消費を同版ARM64で検査する。"""
 import argparse,ctypes as c,itertools,json,os,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--python-libs',type=Path,required=True);p.add_argument('--library',type=Path,required=True)
@@ -42,4 +42,4 @@ for mode,kind,initial in itertools.product([0,1,2,4,7],range(3),[1,1572,0xffffff
  assert sounds==expected and struct.unpack('<I',n.cpu.mem_read(0xc24d18,4))[0]==seed.value
  records.append({'mode':mode,'impact':kind,'seedBefore':initial,'seedAfter':seed.value,'sounds':sounds.copy()})
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'cases':len(records),'records':records,'controlled':['sound device, sprite output, singleton, resolved volume getter','fragment entry registers and game mode getter'],'limits':['native callback / impact fragment plus shared C++ RNG; full input sequences are covered separately by battle-audio.cpp','Android audio device and voice priority are not executed']}
-(ROOT/'research/.local/battle-audio-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps({'cases':len(records),'result':'equal'}))
+(ROOT/'research/.local/battle-audio-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps({'cases':len(records),'result':'equal'}))

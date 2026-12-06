@@ -1,4 +1,4 @@
-﻿// WKWebViewの専用スキームでも使う。ゲームの乱数状態とは独立した通信識別子。
+// WKWebViewの専用スキームでも使う。ゲームの乱数状態とは独立した通信識別子。
 export function createSessionId(source=globalThis.crypto){
  if(source.randomUUID)return source.randomUUID();
  const bytes=source.getRandomValues(new Uint8Array(16));

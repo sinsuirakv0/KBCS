@@ -1,4 +1,4 @@
-﻿use crate::store::Database;
+use crate::store::Database;
 use anyhow::Result;
 use rusqlite::OptionalExtension;
 use serde_json::Value;

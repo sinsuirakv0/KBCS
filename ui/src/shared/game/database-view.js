@@ -1,4 +1,4 @@
-﻿export function escapeHtml(value) {
+export function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character]);
 }
 const number = new Intl.NumberFormat("ja-JP", { maximumFractionDigits: 0 });

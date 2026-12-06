@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import contextlib
 import hashlib
 import http.client

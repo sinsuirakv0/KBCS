@@ -1,4 +1,4 @@
-﻿import {escapeHtml as esc} from '../../shared/game/database-view.js';
+import {escapeHtml as esc} from '../../shared/game/database-view.js';
 import {sheetRows,sheetTable,sheetRow,sheetColumns,columnTable,fieldContent,fieldLabel,fieldClass,fieldDescription,fieldVisible} from '../../shared/ui/data-sheet.js';
 import {mapDisplayContext,enemyColumns,enemyRecords} from './display-fields.js';
 import {rewardRows} from './display-rewards.js';

@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>

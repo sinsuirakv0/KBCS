@@ -1,4 +1,4 @@
-﻿"""009f4a74の精霊入口を制御した個体構築でC++と比較する。全戦闘の照合ではない。"""
+"""009f4a74の精霊入口を制御した個体構築でC++と比較する。全戦闘の照合ではない。"""
 import argparse,ctypes as c,itertools,json,os,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -66,5 +66,5 @@ for wait,used,count,action,position,fail in itertools.product([0,1],[0,1],[0,1,2
  assert sounds==native_sounds,(wait,used,count,action,position,fail,sounds,native_sounds)
  records.append({'wait':wait,'used':used,'parents':count,'action':action,'position':position,'fail':fail,'created':out.count,'sounds':sounds})
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(args.library.read_bytes()),'cases':len(records),'controlled':['profile and eligibility getters','individual construction and level clamp','parameter lookup','sound and achievement sink'],'records':records}
-(ROOT/'research/.local/actor-summon-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-summon-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps({'cases':len(records),'result':'equal'}))

@@ -1,4 +1,4 @@
-﻿# データ・本体の更新（2026-10-29）
+# データ・本体の更新（2026-10-29）
 
 GUI/preview起動→Service::start_updates→updates::Manager::start_polling。起動時はデータと本体を確認し、以降は約1分（65秒）間隔で本体の配布情報を取得する。定期確認はホストのワーカーで行う。CLIのService::newだけではネットワーク処理を始めない。公式DBが開けない初回はデータの自動取得を始める。既存DBはversion_codeとrelease_tag/release_publishedを比較する。設定の再確認でも同じ状態を使う。
 

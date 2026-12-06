@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import sqlite3
 import tempfile
 import unittest

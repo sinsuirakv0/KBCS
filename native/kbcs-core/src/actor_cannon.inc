@@ -1,4 +1,4 @@
-﻿// 009eadc8/0063a050の設定と005d8f58の発射。陣営の通常個体の攻撃と混ぜない。
+// 009eadc8/0063a050の設定と005d8f58の発射。陣営の通常個体の攻撃と混ぜない。
 extern "C" uint32_t kbcs_core_actor_cannon_setup(KbcsActor *out,const KbcsCannonSetup *input,const KbcsCannonGrowth *growth,int32_t count){
  if(!out||!input||(!growth&&count)||count<0||count>512||input->kind<0||input->kind>7||input->level<1||input->level>30||input->range_level<0||input->range_level>9||input->attack_level<0||input->attack_level>29)return 1;
  try{

@@ -1,4 +1,4 @@
-﻿namespace {
+namespace {
 bool detailOrbActive(const KbcsUnitDetailConditions &conditions,int produced){
  return conditions.production_kind<0||productionOrb(produced,conditions.production_kind,conditions.production_period);
 }

@@ -1,4 +1,4 @@
-﻿import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
+import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
 import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,dataDownloadLabel} from './updates.js';
 import {copyText} from './src/shared/browser/clipboard.js';

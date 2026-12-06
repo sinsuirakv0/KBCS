@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import argparse
 import hashlib
 import json
@@ -50,5 +50,5 @@ for logical, descriptor in index['files'].items():
     catalog['tracks'][str(number)] = track
     native[str(number)] = descriptor
 catalog['nativeSource'] = {'repository': repository, 'revision': args.revision, 'buildId': current['buildId'], 'manifestSha256': current['manifestSha256'], 'indexSha256': manifest['artifacts']['indexes/assets.json']['sha256'], 'settings': settings, 'tracks': native}
-target.write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+'\n', encoding='utf-8-sig')
+target.write_text(json.dumps(catalog, ensure_ascii=False, indent=2)+'\n', encoding='utf-8')
 print(json.dumps({'nativeTracks': len(native), 'ids': list(map(int, native))}))

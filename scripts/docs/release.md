@@ -1,4 +1,4 @@
-﻿# 自動採番・OS別公開（2026-10-30）
+# 自動採番・OS別公開（2026-10-30）
 
 ## 呼出しと責務
 
@@ -6,7 +6,7 @@
 
 `build`はmatrixから`build-platform.yml`を呼ぶ。Windows、Apple Silicon、Intelごとにbuild → publishが独立し、他OSの成功・終了を待たない。fail-fast=falseで一つの失敗から他OSを中断しない。各buildはread権限、公開jobだけがwrite権限を使う。呼出し元は再利用workflowへwriteを渡す。
 
-採番はprepare-release.pyのselect_version。X.Y.Zの数値順でkbcs-vタグだけを比較する。入力なしでCargoが最新タグと同じ版ならpatch+1、未公開の予約版なら維持。明示版はCargo以上・既存タグより新しい版だけを許可する。workspace memberのCargo.lockだけを書き換える。README・日本語の説明はUTF-8 BOM。説明の自動生成は存在しない場合のみで、全OS成功という未確認の記述や、まだ存在しない配布物へのリンクを作らない。
+採番はprepare-release.pyのselect_version。X.Y.Zの数値順でkbcs-vタグだけを比較する。入力なしでCargoが最新タグと同じ版ならpatch+1、未公開の予約版なら維持。明示版はCargo以上・既存タグより新しい版だけを許可する。workspace memberのCargo.lockだけを書き換える。READMEとリリース説明はBOMなしUTF-8で保存する。説明の自動生成は存在しない場合のみで、全OS成功という未確認の記述や、まだ存在しない配布物へのリンクを作らない。
 
 prepareは開始SHAとremote mainを比較し、github-actions[bot]のコミットをfast-forwardでpushする。同じ開始SHAを親に持つKBCS-Release-Sourceトレーラー付きbotコミットは再実行で再利用する。それ以上mainが進んでいれば古い実行を止める。元イベントのGITHUB_SHAと採番コミットは異なるため、package.pyのgit HEADと公開jobのKBCS_RELEASE_COMMITを一致させる。タグ指定では採番せずCargoとの一致を確認する。他ブランチやforkの手動実行はビルド成果物を作成する。
 

@@ -1,4 +1,4 @@
-﻿# GitHubへ書き込まず、ローカルbareリポジトリで自動採番と再実行を確認する。
+# GitHubへ書き込まず、ローカルbareリポジトリで自動採番と再実行を確認する。
 import importlib.util
 import hashlib
 import json
@@ -59,8 +59,9 @@ class ReleaseTest(unittest.TestCase):
             self.assertEqual(release.git(root, "ls-remote", "origin", "refs/heads/main").split()[0], prepared["commit"])
             lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
             self.assertEqual({p["version"] for p in lock["package"]}, {"0.1.37"})
-            self.assertIn("kbcs-v0.1.37/KBCS-0.1.37", (root / "README.md").read_text(encoding="utf-8-sig"))
-            self.assertTrue((root / "docs/releases/0.1.37.md").read_bytes().startswith(b"\xef\xbb\xbf"))
+            self.assertIn("kbcs-v0.1.37/KBCS-0.1.37", (root / "README.md").read_text(encoding="utf-8"))
+            self.assertFalse((root / "README.md").read_bytes().startswith(b"\xef\xbb\xbf"))
+            self.assertFalse((root / "docs/releases/0.1.37.md").read_bytes().startswith(b"\xef\xbb\xbf"))
 
             release.git(root, "checkout", "--detach", source)
             self.assertEqual(release.prepare(root, source=source, publish_branch=True), prepared)

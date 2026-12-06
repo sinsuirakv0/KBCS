@@ -1,4 +1,4 @@
-﻿"""15.7.2 ARM64の通常生産と生成入口を局所実行する。GUIは操作しない。"""
+"""15.7.2 ARM64の通常生産と生成入口を局所実行する。GUIは操作しない。"""
 import argparse
 import json
 from pathlib import Path
@@ -192,7 +192,7 @@ report = {'version': '15.7.2', 'architecture': 'arm64-v8a', 'sha256': SHA,
                                  '006d6d04', '005c2d18', '005c2d60', '005c2dd0',
                                  '0044a8d8', '0044a8e8', '005c3468']},
           'vectors': vectors, 'placements': placements, 'boss': boss, 'clocks': clocks, 'recharges': recharges}
-(ROOT / 'research/.local/production-1572.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8-sig')
+(ROOT / 'research/.local/production-1572.json').write_text(json.dumps(report, indent=2) + '\n', encoding='utf-8')
 if args.publish:
     (ROOT / 'native/kbcs-core/tests/production-vectors.json').write_text(json.dumps(report, separators=(',', ':')) + '\n', encoding='utf-8')
 print(json.dumps({'cases': len(vectors), 'placements': len(placements), 'boss': len(boss), 'clocks': len(clocks), 'recharges': recharges}, ensure_ascii=True))

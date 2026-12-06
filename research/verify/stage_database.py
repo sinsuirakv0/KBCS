@@ -1,4 +1,4 @@
-﻿"""保存済み現版照合結果とSQLiteの0番台全件を比較する。"""
+"""保存済み現版照合結果とSQLiteの0番台全件を比較する。"""
 import argparse
 import json
 from pathlib import Path
@@ -58,5 +58,5 @@ if schema>=7:
         assert db.execute('select sha256 from source_file where path=?',(name,)).fetchone()[0]==source['sha256']
     report['materials']={table:db.execute('select count(*) from '+table).fetchone()[0] for table in ['stage_material_profile','stage_material_crown','stage_material_count','stage_material_weight']}
 version='0.1.15-band0' if schema==8 else '0.1.8' if schema==7 else '0.1.7'
-(root/('research/.local/stage-database-'+version+'.json')).write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(root/('research/.local/stage-database-'+version+'.json')).write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 print(json.dumps(report))

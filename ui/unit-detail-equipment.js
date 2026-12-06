@@ -1,4 +1,4 @@
-﻿import {chooseEquipment,equipmentKind,equipmentKinds,equipmentRestriction,setEquipment} from './formation-equipment.js';
+import {chooseEquipment,equipmentKind,equipmentKinds,equipmentRestriction,setEquipment} from './formation-equipment.js';
 import {atlasImageHtml,escapeHtml,propertyIconHtml} from './src/shared/game/database-view.js';
 
 // Web版KBCと同じ本家の空枠・装着台座を使用する。

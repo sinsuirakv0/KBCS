@@ -1,4 +1,4 @@
-﻿import {comboAvailable,isUnsupported} from './effect-support.js';
+import {comboAvailable,isUnsupported} from './effect-support.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 import {normalizeUnitQuery} from './src/features/units/model.js';
 import {createFormationMember,resolveFormationMember} from './formation-model.js';

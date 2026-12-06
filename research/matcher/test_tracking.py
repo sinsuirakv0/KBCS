@@ -1,4 +1,4 @@
-﻿import gzip
+import gzip
 import copy
 import io
 import json

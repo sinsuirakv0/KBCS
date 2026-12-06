@@ -1,4 +1,4 @@
-﻿// KBCS専用の観測記録。ゲーム状態・乱数を変更せず、枠の再利用前に個体を分離する。
+// KBCS専用の観測記録。ゲーム状態・乱数を変更せず、枠の再利用前に個体を分離する。
 struct BattleInspector {
  std::vector<KbcsBattleInspection> records;
  std::vector<std::array<int32_t,2>> slots;

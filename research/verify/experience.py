@@ -1,4 +1,4 @@
-﻿"""現版ARM64の0番台XP計算と章別お宝の整数化を局所実行する。"""
+"""現版ARM64の0番台XP計算と章別お宝の整数化を局所実行する。"""
 import argparse
 import json
 from pathlib import Path
@@ -87,7 +87,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'evidence':{address:digest((native.cache/'code'/(address+'.c')).read_bytes()) for address in ['0058bad0','00a5b084']},
         'treasures':treasures,'vectors':vectors,'eventVectors':event_vectors,'eventStages':event_stages,
         'eventWitnessSha256':digest(witness_path.read_bytes()) if witness_path.exists() else None}
-(ROOT/'research/.local/experience-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/experience-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     (ROOT/'native/kbcs-core/tests/experience-vectors.json').write_text(json.dumps({k:v for k,v in report.items() if k!='eventStages'},separators=(',',':'))+'\n',encoding='utf-8')
 print(json.dumps({'experienceCases':len(vectors),'treasureCases':len(treasures),'eventVectors':len(event_vectors),'eventStageCases':len(event_stages)}))

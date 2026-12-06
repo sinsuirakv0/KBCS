@@ -1,4 +1,4 @@
-﻿"""15.7.2の演出時計・固定プール・呪い素材名を実命令と所有C++へ比較する。全main/GPU照合ではない。"""
+"""15.7.2の演出時計・固定プール・呪い素材名を実命令と所有C++へ比較する。全main/GPU照合ではない。"""
 import argparse
 import ctypes as c
 import itertools
@@ -144,10 +144,10 @@ if hasattr(lib,'kbcs_audit_actor_visuals'):
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(args.library.read_bytes()),'nativeNames':names,'bindingDifferences':binding_differences,'ownerClockCases':owner_cases,'ownerClockDifferences':len(owner_differences),'firstOwnerDifference':owner_differences[:1],'ownerTrace':owner_trace,'poolCases':pool_cases,'poolDifferences':len(pool_differences),'firstPoolDifference':pool_differences[:1],'transientCases':transient_cases,'displayCases':display_cases,'nativeDeathDraw':death_draw,
  'controlled':['BattleTextureContext lengths and model preparation','fixture owner action17/game mode4/no attacks','singleton, sound device'],
  'limits':['full main and GPU pixels are not compared','transient generation and all character sequences are not covered by this probe']}
-path=ROOT/'research/.local'/('effect-state-'+args.library.stem+'.json');path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+path=ROOT/'research/.local'/('effect-state-'+args.library.stem+'.json');path.write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps(report,ensure_ascii=True))
 if not args.allow_known_differences:assert not binding_differences and not owner_differences and not pool_differences,'effect state mismatch'
 if args.publish:
  assert not binding_differences and not owner_differences and not pool_differences
  fixture={'version':'15.7.2','sha256':SHA,'entry':'006d951c','terminal':'006d95dc','fields':clock_fields,'bindings':names,'records':clock_vectors}
- (ROOT/'native/kbcs-core/tests/effect-state-vectors.json').write_text(json.dumps(fixture,separators=(',',':')),encoding='utf-8-sig')
+ (ROOT/'native/kbcs-core/tests/effect-state-vectors.json').write_text(json.dumps(fixture,separators=(',',':')),encoding='utf-8')

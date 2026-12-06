@@ -1,4 +1,4 @@
-﻿# ステージ原列台帳 v3 の実装対応
+# ステージ原列台帳 v3 の実装対応
 
 対象台帳はJP 16.0.3 arm64-v8aと補助JP 15.7.2。SOのSHA-256は 941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73。添付 v3 JSON の SHA-256 は 269d50466cadb5595f9f70e6ddbd9c6479bcd83113481ed854331fdea23d854f。正式名と根拠は [column-ledger.json](../../../ui/src/features/stages/column-ledger.json) に保持する。CSV・JSON・UI設計表で116キーを照合した。等級はA 92件、B 23件、C 1件。難易度TSVの2列は原本照合で、台帳にネイティブ関数の指定はない。
 

@@ -1,4 +1,4 @@
-﻿"""1000番台の候補数決定・通常比較・重み選択を現版命令へ照合する。"""
+"""1000番台の候補数決定・通常比較・重み選択を現版命令へ照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -171,7 +171,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'Header acquisition-save ID resolved from MapStageData; 005dbae4 candidate count and mode dispatch through sequential selection/record or weighted selection before acquisition; normal flag, mode3, original first-item classification, crown2; controlled RNG/radar, saved acquisition or item ownership helpers; not grant or full result screen',
         'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in ['005d996c','00a092a0','00a0956c','00a09734','007d04f0','006fea2c','009a3a30']},
         'stageWitnessSha256':digest(witness_path.read_bytes()),'vectors':vectors,'weighted':weighted,'stages':actual,'noReward':skipped,'acquisition':acquisition,'classifications':classifications,'ownershipCases':ownership_cases,'headerNormalizations':header_normalizations}
-(ROOT/'research/.local/event-rewards-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/event-rewards-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={k:v for k,v in report.items() if k not in ['stages','noReward','ownershipCases']}
     selected={}

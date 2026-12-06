@@ -1,4 +1,4 @@
-﻿use super::{Row, number, rows, sources::map_option_rows};
+use super::{Row, number, rows, sources::map_option_rows};
 use crate::{
     import::read_asset,
     model::{csv_rows, plain_text},

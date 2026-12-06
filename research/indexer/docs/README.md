@@ -1,4 +1,4 @@
-﻿# ローカル制御・取込
+# ローカル制御・取込
 
 - `apk.gh_json/content`：gh認証を再利用して版情報とRelease情報を読む。
 - `apk.manifest/acquire`：manifest三値・ハッシュを照合し、ABI別にSOを保存する。

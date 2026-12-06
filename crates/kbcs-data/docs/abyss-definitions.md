@@ -1,4 +1,4 @@
-﻿# グランドアビスの階層とステージ定義
+# グランドアビスの階層とステージ定義
 
 `stages::labyrinth_catalog` はマップ `L000` の階層とBGM列を取得する。BGMの開始・切替条件は通常のステージ表示と `stage_media::music_tracks` を共用し、対象の音源だけを返す。`labyrinth_definitions` は同じsnapshotの `stage_definition` から `Data/stageL000_*.csv` を読み、`definition` と共用の出現列解釈で、定義ID別に敵・体力/攻撃倍率・背景・城を返す。定義で使う敵と敵城だけを対象に、名前と画像参照を同梱する。
 

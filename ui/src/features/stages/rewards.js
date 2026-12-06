@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber} from '../../shared/game/database-view.js';
+import {escapeHtml,formatNumber} from '../../shared/game/database-view.js';
 import {loadUnitDatabase} from '../../shared/game/units.js';
 import {imageHtml} from '../../shared/game/unit-view.js';
 import {queryTerms,selectStageRewards} from './model.js';

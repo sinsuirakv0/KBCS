@@ -1,4 +1,4 @@
-﻿# 統合リリースの原本（2026-10-29）
+# 統合リリースの原本（2026-10-29）
 
 `releases::latest_data`はKBC-rakv0-assetsの公開済み`integrated-<region>-*`を公開日時で選び、manifest.json自身と、manifestに載る全ZIPのsize/SHA-256をGitHubのasset metadataと照合する。最初の対象は`integrated-jp-1507040-3-1`、ゲーム15.7.4、原本commit `40bc155ebbc2b096a4a2123028e08cdb075b5383`。
 

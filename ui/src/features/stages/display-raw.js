@@ -1,4 +1,4 @@
-﻿import {escapeHtml as esc} from '../../shared/game/database-view.js';
+import {escapeHtml as esc} from '../../shared/game/database-view.js';
 
 export function rawInteger(raw){
   if(raw==null||String(raw).trim()==='')return null;

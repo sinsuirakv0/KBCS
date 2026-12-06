@@ -1,4 +1,4 @@
-﻿"""終了時計を現版ARM64 controllerで連続実行する。オンライン/広告/報酬popupは別責務。"""
+"""終了時計を現版ARM64 controllerで連続実行する。オンライン/広告/報酬popupは別責務。"""
 import argparse,ctypes as c,json,os,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
@@ -192,4 +192,4 @@ for tick in range(18):
  if state.phase==3:break
 counts['popup_continuous']=tick+1
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'cases':counts,'result':'equal','controlled':['popup queue is empty','point-stage expiry popup absent','EX selection result and entropy are stubbed here; ex_transition.py verifies its kernel','input/window/network getters','camera parameters use JP data with zero safe-area insets'],'actual':['005e1a5c/005edb40/005ef020 continuous controller writes','005cb0e0 scale cap arithmetic','005c8a6c Y offsets during ending slide','006d7230 and 006d76e0 movement and bounds around the ending controller']}
-(ROOT/'research/.local/battle-ending-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report,ensure_ascii=True))
+(ROOT/'research/.local/battle-ending-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=True))

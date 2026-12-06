@@ -1,4 +1,4 @@
-﻿"""波動の生成時計・区間・遮断・命中を連続ARM64実行へ比較する。"""
+"""波動の生成時計・区間・遮断・命中を連続ARM64実行へ比較する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -100,5 +100,5 @@ for case,(side,mini,stopper,applied) in enumerate(itertools.product([0,1],[0,1],
  if initial['steps']:records.append(initial)
 print(json.dumps({'cases':case+1,'updates':updates,'hits':hits}))
 report={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'cases':case+1,'updates':updates,'hits':hits,'records':records,'controlled':['motion lengths and small-wave parameter values','sound capture','allocator/memcpy/tree cleanup','hit bodies return controlled applied'],'entries':['005d287c','005d2c18','006eab4c','006ead1c']}
-(ROOT/'research/.local/actor-wave-step-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-wave-step-vectors.json').write_text(json.dumps(report,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-wave-step-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-wave-step-vectors.json').write_text(json.dumps(report,separators=(',',':')),encoding='utf-8')

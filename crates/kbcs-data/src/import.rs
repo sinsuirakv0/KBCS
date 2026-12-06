@@ -1,4 +1,4 @@
-﻿use crate::{
+use crate::{
     IMPORTER_VERSION,
     model::{Attack, Form, Property, animation_length, numeric_rows, required},
     source::{Dataset, Source, hash},

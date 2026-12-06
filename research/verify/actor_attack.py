@@ -1,4 +1,4 @@
-﻿"""攻撃段の発生・対象列挙・単体抽選と同期呼出順を同版ARM64へ照合する。"""
+"""攻撃段の発生・対象列挙・単体抽選と同期呼出順を同版ARM64へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -120,5 +120,5 @@ for side,frame,pattern,length,stopped,targets,only,area,callback in cases:
  if count%47==0 or (pattern==4 and targets==3 and callback==3):records.append({'side':side,'before':before,'after':sparse(pool),'length':length,'castle_slot':environment.castle_slot,'special_castle':environment.special_castle,'callback':callback,'events':native_events,'seed':expected_seed,'handled':output.handled,'emitted':output.emitted})
 print(json.dumps({'attackCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006d8584','006d8cf8'],'terminals':['006d854c','006d8cb4'],'records':records,'cases':count,'controlled':['singleton game address','decoded per-side unit modes and castle selector','model slot and attack encoded/plain length','stack pointers to native candidate table, metrics, proc flags and actor tables','heap malloc/delete/memcpy','006e92bc/006ea1c0 emission captured and optional frame/hit-count/RNG changes'],'limits':['attack phase 2 through target selection only; full emission/hit effects remain outside callback oracle']}
-(ROOT/'research/.local/actor-attack-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-attack-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-attack-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-attack-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

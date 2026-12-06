@@ -1,4 +1,4 @@
-﻿#include "kbcs_production.h"
+#include "kbcs_production.h"
 #include <algorithm>
 #include <climits>
 

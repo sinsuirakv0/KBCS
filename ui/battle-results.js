@@ -1,4 +1,4 @@
-﻿// 005e97d8 / 005ecde0 / 005ee758 / 005efbac。時計と座標はC++が返す。
+// 005e97d8 / 005ecde0 / 005ee758 / 005efbac。時計と座標はC++が返す。
 import {createResultPopup} from './battle-result-popup.js';
 import {battleFont} from './native-font.js';
 export function createBattleResults(controls,{drawing=true,summary=true,pixel8TextPreview=false,loadLayouts}={}){

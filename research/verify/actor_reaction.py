@@ -1,4 +1,4 @@
-﻿"""006dac8c..006db1acのKB・ふっとばし・ワープ遷移をARM64と比較する。"""
+"""006dac8c..006db1acのKB・ふっとばし・ワープ遷移をARM64と比較する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -68,5 +68,5 @@ for side,maximum,kb,hp,before,action,flags,mode,available,special,trait,survive 
   records.append({'side':side,'before':initial,'after':list(word),'modes':list(environment.unit_modes),'special_castle':special,'input':{'previous_hp':before,'death_visual_available':available},'output':{'sound_count':output.sound_count,'sounds':list(output.sounds),'death_visual':output.death_visual,'death_x':output.death_x,'death_y':output.death_y},'seed':seed.value})
 print(json.dumps({'reactionCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entry':'006dac8c','terminals':['006db1ac','006db1b4'],'records':records,'cases':count,'controlled':['singleton game address','unit mode and special castle getters','sound emission capture']}
-(ROOT/'research/.local/actor-reaction-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-reaction-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-reaction-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-reaction-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

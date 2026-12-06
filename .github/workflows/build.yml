@@ -1,4 +1,4 @@
-﻿name: Build Windows and macOS
+name: Build Windows and macOS
 
 on:
   workflow_dispatch:

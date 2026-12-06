@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 use serde_json::Value;
 
 fn number(value: &Value, key: &str, default: i32) -> i32 {

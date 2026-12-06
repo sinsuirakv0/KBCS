@@ -1,4 +1,4 @@
-﻿import {comboAvailable} from './effect-support.js';
+import {comboAvailable} from './effect-support.js';
 import {catalog,normalizeSimulationProfile} from './simulation-profile.js';
 import {resolveFormationMember} from './formation-model.js';
 

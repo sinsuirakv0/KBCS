@@ -1,4 +1,4 @@
-﻿use crate::random::Random;
+use crate::random::Random;
 use serde::{Deserialize, Serialize};
 
 #[repr(C)]

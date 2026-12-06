@@ -1,4 +1,4 @@
-﻿"""CSVのセル取得だけを制御し、個体定義の既定値と単位変換を実命令で照合する。"""
+"""CSVのセル取得だけを制御し、個体定義の既定値と単位変換を実命令で照合する。"""
 import argparse
 import ctypes as c
 import json
@@ -55,5 +55,5 @@ for unit in [1,0]:
         if unit or index in [0,1,2,803]:records.append(dict(unit=unit,raw=prefix,loaded=expected+([] if unit else [0]*6)))
     print(json.dumps({'unit':unit,'rows':len(rows)}),flush=True)
 result={'version':'15.7.2','sha256':SHA,'records':records,'controlled':['CSV cells/count/next/format equality','stop before stream destruction']}
-(ROOT/'research/.local/actor-loaders-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-loader-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-loaders-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-loader-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

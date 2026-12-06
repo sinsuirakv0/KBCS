@@ -1,4 +1,4 @@
-﻿import {createAudioPreview,fetchAudioBlob} from '../../shared/browser/audio-preview.js';
+import {createAudioPreview,fetchAudioBlob} from '../../shared/browser/audio-preview.js';
 import {NativeWebGLRenderer} from '../motion/native-webgl-renderer.js';
 import {escapeHtml as esc} from '../../shared/game/database-view.js';
 import {saveCanvasImage} from '../../shared/browser/capture.js';

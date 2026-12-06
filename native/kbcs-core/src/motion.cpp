@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 #include <algorithm>
 
 extern "C" uint32_t kbcs_core_motion_lengths(const KbcsRenderTrack *tracks,int32_t count,const KbcsRenderKey *keys,int32_t key_count,int32_t out[2]){

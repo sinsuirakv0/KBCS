@@ -1,4 +1,4 @@
-﻿# GitHub原本の永続保存（0.1.20 / 2026-10-24）
+# GitHub原本の永続保存（0.1.20 / 2026-10-24）
 
 ユーザーは作成済みReleases DBではなく、既存assetsリポジトリの原本をAppDataへ保存する方式を指定した。通常の取得元をDEFAULT_SOURCEへ向け、原本をassets/objects/SHA256へ保存する。索引は取得元/commitごとに保存する。exe/アプリ版をデータidentityへ混ぜず、同じsnapshotは再生成/全件整合性走査を省く。新規DBの公開前検証とverify CLIは維持する。
 

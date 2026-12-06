@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 extern "C" uint32_t kbcs_core_abi_version(void) { return 5; }
 extern "C" uint32_t kbcs_core_ruleset_version(void) { return 1507021; }

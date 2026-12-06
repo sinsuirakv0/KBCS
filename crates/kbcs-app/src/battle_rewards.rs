@@ -1,4 +1,4 @@
-﻿use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{battle, experience, inventory, reward, score};
 use kbcs_data::{
     inventory::{CharacterGrant, Grant, Store},

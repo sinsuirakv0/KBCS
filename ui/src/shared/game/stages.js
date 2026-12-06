@@ -1,4 +1,4 @@
-﻿const url='/api/stages';
+const url='/api/stages';
 let pending;
 const maps=new Map();
 async function readJson(path){const response=await fetch(path);if(!response.ok){const value=await response.json().catch(()=>({}));throw Error(value.error||'ステージデータを読み込めませんでした。');}return response.json();}

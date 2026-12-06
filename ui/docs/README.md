@@ -1,4 +1,4 @@
-﻿# Web UIの再利用
+# Web UIの再利用
 
 ユーザー指定により既存kbc-webのHTML/CSS・検索UIをそのまま基準にする。元Webのcheckoutは読取専用。`scripts/sync-ui.py` が必要な依存41ファイルと検索HTMLを同期し、元ファイルのSHAをupstream.jsonへ記録する。UI全体のNode/Viteビルドは不要。
 

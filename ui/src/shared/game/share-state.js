@@ -1,4 +1,4 @@
-﻿// 初期値と同じ項目を省き、0・false・空配列による明示的な変更は残す。
+// 初期値と同じ項目を省き、0・false・空配列による明示的な変更は残す。
 export function compactState(value,defaults={}) {
   defaults=defaults||{};
   const result={};

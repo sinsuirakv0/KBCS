@@ -1,4 +1,4 @@
-﻿import { statComboTypes, isStatCombo, buildComboTeam, getActiveCombos, getComboEffects, filterCombos } from './combo-model.js';
+import { statComboTypes, isStatCombo, buildComboTeam, getActiveCombos, getComboEffects, filterCombos } from './combo-model.js';
 import { escapeHtml, imageHtml } from './view.js';
 export function createComboBuilder(database, saved, onChange, prefix='unit-combo') {
   const element=id=>document.getElementById(id.replace('unit-combo',prefix));

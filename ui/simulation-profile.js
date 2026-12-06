@@ -1,4 +1,4 @@
-﻿import catalog from './settings-catalog.js';
+import catalog from './settings-catalog.js';
 export {catalog};
 const bounded=(value,min,max,fallback)=>value==null||value===''||!Number.isFinite(Number(value))?fallback:Math.max(min,Math.min(max,Math.trunc(Number(value))));
 const id=(campaign,chapter,group)=>campaign+'-'+chapter+'-'+group;

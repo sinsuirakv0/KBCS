@@ -1,4 +1,4 @@
-﻿import {readPageParams,writePageParams} from "/native-state.js";
+import {readPageParams,writePageParams} from "/native-state.js";
 import {loadStageSearchIndex} from '/search-index.js';
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {enemyImageHtml} from '../../shared/game/enemy-view.js';

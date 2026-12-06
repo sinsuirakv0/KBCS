@@ -1,4 +1,4 @@
-﻿import {NativeWebGLRenderer} from './src/features/motion/native-webgl-renderer.js';
+import {NativeWebGLRenderer} from './src/features/motion/native-webgl-renderer.js';
 import {propertyIconHtml} from './src/shared/game/database-view.js';
 
 const size=[64,48],attackIcon=[30,22],pageSize=64;

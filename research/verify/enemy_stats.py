@@ -1,4 +1,4 @@
-﻿"""現版ARM64の敵HP・各攻撃のステージ倍率、冠、クリスタル補正を照合する。"""
+"""現版ARM64の敵HP・各攻撃のステージ倍率、冠、クリスタル補正を照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -93,7 +93,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'Full enemy branches of 00a9e9fc/00a9fb88; kind=3, controlled game singleton, faction flag, crown and crystal aggregate helpers; not actor construction or battle simulation',
         'evidence':{address:digest((native.cache/'code'/(address+'.c')).read_bytes()) for address in ['00a9e9fc','00a9fb88','00a06cb0','00a06cb8','009f1e64']},
         'sources':assets.sources,'vectors':vectors,'coveredRowsAndCrowns':covered,'profiles':actual}
-(ROOT/'research/.local/enemy-stats-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/enemy-stats-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={key:value for key,value in report.items() if key not in ['sources','profiles']}
     (ROOT/'native/kbcs-core/tests/enemy-stat-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')

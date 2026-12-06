@@ -1,4 +1,4 @@
-﻿use crate::render::{Command, Cut, Layout};
+use crate::render::{Command, Cut, Layout};
 use serde_json::Value;
 use std::{collections::BTreeMap, ffi::c_void, ptr::NonNull};
 

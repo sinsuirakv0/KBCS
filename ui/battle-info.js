@@ -1,4 +1,4 @@
-﻿import {readBattleJson} from './battle-support.js';
+import {readBattleJson} from './battle-support.js';
 import {applyUnitTalents} from './talent-effects.js';
 import {parseImgCut} from './src/features/motion/motion-engine.js';
 

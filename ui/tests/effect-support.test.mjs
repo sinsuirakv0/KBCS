@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import {applyUnitTalents} from '../talent-effects.js';
 import {comboAvailable,talentMaximum,unsupportedTalentHtml} from '../effect-support.js';
 import {activeFormationCombos} from '../formation-combos.js';

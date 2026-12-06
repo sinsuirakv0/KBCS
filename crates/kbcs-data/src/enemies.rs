@@ -1,4 +1,4 @@
-﻿use crate::{
+use crate::{
     import::read_asset,
     model::{Attack, Enemy, animation_length, csv_rows, numeric_rows, plain_text, required},
     source::{Dataset, Source},

@@ -1,4 +1,4 @@
-﻿const storageKey='kbcs:battle-keys';
+const storageKey='kbcs:battle-keys';
 export const battleKeyActions=[
  ...['KeyD','KeyF','KeyG','KeyH','KeyJ','KeyC','KeyV','KeyB','KeyN','KeyM'].map((code,index)=>({id:'slot'+index,label:'出撃枠 '+(index+1),code,group:index<5?'上段':'下段 / 1段表示中'})),
  {id:'wallet',label:'お財布',code:'KeyX',group:'戦闘'},

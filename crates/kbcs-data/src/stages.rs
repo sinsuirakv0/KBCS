@@ -1,4 +1,4 @@
-﻿use crate::{
+use crate::{
     model::{csv_rows, numeric_rows},
     store::Database,
 };

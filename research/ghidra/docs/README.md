@@ -1,4 +1,4 @@
-﻿# Ghidra側
+# Ghidra側
 
 `ExportCache.run` はindex/decompileの2モードを持つ。indexはFunctionManagerとReferenceManagerを走査しJSONLへ直接保存する。バックアップはJVM終了後にPython側で行う。
 decompileは要求ファイルを順番に処理し、DecompInterfaceをバッチ内で再利用して最後にdisposeする。

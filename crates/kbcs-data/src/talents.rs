@@ -1,4 +1,4 @@
-﻿use crate::{
+use crate::{
     equipment::TARGETS,
     model::{numeric_rows, plain_text, required},
     support::Support,

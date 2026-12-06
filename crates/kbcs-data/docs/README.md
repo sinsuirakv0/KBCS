@@ -1,4 +1,4 @@
-﻿# kbcs-data
+# kbcs-data
 
 - `source`: Source::open → dataset → checked。Git SHA固定、採用元/生成物のsize/hash/版の検証。
 - `model`: CSV・maanim解析、検索正規化、Form/Attack/Property。必須列の欠測はエラー。

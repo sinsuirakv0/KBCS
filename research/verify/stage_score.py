@@ -1,4 +1,4 @@
-﻿"""クリア時間スコアと最高記録をまたぐ報酬要求を現版ARM64で照合する。"""
+"""クリア時間スコアと最高記録をまたぐ報酬要求を現版ARM64で照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -107,7 +107,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'scope':'005dd634 through 005ddd8c, resolved normal-mode saved-score pointer; actual score, threshold iteration, saved best and result rows; controlled grant, allocation and analytics; not actual inventory grant',
         'evidence':{a:digest((native.cache/'code'/(a+'.c')).read_bytes()) for a in ['005d996c','006d6d04','005bc058','0081c6a0']},
         'stageWitnessSha256':digest(witness_path.read_bytes()),'vectors':vectors,'profiles':profiles,'stages':actual,'disabled':disabled,'timers':timers}
-(ROOT/'research/.local/stage-score-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/stage-score-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={k:v for k,v in report.items() if k not in ['profiles','stages']}
     # 実原本の最大10枠も小さいfixtureへ残す。

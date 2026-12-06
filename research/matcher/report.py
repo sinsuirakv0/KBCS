@@ -1,4 +1,4 @@
-﻿import csv
+import csv
 import ctypes
 import hashlib
 import json
@@ -122,7 +122,7 @@ def save_database(path, sources, result, metadata):
 def export_tables(db_path, output):
     with closing(sqlite3.connect(db_path.as_uri() + '?mode=ro', uri=True)) as db:
         for name in ('matches', 'candidates', 'functions', 'gaps'):
-            with (output / (name + '.tsv')).open('w', encoding='utf-8-sig', newline='') as stream:
+            with (output / (name + '.tsv')).open('w', encoding='utf-8', newline='') as stream:
                 rows = db.execute('SELECT * FROM ' + name + ' ORDER BY 1,2')
                 writer = csv.writer(stream, delimiter='\t')
                 writer.writerow(column[0] for column in rows.description)
@@ -199,7 +199,7 @@ def build(args):
         lines += ['', '採用した対応は推定です。スコアは確率ではありません。未確定を追加・削除と断定しません。',
                   'normalized_equalはアドレス表記等の正規化後に同一という意味で、動作の同一性を証明しません。',
                   '', '## 検証・再現情報', '', '```json', json.dumps(metadata, ensure_ascii=False, indent=2), '```', '']
-        (output / 'report.md').write_text('\n'.join(lines), encoding='utf-8-sig')
+        (output / 'report.md').write_text('\n'.join(lines), encoding='utf-8')
     print(json.dumps({'database': str(target), 'coverage': metadata['coverage'], 'validation': validation}, ensure_ascii=False))
     if metadata['quality_gate'] == 'failed':
         raise ValueError('Named holdout validation failed; diagnostic results were saved, review before using matches')

@@ -1,4 +1,4 @@
-﻿// JP15.7.2、00abb824で読み込む表示順・分類・原画cut。sync-combo-ui.pyで同期。
+// JP15.7.2、00abb824で読み込む表示順・分類・原画cut。sync-combo-ui.pyで同期。
 static constexpr int infoAbilities[][3]={
  {0,0,195},
  {15,1,196},

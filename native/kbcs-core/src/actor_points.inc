@@ -1,4 +1,4 @@
-﻿// 00a0cdf4/00a0cfec。保存・所持Ptの付与とは別の、戦闘中イベントの整数化。
+// 00a0cdf4/00a0cfec。保存・所持Ptの付与とは別の、戦闘中イベントの整数化。
 extern "C" uint32_t kbcs_core_battle_point_add(const KbcsPointRules *rules,KbcsBattlePoints *state,const KbcsPointInput *input){
  if(!rules||!state||!input||rules->tier_count<1||rules->tier_count>32||input->count<0||input->count>2||input->timer<0||input->limit< -1)return 1;
  if(rules->kind)return 0;const auto &in=*input;uint32_t value=0;

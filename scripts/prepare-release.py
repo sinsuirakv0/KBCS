@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # mainの配布版を確定し、三環境が同じ版・同じコミットをビルドする。
 import json
 import os
@@ -74,7 +74,7 @@ def update_files(root, version, previous):
     readme = re.sub(r"(?<=kbcs-v)" + VERSION, version, readme)
     readme = re.sub(r"(?<=KBCS-)" + VERSION, version, readme)
     readme = re.sub(r"(?<=インストールファイル（v)" + VERSION, version, readme)
-    readme_path.write_text(readme, encoding="utf-8-sig")
+    readme_path.write_text(readme, encoding="utf-8")
     notes = root / "docs/releases" / (version + ".md")
     if not notes.exists():
         tag = "kbcs-v" + version
@@ -90,7 +90,7 @@ def update_files(root, version, previous):
         if previous:
             lines += ["", f"[前回からの変更]({base}/compare/{previous}...{tag})"]
         notes.parent.mkdir(parents=True, exist_ok=True)
-        notes.write_text("\n".join(lines) + "\n", encoding="utf-8-sig")
+        notes.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
 def prepare(root, requested="", source="", publish_branch=False, tag="", reuse_tag=True):

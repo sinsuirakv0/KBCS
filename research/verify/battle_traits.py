@@ -1,4 +1,4 @@
-﻿"""フレーム印・敵城行・再生産遅延をJP15.7.2実命令へ比較する。全mainの比較ではない。"""
+"""フレーム印・敵城行・再生産遅延をJP15.7.2実命令へ比較する。全mainの比較ではない。"""
 import argparse
 import ctypes as c
 import itertools
@@ -131,7 +131,7 @@ report = {'version': '15.7.2', 'nativeSha256': SHA, 'frameResets': 3, 'resetActo
           'castleRaw': 787, 'castleEnemy': [v or 0 for v in enemy_rows[785 + 2]['cells']],
           'breakerEnemy': [v or 0 for v in enemy_rows[35 + 2]['cells']], 'delays': delays, 'sources': assets.sources,
           'limits': ['フレーム初期化・敵城行補正・遅延区間の実命令比較。全main/GPU画素ではない', '外部の再生産getter・setter・パラメータ取得を制御']}
-(ROOT / 'research/.local/battle-traits-1572.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8-sig')
+(ROOT / 'research/.local/battle-traits-1572.json').write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
 if args.publish:
-    (ROOT / 'native/kbcs-core/tests/battle-traits-vectors.json').write_text(json.dumps(report, ensure_ascii=False, separators=(',', ':')), encoding='utf-8-sig')
+    (ROOT / 'native/kbcs-core/tests/battle-traits-vectors.json').write_text(json.dumps(report, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
 print(json.dumps({'frameResets': 3, 'delayCases': len(delays), 'castleNormalization': 'equal'}))

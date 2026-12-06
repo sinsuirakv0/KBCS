@@ -1,4 +1,4 @@
-﻿use serde_json::{Value, json};
+use serde_json::{Value, json};
 use std::time::Instant;
 
 pub fn system() -> Value {

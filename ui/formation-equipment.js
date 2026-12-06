@@ -1,4 +1,4 @@
-﻿import {escapeHtml as escape} from './src/shared/game/database-view.js';
+import {escapeHtml as escape} from './src/shared/game/database-view.js';
 
 export function equipmentKind(item) {
   const {content,attribute}=item.equipment;

@@ -1,4 +1,4 @@
-﻿# 音源の取得・再生経路（JP15.7.2）
+# 音源の取得・再生経路（JP15.7.2）
 
 対象はARM64、SO SHA-256 `6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea`。research/.local/reference.jsonの完全版を検索CLIで読み、既存Ghidra/参照リポジトリを変更していない。以下は保存済み疑似コードの静的追跡であり、AndroidのJNI/音声デバイス/通信を実行した結果ではない。
 

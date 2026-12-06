@@ -1,4 +1,4 @@
-﻿"""005d5afc→005d63f8の連続時計と描画要求を同版ARM64で照合する。"""
+"""005d5afc→005d63f8の連続時計と描画要求を同版ARM64で照合する。"""
 import argparse,ctypes,json,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--python-libs',type=Path,required=True);parser.add_argument('--library',type=Path,required=True);parser.add_argument('--publish',action='store_true');args=parser.parse_args();sys.path.insert(0,str(args.python_libs))
@@ -45,4 +45,4 @@ for groups in [[-1],[0],[-1,0,-1],[0,-1,1]]:
    assert texts==[['text',out.text_x,out.text_y[i],1,expected_colors[i]] for i in range(len(texts))],(groups,frame,calls)
   if frame in [29,30,34,35,40,148,149,150,154,155,269,270]:fixtures.append({'frame':frame,'groups':groups,'layout':{'index':out.index,'age':out.age,'blink':out.blink,'band':list(out.band),'text_x':out.text_x,'text_y':list(out.text_y),'skip':list(out.skip)}})
 print(json.dumps({'frames':sum(30+len(g)*120+2 for g in [[-1],[0],[-1,0,-1],[0,-1,1]]),'result':'一致'},ensure_ascii=True))
-if args.publish:Path('native/kbcs-core/tests/combo-intro-vectors.json').write_text(json.dumps({'nativeSha256':SHA,'cases':fixtures},ensure_ascii=False,indent=2),encoding='utf-8-sig')
+if args.publish:Path('native/kbcs-core/tests/combo-intro-vectors.json').write_text(json.dumps({'nativeSha256':SHA,'cases':fixtures},ensure_ascii=False,indent=2),encoding='utf-8')

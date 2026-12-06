@@ -1,4 +1,4 @@
-﻿import {createNotificationTextRasterizer} from './native-text.js';
+import {createNotificationTextRasterizer} from './native-text.js';
 import {readBattleJson} from './battle-support.js';
 
 // 005e53dcの原本文面を、00884eccと同じ文字runへ分ける。HTMLとして実行しない。

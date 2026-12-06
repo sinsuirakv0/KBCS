@@ -1,4 +1,4 @@
-﻿import {comboAvailable,partialCalculation,battlePrecisionReasons} from './effect-support.js';
+import {comboAvailable,partialCalculation,battlePrecisionReasons} from './effect-support.js';
 import {battleFont} from './native-font.js';
 import {prepareBattleText} from './native-text.js';
 import {readBattleKeys,defaultBattleKeys,battleKeyAction,editableKeyTarget} from './keyboard.js';

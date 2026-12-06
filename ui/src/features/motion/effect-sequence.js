@@ -1,4 +1,4 @@
-﻿// 波動の発生処理と、烈波・爆波の描画分岐を同じ絶対時刻から評価する。
+// 波動の発生処理と、烈波・爆波の描画分岐を同じ絶対時刻から評価する。
 export function createEffectSequence(id,animations,config,level=3){
   const name=id.replace(/_e$/,''),enemy=id.endsWith('_e');
   const count=Math.max(1,Math.min(20,Math.trunc(Number(level))||1));

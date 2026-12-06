@@ -1,4 +1,4 @@
-﻿import {loadStageMapCatalog,loadStageVariant} from './src/shared/game/stages.js';
+import {loadStageMapCatalog,loadStageVariant} from './src/shared/game/stages.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {resolveStageRoute} from './src/features/stages/model.js';
 

@@ -1,4 +1,4 @@
-﻿export function pageNumbers(total,current) {
+export function pageNumbers(total,current) {
   total=Math.max(1,Math.trunc(total)||1);current=Math.max(1,Math.min(total,current));
   if(total<=8)return Array.from({length:total},(_,index)=>index+1);
   const pages=new Set([1,2,total-1,total]);

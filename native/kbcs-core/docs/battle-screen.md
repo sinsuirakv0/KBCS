@@ -1,4 +1,4 @@
-﻿# 戦闘画面の初期基盤（0.1.30）
+# 戦闘画面の初期基盤（0.1.30）
 
 JP15.7.2、ARM64、SHA 6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea。research/cli/cache.pyで完全版キャッシュを検索し、参照Ghidraを変更していない。作業用のコメント除去コピーはresearch/.local/battle-hud。版の異なるWeb描画の推測をHUDの根拠にしない。
 

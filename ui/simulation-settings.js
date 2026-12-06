@@ -1,4 +1,4 @@
-﻿import {catalog,deriveSimulationSettings} from './simulation-profile.js';
+import {catalog,deriveSimulationSettings} from './simulation-profile.js';
 import {readSimulationProfile,writeSimulationProfile} from './simulation-store.js';
 import {readGameSettings} from './src/shared/browser/game-settings.js';
 import {escapeHtml} from './src/shared/game/database-view.js';

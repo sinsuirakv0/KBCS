@@ -1,4 +1,4 @@
-﻿# 追加生産・イベントPt・対象限定コンボ
+# 追加生産・イベントPt・対象限定コンボ
 
 原本: JP15.7.2/1507021、arm64-v8a、SHA256 `6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea`。保存済み疑似コードと同じELFの局所実行を使う。ABI4のRules/Profile/ProductionCostはRustと同時にビルドする。既存DBの再生成は不要。DB詳細等のnative-calculation.jsに残っていたABI2判定と戦闘診断のABI3表記も4へ揃える。
 

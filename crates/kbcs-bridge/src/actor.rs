@@ -1,4 +1,4 @@
-﻿use crate::{production::SpawnRequest, random::Random, stage};
+use crate::{production::SpawnRequest, random::Random, stage};
 
 use std::{any::Any, ffi::c_void, panic::AssertUnwindSafe};
 

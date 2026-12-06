@@ -1,4 +1,4 @@
-﻿import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml} from './view.js';
+import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml} from './view.js';
 export const unitStatHelp={
   体力:'合計Lv、お宝、にゃんコンボ、本能などを反映した最大体力です。',
   攻撃力:'各段のダメージを合計した攻撃力です。相手の属性に応じる特性はダメージ計算で反映します。',

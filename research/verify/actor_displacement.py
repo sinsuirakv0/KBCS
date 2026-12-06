@@ -1,4 +1,4 @@
-﻿"""敵のふっとばし距離と終了時の状態を、果実・コンボ・軽減の境界で照合する。"""
+"""敵のふっとばし距離と終了時の状態を、果実・コンボ・軽減の境界で照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -76,5 +76,5 @@ for side,action,frame,position,mask,profile,combo,reduction in itertools.product
  if count%79==0:records.append({'side':side,'castle_scale':environment.castle_scale,'castle_offset':environment.castle_offset,'before':before,'after':list(word),'treasures':list(environment.treasures),'combos':list(environment.combos)})
 print(json.dumps({'enemyDisplacementCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entry':'006ed8d4','terminal':'006ece44','records':records,'cases':count,'controlled':['singleton game address','unit mode/slot lookup','decoded fruit/combo inputs','model point resolver (990/20), original 00a9490c including boss correction','string construction and name lookup','heap allocation/deallocation/memcpy for native vector'],'limits':['enemy actions 5/6 only, not action 3 death/revive']}
-(ROOT/'research/.local/actor-displacement-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-displacement-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-displacement-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-displacement-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

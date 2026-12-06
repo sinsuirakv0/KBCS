@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 
 pub const SOURCES: &[&str] = &[
     "Data/equipmentlist.json",

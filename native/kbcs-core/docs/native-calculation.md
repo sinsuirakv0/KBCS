@@ -1,4 +1,4 @@
-﻿# JP 15.7.2 計算のネイティブ照合
+# JP 15.7.2 計算のネイティブ照合
 
 2026-10-21。対象はversionCode 1507021、ARM64 `AARCH64:LE:64:v8A`、SO SHA-256 `6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea`。Ghidraのimage baseは0x100000。15.7.1 ARM32の既存MCPを変更せず、15.7.2の完全版キャッシュを読み取った。
 

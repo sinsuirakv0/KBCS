@@ -1,4 +1,4 @@
-﻿// 通常の51枠ABIは維持し、所有戦闘の追加個体だけを動的領域へ置く。
+// 通常の51枠ABIは維持し、所有戦闘の追加個体だけを動的領域へ置く。
 namespace {
 constexpr int64_t actorBase=0x40000000LL,actorStride=0x10000000LL;
 struct ActorExtra {

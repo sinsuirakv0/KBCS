@@ -1,4 +1,4 @@
-﻿# Private GitHubへの保存と復元
+# Private GitHubへの保存と復元
 
 ソースと設計資料はPrivateリポジトリ `sinsuirakv0/KBCS` のGitへ保存します。大容量資料は同じPrivateリポジトリのReleaseへ保存し、`research/.local/` はGitから除外します。
 
@@ -20,7 +20,7 @@ gh release download native-v15.7.2 --repo sinsuirakv0/KBCS --dir research/.local
 Get-FileHash research/.local/downloads/native-v15.7.2-materials.tar.gz -Algorithm SHA256
 tar -xzf research/.local/downloads/native-v15.7.2-materials.tar.gz
 $cache = (Get-ChildItem research/.local/cache/15.7.2/arm64-v8a -Directory | Where-Object Name -Like '*-complete').FullName
-@{ cache = $cache } | ConvertTo-Json | Set-Content research/.local/reference.json -Encoding utf8BOM
+@{ cache = $cache } | ConvertTo-Json | Set-Content research/.local/reference.json -Encoding utf8
 python research/cli/cache.py stats
 python research/cli/cache.py find appUpdateDraw
 ```

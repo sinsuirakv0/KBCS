@@ -1,4 +1,4 @@
-﻿"""直接命中→波動→烈波→爆波を2回連続実行し、同版ARM64の状態とRNGへ照合する。"""
+"""直接命中→波動→烈波→爆波を2回連続実行し、同版ARM64の状態とRNGへ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -127,6 +127,6 @@ for side,hit,enabled,chances,span,capacity_mode in itertools.product([0,1],range
  count+=1
  if count%500==0:print(json.dumps({'cases':count,'steps':steps}),flush=True)
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006e92bc','006ea1c0'],'cases':count,'steps':steps,'records':records,'controlled':['singleton game address and decoded unit modes','debug name/string construction/destruction','successful allocator/delete/memcpy; empty, growth and spare vector capacity','006e4aec/006e79bc applied return plus optional source/RNG mutation'],'limits':['full emission function only; actual hit bodies, secondary effect lifetime/hits and full battle dispatch not executed','native raw pointers/vector capacity normalized to typed emission records; allocation failure not exercised']}
-(ROOT/'research/.local/actor-area-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-area-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-area-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-area-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'areaEmissionCases':count,'consecutiveSteps':steps,'published':len(records)}))

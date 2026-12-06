@@ -1,4 +1,4 @@
-﻿"""AOSP Android 16の標準欧文・日本語フォントを、字形を変えずWOFF2へ格納する。"""
+"""AOSP Android 16の標準欧文・日本語フォントを、字形を変えずWOFF2へ格納する。"""
 import base64
 from concurrent.futures import ThreadPoolExecutor
 import hashlib

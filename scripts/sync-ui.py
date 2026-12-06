@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import hashlib,json,re,sys
 source=Path(sys.argv[1] if len(sys.argv)>1 else '../kbc-web').resolve()
 lab=Path(sys.argv[2] if len(sys.argv)>2 else '../KBC-rakv0-lab/unit-db').resolve()
@@ -23,7 +23,7 @@ local_dependencies={'simulation-profile.js','simulation-store.js','effect-suppor
 seen=set();manifest={}
 def save(path,text):
     target=output/path;target.parent.mkdir(parents=True,exist_ok=True)
-    target.write_text(text,encoding='utf-8-sig' if any(ord(c)>127 for c in text) else 'utf-8')
+    target.write_text(text,encoding='utf-8')
 
 def replace_once(text,old,new):
     if text.count(old)!=1:raise SystemExit('同期元の構造を確認してください: '+old[:100])

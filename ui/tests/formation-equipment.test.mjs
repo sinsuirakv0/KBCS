@@ -1,4 +1,4 @@
-﻿import assert from 'node:assert/strict';
+import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {chooseEquipment,equipmentKind,equipmentKinds,equipmentRows,setEquipment} from '../formation-equipment.js';
 

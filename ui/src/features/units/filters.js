@@ -1,4 +1,4 @@
-﻿export const abilityGroups=[
+export const abilityGroups=[
   {key:'traits',label:'特性',keys:['strong','resistant','super-resistant','massive','extreme','target-only','colossus','behemoth','sage']},
   {key:'effects',label:'効果',keys:['weaken','stop','slow','knockback','curse','dodge']},
   {key:'attacks',label:'攻撃形式',keys:['long-range','omni','multi-hit']},

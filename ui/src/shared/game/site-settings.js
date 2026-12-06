@@ -1,4 +1,4 @@
-﻿import {defaultGameSettings,gameSettingFields,normalizeGameSettings} from './game-settings.js';
+import {defaultGameSettings,gameSettingFields,normalizeGameSettings} from './game-settings.js';
 
 export const defaultSiteSettings={theme:'original',scale:100,border:50};
 export function normalizeSiteSettings(value={}) {

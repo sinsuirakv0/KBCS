@@ -1,4 +1,4 @@
-﻿use crate::{
+use crate::{
     import::read_asset,
     inventory::{item_definition_rows, item_icon},
     model::csv_rows,

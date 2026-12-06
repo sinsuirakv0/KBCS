@@ -1,4 +1,4 @@
-﻿use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{battle, battle_screen, render, stage};
 #[cfg(not(target_os = "emscripten"))]
 use kbcs_bridge::{actor, production};

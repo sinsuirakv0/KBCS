@@ -1,4 +1,4 @@
-﻿"""スニャイパーの照準/射撃/弾と到達命中を同版ARM64へ局所照合する。"""
+"""スニャイパーの照準/射撃/弾と到達命中を同版ARM64へ局所照合する。"""
 import argparse,ctypes as c,itertools,json,os,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -108,5 +108,5 @@ if args.hit_only:
  previous=json.loads((ROOT/'research/.local/actor-sniper-1572.json').read_text(encoding='utf-8-sig'))
  if previous['librarySha256']==report['librarySha256']:
   for key in ['stepUpdates','shots']:report[key]=previous[key]
-(ROOT/'research/.local/actor-sniper-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-sniper-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps(report))

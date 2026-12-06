@@ -1,4 +1,4 @@
-﻿import {createLevelControl} from '../../shared/browser/level-control.js';
+import {createLevelControl} from '../../shared/browser/level-control.js';
 import {escapeHtml,formatNumber} from './view.js';
 
 const element=id=>document.getElementById(id);

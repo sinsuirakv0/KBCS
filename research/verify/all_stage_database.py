@@ -1,4 +1,4 @@
-﻿"""全番台SQLiteを、同版原本とARM64共通読込の保存済み証跡へ全件照合する。"""
+"""全番台SQLiteを、同版原本とARM64共通読込の保存済み証跡へ全件照合する。"""
 import argparse,csv,hashlib,json,re,sqlite3
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -109,5 +109,5 @@ for name in equipment_sources:
  saved=db.execute('select sha256,bytes from source_file where path=?',(name,)).fetchone()
  assert saved is not None and digest(saved[1])==saved[0]==assets.files[name]['sha256'],name
 report={'database':str(path),'version':'15.7.2','schema':8,'importer':int(metadata['importer_version']),'nativeSha256':SHA,'maps':db.execute('select count(*) from stage_map').fetchone()[0],'stages':db.execute('select count(*) from stage').fetchone()[0],'definitions':headers,'spawns':spawns,'sources':len(witness['sources']),'rewardRowsCompared':reward_count,'variants':db.execute('select count(*) from stage_variant').fetchone()[0],'series':db.execute('select series,count(*) from stage_map group by series order by min(id)').fetchall(),'rewards':db.execute('select kind,count(*) from stage_reward group by kind').fetchall(),'witnessSha256':digest((ROOT/'research/.local/stage-bands-1572.json').read_bytes())}
-(ROOT/('research/.local/all-stage-database-'+('importer-'+metadata['importer_version'])+'.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/('research/.local/all-stage-database-'+('importer-'+metadata['importer_version'])+'.json')).write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print(json.dumps(report,ensure_ascii=False))

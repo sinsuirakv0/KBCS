@@ -1,4 +1,4 @@
-﻿import {parseImgCut,parseMaModel,parseMaAnim} from './motion-engine.js';
+import {parseImgCut,parseMaModel,parseMaAnim} from './motion-engine.js';
 
 export async function decodeMotionProject(resource,files,nativeRequest){
   const text=path=>files.get(path)?.text||'';

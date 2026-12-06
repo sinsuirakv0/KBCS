@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 // 取得元と初期補正だけを分け、以降の整数化を共用する。
 static uint32_t calculateExperience(const KbcsLegendExperienceInput *input, KbcsExperienceOutput *output, int32_t multiplier, int32_t clearLimit, int32_t divisor) {

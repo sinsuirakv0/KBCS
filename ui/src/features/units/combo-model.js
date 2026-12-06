@@ -1,4 +1,4 @@
-﻿import { normalizeUnitQuery } from './model.js';
+import { normalizeUnitQuery } from './model.js';
 
 import {comboAvailable} from '../../../effect-support.js';
 

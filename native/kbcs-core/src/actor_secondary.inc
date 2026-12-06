@@ -1,4 +1,4 @@
-﻿// actor.cpp内で同版getter/Contextを共有する。原本の履歴木を対象1..50の配列へ正規化する。
+// actor.cpp内で同版getter/Contextを共有する。原本の履歴木を対象1..50の配列へ正規化する。
 static_assert(sizeof(KbcsActorReflection)==36&&sizeof(KbcsActorSecondaryHit)==80&&sizeof(KbcsActorAreaRules)==56);
 struct KbcsActorAreas {
  struct Surge {KbcsActorSurge record;KbcsActorAreaHistory history{};std::map<int,std::pair<int32_t,uint8_t>> extra;KbcsBattleInspectionSource source{};

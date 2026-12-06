@@ -1,4 +1,4 @@
-﻿"""0番台の通常報酬比較と取得済み分岐を現版命令へ照合する。"""
+"""0番台の通常報酬比較と取得済み分岐を現版命令へ照合する。"""
 import argparse
 import json
 from pathlib import Path
@@ -82,7 +82,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,
         'evidence':{address:digest((native.cache/'code'/(address+'.c')).read_bytes()) for address in ['005d996c','00a092a0','00a0956c','007d04f0']},
         'stageWitnessSha256':digest((ROOT/'research/.local/stages-1572-band0.json').read_bytes()),
         'vectors':vectors,'stages':actual}
-(ROOT/'research/.local/rewards-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/rewards-1572.json').write_text(json.dumps(report,indent=2)+'\n',encoding='utf-8')
 if args.publish:
     fixture={key:value for key,value in report.items() if key!='stages'}
     (ROOT/'native/kbcs-core/tests/reward-vectors.json').write_text(json.dumps(fixture,separators=(',',':'))+'\n',encoding='utf-8')

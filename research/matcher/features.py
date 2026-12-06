@@ -1,4 +1,4 @@
-﻿import collections
+import collections
 import hashlib
 import json
 import re

@@ -1,4 +1,4 @@
-﻿// SEの選択・終了後の抑止はC++で確定する。音源の取得で戦闘時計を止めない。
+// SEの選択・終了後の抑止はC++で確定する。音源の取得で戦闘時計を止めない。
 export function createBattleSounds(errors,settings=[],{preloadedOnly=false,version=''}={}){
  const context=new AudioContext(),gain=context.createGain(),buffers=new Map(),voices=new Map(),controller=new AbortController();
  const sequences=new Map(),pendingVoices=new Map(),stops=new WeakMap();

@@ -1,4 +1,4 @@
-﻿import {isUnsupported} from './effect-support.js';
+import {isUnsupported} from './effect-support.js';
 
 // 本能適用と戦闘補正を分け、整数化する段階を一か所で管理する。
 const integer = value => Math.floor(value + 1e-9);

@@ -1,4 +1,4 @@
-﻿"""追加生産・条件付き本能玉・イベントPt/フィーバーを同版ARM64へ照合する。"""
+"""追加生産・条件付き本能玉・イベントPt/フィーバーを同版ARM64へ照合する。"""
 import argparse,ctypes as c,itertools,json,os,random,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
@@ -207,7 +207,7 @@ for unit in units+[94]:
  for kind,value in kinds:values[kind]=n.call(0x88f9e4,combo_context,kind,unit)
  targeted.append({'unit_id':unit,'values':values})
 assert not any(targeted[-1]['values'])
-(ROOT/'research/.local/battle-special-combo-oracle.json').write_text(json.dumps(targeted),encoding='utf-8-sig')
+(ROOT/'research/.local/battle-special-combo-oracle.json').write_text(json.dumps(targeted),encoding='utf-8')
 counts['native_target_getters']=len(targeted)*len(kinds)
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'cases':counts,'result':'equal','controlled':['profile/constructor/level getters and preallocated queue','PointStageSettings lookup and vector allocation','Fever rule lookup/audio/velocity refresh'],'actual':['00aa0568 full price branch/rounding; modifier getters controlled','0088f9e4/009e4e14 group lookup; records controlled','006d7e6c PR timer/controller branch; result handler controlled','005c307c condition arithmetic','006d7c38 reverse queue and produced restoration','00a0cfec/cdf4 point rounding and 00a0d874 tier lookup','00645288 fever gauge/start/end and 00645444 display phase']}
-(ROOT/'research/.local/battle-special-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report,ensure_ascii=False))
+(ROOT/'research/.local/battle-special-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=False))

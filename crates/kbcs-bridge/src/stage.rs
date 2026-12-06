@@ -1,4 +1,4 @@
-﻿use serde::Deserialize;
+use serde::Deserialize;
 
 #[repr(C)]
 #[derive(Clone, Copy, Debug, Deserialize, serde::Serialize)]

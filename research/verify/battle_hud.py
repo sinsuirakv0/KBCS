@@ -1,4 +1,4 @@
-﻿"""実DBの再生結果を005d18a4の実命令へ渡し、再生産ゲージの色と矩形を照合する。"""
+"""実DBの再生結果を005d18a4の実命令へ渡し、再生産ゲージの色と矩形を照合する。"""
 import argparse,json,re,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -38,5 +38,5 @@ for response in json.loads(args.replay.read_text(encoding='utf-8-sig')):
   records.append({'slot':slot,'wait':wait,'maximum':maximum,'rows':state['rows'],'rectangles':rectangles})
 assert records,'再生産中の記録がありません'
 report={'version':'15.7.2','nativeSha256':SHA,'cases':len(records),'entry':'005d18a4','controlled':['recharge/remaining/maximum getters','parameter lookup','allocator','viewport','draw calls'],'records':records}
-(ROOT/'research/.local/battle-hud-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/battle-hud-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
 print(json.dumps({'cases':len(records),'result':'equal'}))

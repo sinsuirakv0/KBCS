@@ -1,4 +1,4 @@
-﻿"""009f560cのワープ素材対応と00448fa0の変形頂点を同版ARM64へ照合する。"""
+"""009f560cのワープ素材対応と00448fa0の変形頂点を同版ARM64へ照合する。"""
 import argparse,ctypes as c,json,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--python-libs',type=Path,required=True);parser.add_argument('--assets',type=Path,required=True);parser.add_argument('--library',type=Path);parser.add_argument('--publish',action='store_true');args=parser.parse_args();sys.path.insert(0,str(args.python_libs))
@@ -36,7 +36,7 @@ for offset,path in names.items():
   n.cpu.mem_write(n.memory+0x1000+i*40,struct.pack('<iiiiQ',0,0,repeat,len(frames),at)+bytes(16));n.cpu.mem_write(at,b''.join(struct.pack('<4i',f,0,0,0) for f in frames));at+=len(frames)*16
  lengths=[n.call(0x44beb4,n.memory),n.call(0x44bf2c,n.memory)];clocks[offset]={'path':path,'lengths':lengths,'source':assets.sources[path]}
 if args.publish:
- p=ROOT/'crates/kbcs-data/resources/battle-inputs.json';v=json.loads(p.read_text(encoding='utf-8-sig'));v['clocks'].update(clocks);p.write_text(json.dumps(v,ensure_ascii=False,separators=(',',':')),encoding='utf-8-sig')
+ p=ROOT/'crates/kbcs-data/resources/battle-inputs.json';v=json.loads(p.read_text(encoding='utf-8-sig'));v['clocks'].update(clocks);p.write_text(json.dumps(v,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 print(json.dumps({'bindings':names,'lengths':{k:v['lengths'] for k,v in clocks.items()}},ensure_ascii=True))
 
 if args.library:
@@ -62,4 +62,4 @@ if args.library:
   assert calls==([list(out.points)] if expected_alpha else []),(index,scale,anchor,origin,points,calls,list(out.points))
   if index<12:vectors.append({'warp':{'scale':warp.scale,'y':y,'alpha':alpha},'anchor':anchor,'origin':origin,'baseAlpha':base_alpha,'points':points,'output':list(out.points),'alpha':expected_alpha})
  print(json.dumps({'drawCases':100,'result':'一致'},ensure_ascii=True))
- if args.publish:(ROOT/'native/kbcs-core/tests/warp-vectors.json').write_text(json.dumps({'nativeSha256':SHA,'bindings':names,'cases':vectors,'control':{'cut':assets.text('ImageData/skill001.imgcut'),'model':assets.text('ImageData/skill_warp_chara.mamodel'),'entrance':assets.text('ImageData/skill_warp_chara_entrance.maanim'),'exit':assets.text('ImageData/skill_warp_chara_exit.maanim')}},ensure_ascii=False,indent=2),encoding='utf-8-sig')
+ if args.publish:(ROOT/'native/kbcs-core/tests/warp-vectors.json').write_text(json.dumps({'nativeSha256':SHA,'bindings':names,'cases':vectors,'control':{'cut':assets.text('ImageData/skill001.imgcut'),'model':assets.text('ImageData/skill_warp_chara.mamodel'),'entrance':assets.text('ImageData/skill_warp_chara_entrance.maanim'),'exit':assets.text('ImageData/skill_warp_chara_exit.maanim')}},ensure_ascii=False,indent=2),encoding='utf-8')

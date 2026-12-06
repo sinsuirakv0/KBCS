@@ -1,4 +1,4 @@
-﻿"""直接命中の12抽選・陣営別引数・対象ごとの命中印を同版ARM64へ照合する。"""
+"""直接命中の12抽選・陣営別引数・対象ごとの命中印を同版ARM64へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -104,5 +104,5 @@ for side,hit,enabled,probability,targets,applied,mutation in itertools.product([
  if count%29==0:records.append({'side':side,'hit':hit,'targets':targets,'before':before,'after':sparse(pool),'applied':applied,'mutation':mutation,'events':native_events,'seed':expected_seed,'output':{'flags':list(output.flags),'parameter':output.parameter}})
 print(json.dumps({'directEmissionCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006e92bc','006ea1c0'],'terminals':['006e95f4','006ea4bc'],'records':records,'cases':count,'controlled':['singleton game address','decoded per-side unit modes','debug name/string formatting and destruction','006e4aec/006e79bc captured arguments and controlled applied result, target/source/RNG mutation'],'limits':['direct emission prefix only; actual hit gates/damage and wave/surge/explosion suffix not executed']}
-(ROOT/'research/.local/actor-direct-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-direct-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-direct-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-direct-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

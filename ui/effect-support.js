@@ -1,4 +1,4 @@
-﻿import {escapeHtml} from './src/shared/game/database-view.js';
+import {escapeHtml} from './src/shared/game/database-view.js';
 
 export const isUnsupported = effect => effect?.support === 'unsupported';
 export const unsupportedEffect = 'この効果は現在のKBCSでは未実装です。今後のKBCSのアップデートをお待ちください。';

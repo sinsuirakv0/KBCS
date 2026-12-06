@@ -1,4 +1,4 @@
-﻿use std::sync::{
+use std::sync::{
     Arc, Mutex,
     atomic::{AtomicUsize, Ordering},
     mpsc::{SyncSender, TrySendError, sync_channel},

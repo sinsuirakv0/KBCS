@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # 成功した環境だけを公開し、公開済みの配布物は変更しない。
 import hashlib
 import json

@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 static uint32_t calculateReward(const KbcsLegendRewardInput *input, KbcsLegendRewardOutput *output) {
   if (!input || !output || input->count < 1 || input->count > 3 ||

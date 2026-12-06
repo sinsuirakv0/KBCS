@@ -1,4 +1,4 @@
-﻿import {enterPhoneFullscreen} from './phone-connection.js';
+import {enterPhoneFullscreen} from './phone-connection.js';
 
 const standby=document.getElementById('phone-standby'),viewport=document.getElementById('phone-viewport');
 const status=document.getElementById('phone-status');

@@ -1,4 +1,4 @@
-﻿use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{
     render::{self, Command, Cut, Model, PaintInput, SceneInput},
     render_effects,

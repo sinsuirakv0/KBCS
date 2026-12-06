@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 extern "C" uint32_t kbcs_core_random_bounded(uint32_t *state, int32_t bound, int32_t *output) {
   // シード0のOS依存初期化は行わず、呼出側に明示した非0シードを要求する。

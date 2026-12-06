@@ -1,4 +1,4 @@
-﻿pub mod actor;
+pub mod actor;
 pub mod battle;
 pub mod battle_screen;
 use serde::{Deserialize, Serialize};

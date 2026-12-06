@@ -1,4 +1,4 @@
-﻿import {mountUnitSearchForm,createUnitSearchState,createUnitFilterControls} from './search-controls.js';
+import {mountUnitSearchForm,createUnitSearchState,createUnitFilterControls} from './search-controls.js';
 import {loadUnitSearchIndex,resolveUnitSearchRows,searchUnitPage} from '/native-unit-search.js';
 import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
 import { defaultUnitSettings, readUnitSettings, unitDetailUrl } from "../../shared/game/unit-stats.js";

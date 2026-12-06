@@ -1,4 +1,4 @@
-﻿import collections
+import collections
 import hashlib
 
 from matcher.relations import context_pairs, data_pairs

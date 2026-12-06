@@ -1,4 +1,4 @@
-﻿const pending=new Map();
+const pending=new Map();
 
 let stageIndex;
 export function loadStageSearchIndex(){

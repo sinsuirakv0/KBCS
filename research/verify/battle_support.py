@@ -1,4 +1,4 @@
-﻿"""15.7.2 ARM64の城体力と、到達済みスニャイパー弾の局所照合。"""
+"""15.7.2 ARM64の城体力と、到達済みスニャイパー弾の局所照合。"""
 import argparse,json,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -110,5 +110,5 @@ for raw,reduction,chapter,multiplier,fixed,rate in [(75,0,0,0,-1,100),(75,0,1,0,
     costs.append({'input':dict(raw=raw,reduction=reduction,chapter=chapter,multiplier=multiplier,fixed=fixed,rarity_rate=rate),'cost':actual//100})
 
 report={'version' :'15.7.2','abi':'arm64-v8a','sha256':SHA,'sources':assets.sources,'growth':growth,'castles':castles,'snipers':snipers,'treasures':treasures,'deployments':deployments,'costs':costs}
-path=ROOT/'native/kbcs-core/tests/battle-support-vectors.json';path.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8-sig')
+path=ROOT/'native/kbcs-core/tests/battle-support-vectors.json';path.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print(json.dumps({'castleCases':len(castles),'sniperCases':len(snipers),'growth':len(growth),'treasures':len(treasures),'deployments':len(deployments),'costs':len(costs),'randomBounds':[case['randomBounds'] for case in snipers]}))

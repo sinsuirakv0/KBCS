@@ -1,4 +1,4 @@
-﻿import {loadStageSearchIndex} from './search-index.js';
+import {loadStageSearchIndex} from './search-index.js';
 import {loadStageVariant} from './src/shared/game/stages.js';
 import {stageMapUrl} from './src/features/stages/model.js';
 import {loadStageDisplay,stageGroups} from './src/features/stages/display-fields.js';

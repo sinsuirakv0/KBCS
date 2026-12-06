@@ -1,4 +1,4 @@
-﻿// 右側パネルへ移動した入力も所属フォームで拾い、入力と再検索の頻度を分ける。
+// 右側パネルへ移動した入力も所属フォームで拾い、入力と再検索の頻度を分ける。
 export function bindSearchFilters(form,read,render){
   let pending=false;
   function update(event){

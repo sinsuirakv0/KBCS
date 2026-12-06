@@ -1,4 +1,4 @@
-﻿"""特殊ルール11の生産価格を005be130の実命令へ比較する。"""
+"""特殊ルール11の生産価格を005be130の実命令へ比較する。"""
 import argparse,ctypes as c,itertools,json,os,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--python-libs',type=Path,required=True);p.add_argument('--library',type=Path,required=True);a=p.parse_args();sys.path.insert(0,str(a.python_libs))
@@ -24,4 +24,4 @@ for rule,base,last in itertools.product([[],[0,0],[0,99],[0,200,99999],[1,10],[1
  if expected is None:assert code==1 and out.value==-9,(rule,base,last,code,out.value);invalid+=1
  else:assert code==0 and out.value==expected,(rule,base,last,code,out.value,expected);cases+=1
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'entry':'005be130','cases':cases,'invalidRules':invalid,'controlled':['profile base cost and special-rule lookup','singleton/mode/profile getters'],'result':'equal'}
-(ROOT/'research/.local/production-price-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report))
+(ROOT/'research/.local/production-price-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report))

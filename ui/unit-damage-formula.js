@@ -1,4 +1,4 @@
-﻿import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
+import {escapeHtml,formatNumber,propertyIconHtml} from './src/features/units/view.js';
 
 // C++のDetailEffectとDetailOpに対応する。演算結果は戦闘コアが返した値を表示する。
 const effects=[

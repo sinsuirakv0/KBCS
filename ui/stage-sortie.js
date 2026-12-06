@@ -1,4 +1,4 @@
-﻿import {loadStageDatabase,loadStageVariant} from './src/shared/game/stages.js';
+import {loadStageDatabase,loadStageVariant} from './src/shared/game/stages.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {escapeHtml as esc,formatNumber} from './src/shared/game/database-view.js';

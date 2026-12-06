@@ -1,4 +1,4 @@
-﻿# 生成・同期
+# 生成・同期
 
 sync-ui.pyはkbc-webの必要なHTML/CSS/ES modulesをコピーし、ネイティブの状態保存・配置・計算接続だけを小さいアダプタで変更する。元ファイルのSHAはui/upstream.jsonへ残す。参照元は編集しない。
 

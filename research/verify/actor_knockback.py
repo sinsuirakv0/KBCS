@@ -1,4 +1,4 @@
-﻿"""味方のKB/ふっとばし・死亡移行をARM64と比較する。敵の蘇生経路とは分離。"""
+"""味方のKB/ふっとばし・死亡移行をARM64と比較する。敵の蘇生経路とは分離。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -71,5 +71,5 @@ for side,action,frame,position,hp,mode,rate,override,quiet,game_mode in cases:
   records.append({'side':side,'environment':{'unit_modes':list(environment.unit_modes),'castle_x':environment.castle_x,'castle_scale':environment.castle_scale,'castle_offset':environment.castle_offset},'before':before,'after':list(word),'input':{k:getattr(input,k) for k,_ in Knockback._fields_},'output':{k:getattr(output,k) for k,_ in Result._fields_}})
 print(json.dumps({'unitKnockbackCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entry':'006eb7e0','terminal':'006eb6a4','records':records,'cases':count,'controlled':['singleton game address','unit mode/current cost/slot lookup','model point resolver (990/20), original 00a9490c executed including boss correction','sound and money emission capture','GOT relative relocation c1b630/c1b680'], 'limits':['unit mode only','death money returned as request, wallet encryption outside kernel']}
-(ROOT/'research/.local/actor-knockback-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-knockback-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-knockback-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-knockback-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

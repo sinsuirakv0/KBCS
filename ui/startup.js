@@ -1,4 +1,4 @@
-﻿let screen,started=false,unsubscribe,minimum,loading=false;
+let screen,started=false,unsubscribe,minimum,loading=false;
 let battleActive=false;
 function mount(){
  if(screen)return screen;

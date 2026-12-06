@@ -1,4 +1,4 @@
-﻿"""006d97dc..006d9da0のバリア・盾確定をARM64と比較する。描画プールは別責務。"""
+"""006d97dc..006d9da0のバリア・盾確定をARM64と比較する。描画プールは別責務。"""
 import argparse
 import ctypes as c
 import json
@@ -69,5 +69,5 @@ for side in [0,1]:
        records.append({'side':side,'before':before,'after':list(word),'shield_hit':output.shield_hit,'sounds':sounds,'visuals':visuals})
 print(json.dumps({'protectionCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'entry':'006d97dc','terminals':['006d9510','006d9da0'],'records':records,'cases':count,'controlled':['singleton game address','sound manager and sound emission capture','operator_new and empty shield-hit tree rebalance']}
-(ROOT/'research/.local/actor-protection-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-protection-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-protection-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-protection-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

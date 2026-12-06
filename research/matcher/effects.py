@@ -1,4 +1,4 @@
-﻿from bisect import bisect_right
+from bisect import bisect_right
 from collections import Counter, defaultdict
 from itertools import zip_longest
 

@@ -1,4 +1,4 @@
-﻿const encoder=new TextEncoder(),decoder=new TextDecoder();
+const encoder=new TextEncoder(),decoder=new TextDecoder();
 const module=import('/phone-runtime/kbcs-phone.mjs').then(({default:create})=>create());
 // Wasmの入力と出力は次の呼出しまで。フレームは1回コピーして描画側に所有権を渡す。
 self.onmessage=async({data:{id,operation,payload}})=>{

@@ -1,4 +1,4 @@
-﻿"""006a4e9cの属性・特性の配置を同版ARM64の描画要求へ照合する。"""
+"""006a4e9cの属性・特性の配置を同版ARM64の描画要求へ照合する。"""
 import sys,struct,json,sqlite3,argparse,ctypes,random
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--python-libs',type=Path,required=True);parser.add_argument('--library',type=Path,required=True);parser.add_argument('--publish',action='store_true');parser.add_argument('--orbs-only',action='store_true');args=parser.parse_args();sys.path.insert(0,str(args.python_libs));sys.path.insert(0,'research/verify');from stages import Native
@@ -80,4 +80,4 @@ for full in [False,True]:
 print(json.dumps({'cases':len(samples),'orbFrames':6,'result':'一致'},ensure_ascii=True))
 if args.publish:
  from stages import SHA
- Path('native/kbcs-core/tests/battle-info-vectors.json').write_text(json.dumps({'nativeSha256':SHA,'cases':cases},ensure_ascii=False,indent=2),encoding='utf-8-sig')
+ Path('native/kbcs-core/tests/battle-info-vectors.json').write_text(json.dumps({'nativeSha256':SHA,'cases':cases},ensure_ascii=False,indent=2),encoding='utf-8')

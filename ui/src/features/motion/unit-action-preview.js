@@ -1,4 +1,4 @@
-﻿import {cachedNativePackets,decodeMotionProject,nativePackets,prefetchMotionPose} from './native-pose.js';
+import {cachedNativePackets,decodeMotionProject,nativePackets,prefetchMotionPose} from './native-pose.js';
 import {actionProjection,createUnitActionOverlays} from './unit-action-overlays.js';
 import {continuousPoseClock} from './unit-action-clock.js';
 import {buildDistanceDamage} from './unit-action-damage.js';

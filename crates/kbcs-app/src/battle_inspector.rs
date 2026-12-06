@@ -1,4 +1,4 @@
-﻿use super::{BattleData, Clip, Session, native};
+use super::{BattleData, Clip, Session, native};
 use anyhow::{Context, Result, ensure};
 use kbcs_bridge::battle::Inspection;
 use serde::Deserialize;

@@ -1,4 +1,4 @@
-﻿#settings-navigation { display:grid; border:var(--table-line); }
+#settings-navigation { display:grid; border:var(--table-line); }
 #settings-navigation a { padding:var(--table-section-padding); text-decoration:none; }
 #settings-navigation a + a { border-block-start:var(--table-line); }
 #settings-navigation a[aria-current=page] { color:var(--color-accent); background:var(--color-control); }

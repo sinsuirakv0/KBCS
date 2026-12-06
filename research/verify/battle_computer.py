@@ -1,4 +1,4 @@
-﻿"""ニャンピュータ006ee6c8を同版ARM64と比較する（判断・保持・RNG・操作要求）。"""
+"""ニャンピュータ006ee6c8を同版ARM64と比較する（判断・保持・RNG・操作要求）。"""
 import argparse,ctypes as c,json,os,random,sqlite3,struct,sys
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__)
@@ -73,4 +73,4 @@ for case in range(640):
   operations.update(k for k,_ in got);updates+=1
 assert operations=={'upgrade','fire','deploy'},operations
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(a.library.read_bytes()),'entry':'006ee6c8','cases':640,'updates':updates,'operations':sorted(operations),'controlled':['deployment eligibility and price/recharge/profile getters','wallet getters/setters','deployment/cannon calls and audio','009e57b8 census'],'actual':['candidate and retained action branches','cannon two-stage random decision and range helpers','page requests','Xorshift32 consumption'],'result':'equal'}
-(ROOT/'research/.local/battle-computer-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report,ensure_ascii=False))
+(ROOT/'research/.local/battle-computer-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report,ensure_ascii=False))

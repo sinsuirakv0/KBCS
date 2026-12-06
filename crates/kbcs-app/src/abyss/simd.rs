@@ -1,4 +1,4 @@
-﻿use super::engine::{Observations, bounded};
+use super::engine::{Observations, bounded};
 use std::arch::x86_64::*;
 
 const WIDTH: usize = 8;

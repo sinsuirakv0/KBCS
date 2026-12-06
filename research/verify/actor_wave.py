@@ -1,4 +1,4 @@
-﻿"""直接命中から波動生成までの連続したRNG・200枠・命中履歴を同版ARM64へ照合する。"""
+"""直接命中から波動生成までの連続したRNG・200枠・命中履歴を同版ARM64へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -119,5 +119,5 @@ for side,hit,enabled,chance,occupied,kind in itertools.product([0,1],range(3),[0
  if count%37==0:records.append({'side':side,'hit':hit,'targets':targets,'before':before,'after':sparse(pool),'applied':applied,'mutation':mutation,'events':native_events,'seed':expected_seed,'output':{'flags':list(output.flags),'parameter':output.parameter},'chance':chance,'kind':kind,'occupied':occupied,'direct_seed':direct_seed,'spawned':spawned.value,'wave':list(bytes(waves.records[spawned.value])) if spawned.value>=0 else []})
 print(json.dumps({'waveEmissionCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006e92bc','006ea1c0'],'terminals':['006e9768','006ea62c','function return when disabled'],'records':records,'cases':count,'controlled':['singleton game address','wave records and 51x200 hit marks supplied with stale data and partial busy fields','decoded per-side unit modes','debug name/string formatting and destruction','006e4aec/006e79bc captured arguments and controlled applied result, target/source/RNG mutation'],'limits':['through wave generation; actual hit gates/damage, wave lifetime/hits and surge/explosion suffix not executed']}
-(ROOT/'research/.local/actor-wave-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-wave-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-wave-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-wave-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

@@ -1,4 +1,4 @@
-﻿const damageKind=kind=>kind<2?1:kind<4?2:3;
+const damageKind=kind=>kind<2?1:kind<4?2:3;
 const randomStates=0xffffffff;
 
 // 非ゼロの全乱数状態を剰余で振り分け、指定の抽選値区間に入る確率を返す。

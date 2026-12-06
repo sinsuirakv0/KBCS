@@ -1,4 +1,4 @@
-﻿# Android標準書体
+# Android標準書体
 
 JP15.7.2の0055cc34/getFontHandle、0055c994/newTextBitmapと、同版APKのMyActivity→ip0を確認。TextPaintは通常Typeface、default_boldだけdefaultFromStyle(1)、setTextSize、antiAlias=trueを使用する。図鑑の名前30px、効果20pxをArialの太字で代替していた指定を廃止した。
 

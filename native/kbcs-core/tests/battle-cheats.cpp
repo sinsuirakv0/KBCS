@@ -1,4 +1,4 @@
-﻿// 通常入力の待機と、拡張個体への命中/時計/描画用参照を所有APIで検査する。
+// 通常入力の待機と、拡張個体への命中/時計/描画用参照を所有APIで検査する。
 #include "kbcs_battle.h"
 #include <algorithm>
 #include <cassert>

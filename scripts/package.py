@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # ビルド済み実行ファイルを、更新機能と共通の命名・配置で配布する。
 import argparse
 import hashlib

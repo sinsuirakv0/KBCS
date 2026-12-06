@@ -1,4 +1,4 @@
-﻿import {calculateNative} from './native-calculation.js';
+import {calculateNative} from './native-calculation.js';
 import {calculateEnemyStats as presentation,defaultEnemySettings,enemyDetailUrl,readEnemySettings as readSettings,writeEnemySettings as writeSettings} from './src/shared/game/enemy-stats.js';
 const cache=new Map();
 const options=settings=>({...defaultEnemySettings,...settings});

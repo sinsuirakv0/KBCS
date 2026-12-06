@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 
 struct MapBand { int32_t base, kind, count; };
 static constexpr MapBand bands[]={

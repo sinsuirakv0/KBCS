@@ -1,4 +1,4 @@
-﻿"""攻撃待機・接触・潜行開始の両陣営走査を同版ARM64へ照合する。"""
+"""攻撃待機・接触・潜行開始の両陣営走査を同版ARM64へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -76,5 +76,5 @@ for side,action,timer,contact,zombie,burrows in cases:
  if count%31==0:records.append({'before':before,'after':sparse(pool),'unit_modes':list(environment.unit_modes),'blocked':blocked})
 print(json.dumps({'intentCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entry':'006d823c','terminal':'006d8510','records':records,'cases':count,'controlled':['singleton game address','decoded per-side unit modes','ordinary castle selection','entry W24 initialized by preceding enemy update call site'],'limits':['post-action intent selection only; attack clock and hit invocation follow separately']}
-(ROOT/'research/.local/actor-intent-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-intent-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-intent-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-intent-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

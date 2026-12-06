@@ -1,4 +1,4 @@
-﻿const dataUrl = "/api/catalog";
+const dataUrl = "/api/catalog";
 
 let pending;
 export function loadUnitDatabase() {

@@ -1,4 +1,4 @@
-﻿"""にゃんこ砲の命中・発射・行動時計を15.7.2 ARM64へ局所照合する。"""
+"""にゃんこ砲の命中・発射・行動時計を15.7.2 ARM64へ局所照合する。"""
 import argparse,ast,ctypes as c,itertools,json,os,re,sqlite3,struct,sys
 from pathlib import Path
 parser=argparse.ArgumentParser(description=__doc__)
@@ -158,4 +158,4 @@ for kind,remaining,action,available,raw in itertools.product(range(8),[0,1],[0,1
  assert bool(out.fired)==(19 in sounds);assert out.sound in sounds if out.sound>=0 else True
  fire_cases+=1
 report={'version':'15.7.2','nativeSha256':SHA,'librarySha256':digest(args.library.read_bytes()),'hitCases':hits,'actionCases':updates,'fireCases':fire_cases,'contactSteps':steps,'lightningSteps':lightning_steps,'limits':['制御されたステージ補正/モデル長/表示用文字列とコンテナ','所有戦闘の全フレーム/音声/GPU画素の一致ではない']}
-(ROOT/'research/.local/actor-cannon-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8-sig');print(json.dumps(report))
+(ROOT/'research/.local/actor-cannon-1572.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8');print(json.dumps(report))

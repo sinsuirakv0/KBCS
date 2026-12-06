@@ -1,4 +1,4 @@
-﻿"""版固定の生成関数・属性getter/setterをC++へ書き出す。未知の構文は停止する。"""
+"""版固定の生成関数・属性getter/setterをC++へ書き出す。未知の構文は停止する。"""
 import hashlib
 import json
 from pathlib import Path
@@ -542,5 +542,5 @@ manifest = {'version': '15.7.2', 'architecture': 'arm64-v8a', 'sha256': SHA,
             'secondarySources': {a:hashlib.sha256(source(a).encode()).hexdigest() for a in ['005d3af8','005d4158','005d4988','006eaef0','006eb364','006eb464','006eccf4']},
             'surgeGot': {hex(got):hex(target) for got,target in zip(range(0xc1b580,0xc1b5a8,8),range(0xc23e68,0xc23e7c,4))},
             'custom': sorted(CUSTOM), 'effectParameters':effect_keys,'rom': {hex(a): v for a, v in rom.items()}}
-(ROOT / 'research/.local/actor-bindings.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8-sig')
+(ROOT / 'research/.local/actor-bindings.json').write_text(json.dumps(manifest, indent=2), encoding='utf-8')
 print(json.dumps({'functions': len(functions), 'bytes': target.stat().st_size, 'rom': manifest['rom']}))

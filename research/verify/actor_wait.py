@@ -1,4 +1,4 @@
-﻿"""味方と敵の攻撃待機を、対象限定・停止・潜行の分岐も含め同版ARM64へ照合する。"""
+"""味方と敵の攻撃待機を、対象限定・停止・潜行の分岐も含め同版ARM64へ照合する。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -75,5 +75,5 @@ for side,frame,contact,wait,attacks,only,stopped in itertools.product([0,1],[0,1
  if count%53==0:records.append({'side':side,'before':before,'after':sparse(pool),'plain':list(motion.plain),'blocked':blocked,'handled':handled.value})
 print(json.dumps({'attackWaitCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006d8558','006d8cc0'],'records':records,'cases':count,'controlled':['singleton game address','decoded unit modes, ordinary castle selection','model slot and wait motion plain length','burrow guard from preceding intent phase'],'limits':['action 1 only; run action 2 attack clock in the same logical tick after transition']}
-(ROOT/'research/.local/actor-wait-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-wait-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-wait-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-wait-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

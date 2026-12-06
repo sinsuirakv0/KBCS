@@ -1,4 +1,4 @@
-﻿import contextlib
+import contextlib
 import gzip
 import hashlib
 import io
@@ -50,9 +50,9 @@ class ReferenceTest(unittest.TestCase):
             self.assertEqual((summary['cached'], summary['failed'], summary['external'], summary['low_confidence']), (1, 1, 1, 1))
             for page in root.rglob('*.md'):
                 data = page.read_bytes()
-                self.assertTrue(data.startswith(b'\xef\xbb\xbf'))
+                self.assertFalse(data.startswith(b'\xef\xbb\xbf'))
                 self.assertNotIn('.part-', page.name)
-                text = data.decode('utf-8-sig')
+                text = data.decode('utf-8')
                 for link in re.findall(r'\]\(([^)]+\.md)\)', text):
                     self.assertTrue((page.parent / link).is_file(), link)
             entry = (root / 'functions/00100/00100000.md').read_bytes().decode('utf-8-sig')

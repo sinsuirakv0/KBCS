@@ -1,4 +1,4 @@
-﻿import argparse
+import argparse
 import hashlib
 import html
 import json
@@ -46,7 +46,7 @@ def write_reference_index(reference):
     links = ''.join(f'- [{path.parent.relative_to(reference).as_posix()}]({path.parent.relative_to(reference).as_posix()}/README.md)\n'
                     for path in datasets)
     (reference / 'README.md').write_text('# ネイティブ解析資料\n\n' + links
-        + '\n対象の版・ABI・SO SHA-256を確認し、必要な関数だけ取得してください。\n', encoding='utf-8-sig')
+        + '\n対象の版・ABI・SO SHA-256を確認し、必要な関数だけ取得してください。\n', encoding='utf-8')
     (reference / '.gitattributes').write_text('*.md -text\n*.json -text\n', encoding='ascii')
 
 
@@ -318,7 +318,7 @@ def generate_cache(cache, output, *, structure=None, addresses=None):
     inventory.update(disassembled=0, structure_unavailable=0, instruction_count=0, instruction_bytes=0, legacy_boundary_unverified=0, structure_functions=0, structure_extra_functions=0)
 
     def save(relative, text, count=True):
-        data = text.encode('utf-8-sig')
+        data = text.encode('utf-8')
         if len(data) > GIT_FILE_LIMIT:
             raise ValueError(f'Page exceeds GitHub\'s 100 MiB file limit: {relative}')
         target = root / relative

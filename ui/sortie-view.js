@@ -1,4 +1,4 @@
-﻿import {battleItems} from './battle-support.js';
+import {battleItems} from './battle-support.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 import {enemyImageHtml} from './src/shared/game/enemy-view.js';
 import {effectiveSpawn} from './src/features/stages/model.js';

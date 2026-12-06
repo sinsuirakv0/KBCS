@@ -1,4 +1,4 @@
-﻿// 006ddfb8/006e15e8..006e1b9c。描画値を返し、GPU・文字列・DBへ依存しない。
+// 006ddfb8/006e15e8..006e1b9c。描画値を返し、GPU・文字列・DBへ依存しない。
 extern "C" uint32_t kbcs_core_battle_score_display(int32_t score,KbcsScoreDisplay *state){
  if(!state||state->phase<0||state->phase>2||state->frame<0||state->frame>5)return 1;auto &s=*state;
  if(s.phase==2){s.origin=s.value=score;s.scale=150-s.frame*8;if(s.frame++>4)s.phase=s.frame=0;}

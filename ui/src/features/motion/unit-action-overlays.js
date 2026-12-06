@@ -1,4 +1,4 @@
-﻿import {loadStageDatabase} from '../../shared/game/stages.js';
+import {loadStageDatabase} from '../../shared/game/stages.js';
 import {loadStageScene,prepareStagePaint} from '../stages/native-media.js';
 
 // 戦闘内部10刻みを描画1、4刻みを図鑑の距離1として扱う。味方の前方は左。

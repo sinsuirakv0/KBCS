@@ -1,4 +1,4 @@
-﻿"""骨素材・敗北ヒント候補・終了暗転をJP15.7.2 ARM64へ照合する。GPU画素比較ではない。"""
+"""骨素材・敗北ヒント候補・終了暗転をJP15.7.2 ARM64へ照合する。GPU画素比較ではない。"""
 import argparse, csv, ctypes as c, io, itertools, json, os, sqlite3, struct, sys
 from pathlib import Path
 
@@ -55,7 +55,7 @@ for offset,path in names.items():
   n.cpu.mem_write(n.memory+0x1000+i*40,struct.pack('<iiiiQ',0,0,repeat,len(frames),at)+bytes(16));n.cpu.mem_write(at,b''.join(struct.pack('<4i',f,0,0,0) for f in frames));at+=len(frames)*16
  clocks[offset]={'path':path,'lengths':[n.call(0x44beb4,n.memory),n.call(0x44bf2c,n.memory)],'source':assets.sources[path]}
 if a.publish:
- path=ROOT/'crates/kbcs-data/resources/battle-inputs.json';data=json.loads(path.read_text(encoding='utf-8-sig'));data['clocks'].update(clocks);path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8-sig')
+ path=ROOT/'crates/kbcs-data/resources/battle-inputs.json';data=json.loads(path.read_text(encoding='utf-8-sig'));data['clocks'].update(clocks);path.write_text(json.dumps(data,ensure_ascii=False,separators=(',',':')),encoding='utf-8')
 
 runtime=os.add_dll_directory('D:/KBC/KBC-LINEbot-v2/.tools/llvm-mingw-20260922-ucrt-x86_64/bin') if os.name=='nt' else None
 lib=c.CDLL(str(a.library.resolve()))
@@ -130,6 +130,6 @@ for map_id,stage in [(10,2),(10,3),(77,0)]:
  n.helpers={0x81f580:game,0x65054c:0,0x7cf950:map_id,0x44dabc:copy_vector,0xbdaf40:lambda:alloc(reg(0)),0xbdaf60:0,**copies};n.terminals=set();n.call(0x701164,n.memory)
  begin,end=struct.unpack('<QQ',n.cpu.mem_read(n.memory,16));expected=list(struct.unpack('<'+'i'*((end-begin)//4),n.cpu.mem_read(begin,end-begin)))
  fixture.append({'context':[99,map_id,stage,0,0,1,1],'indices':expected})
-if a.publish:(ROOT/'native/kbcs-core/tests/battle-hint-vectors.json').write_text(json.dumps({'version':'15.7.2','sha256':SHA,'groups':fixture_groups,'settings':fixture_rows,'cases':fixture},separators=(',',':')),encoding='utf-8-sig')
+if a.publish:(ROOT/'native/kbcs-core/tests/battle-hint-vectors.json').write_text(json.dumps({'version':'15.7.2','sha256':SHA,'groups':fixture_groups,'settings':fixture_rows,'cases':fixture},separators=(',',':')),encoding='utf-8')
 report={'version':'15.7.2','sha256':SHA,'boneBindings':names,'boneLengths':{k:v['lengths'] for k,v in clocks.items()},'hintCases':cases,'boneDrawCases':bone_cases,'returnCases':20}
-(ROOT/'research/.local/battle-finish-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig');print(json.dumps(report))
+(ROOT/'research/.local/battle-finish-report.json').write_text(json.dumps(report,indent=2),encoding='utf-8');print(json.dumps(report))

@@ -1,4 +1,4 @@
-﻿# KBCS
+# KBCS
 
 KBCS（Kenkou Battle Cats Simulator）は、『にゃんこ大戦争』日本版の戦闘を正確に再現することを目指す、Windows・macOS向けのシミュレーターです。
 

@@ -1,4 +1,4 @@
-﻿"""味方歩行・敵歩行/潜行/蘇生待機の更新区間をARM64と比較する。前後の命中/開始判定は分離。"""
+"""味方歩行・敵歩行/潜行/蘇生待機の更新区間をARM64と比較する。前後の命中/開始判定は分離。"""
 import argparse
 import ctypes as c
 import hashlib
@@ -62,5 +62,5 @@ for side,mode,action,frame,stop,slow,speed,distance,offset,remaining,buried in c
   records.append({'side':side,'mode':mode,'before':initial,'after':list(word),'distance':distance})
 print(json.dumps({'walkCases':count,'published':len(records)}))
 result={'version':'15.7.2','sha256':SHA,'librarySha256':hashlib.sha256(args.library.read_bytes()).hexdigest(),'entries':['006eb8c0','006ecfec'],'records':records,'cases':count,'controlled':['singleton game address','unit mode, special castle, model slot lookup'],'limits':['movement block after begin and sniper/shock hit processing','burrow start/revive scheduling not included']}
-(ROOT/'research/.local/actor-walk-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8-sig')
-if args.publish:(ROOT/'native/kbcs-core/tests/actor-walk-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8-sig')
+(ROOT/'research/.local/actor-walk-1572.json').write_text(json.dumps(result,indent=2),encoding='utf-8')
+if args.publish:(ROOT/'native/kbcs-core/tests/actor-walk-vectors.json').write_text(json.dumps(result,separators=(',',':')),encoding='utf-8')

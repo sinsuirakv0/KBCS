@@ -1,4 +1,4 @@
-﻿use super::*;
+use super::*;
 use serde_json::Value;
 
 fn array<const N: usize>(value: &Value) -> [i32; N] {

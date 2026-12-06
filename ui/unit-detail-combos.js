@@ -1,4 +1,4 @@
-﻿import {escapeHtml} from './src/features/units/view.js';
+import {escapeHtml} from './src/features/units/view.js';
 
 const effects=[[0,'攻撃力'],[1,'体力'],[15,'超ダメージ'],[14,'めっぽう強い'],[16,'打たれ強い']];
 const sizes=['小','中','大','超'];

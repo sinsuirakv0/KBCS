@@ -1,4 +1,4 @@
-﻿# 命令ブロック照合の検証
+# 命令ブロック照合の検証
 
 JP版 `arm64-v8a/libnative-lib.so` の16.0.1、16.0.2、16.0.3を比較した。元の三つのSO、完成キャッシュと構造アーカイブは[ネイティブ資料の実データ検証](../../indexer/docs/native-reference-validation.md)と同じ。Dドライブの空き容量に合わせ、構造索引や追跡DBの出力は `C:/Users/ABC/AppData/Local/KBCS-native-matching-validation/` に保存した。
 

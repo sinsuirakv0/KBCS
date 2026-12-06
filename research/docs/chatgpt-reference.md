@@ -1,4 +1,4 @@
-﻿# 普段のChatGPTからネイティブ解析資料を参照する
+# 普段のChatGPTからネイティブ解析資料を参照する
 
 現行の構造データ・範囲別ページ・連続版リンクの生成は[ネイティブ関数資料の手順](../indexer/docs/native-reference.md)、3版の実測は[2026-11-22の検証](../indexer/docs/native-reference-validation.md)を参照してください。
 
@@ -23,7 +23,7 @@ research/reference/
 
 各関数ページには版・ライブラリ・SO SHA-256・アドレス・名前・状態・確度、呼び出し元／先のリンク、関連文字列、疑似コードを保持します。失敗関数は理由と逆アセンブル、外部関数は実装が対象SOにないことを状態で区別します。名前や型、文字列の意味は未確認で、追加設定による復旧はlowです。
 
-MarkdownはBOM付きUTF-8で、擬似コードは1関数1ファイルです。構造詳細の大きい一覧は、関数ページから命令範囲別のassembly/blocks/references/dataページへ進みます。旧形式で分割に使った64 KiBは書き出しツール側の上限でした。現在は全文をまとめ、GitHubの100 MiBの上限を超えるファイルがあれば書き出しを停止します。GitHubのプレビューが省略された場合はRawを使います。[GitHubのファイルと表示の上限](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)
+新規生成のMarkdownはBOMなしUTF-8で、擬似コードは1関数1ファイルです。構造詳細の大きい一覧は、関数ページから命令範囲別のassembly/blocks/references/dataページへ進みます。旧形式で分割に使った64 KiBは書き出しツール側の上限でした。現在は全文をまとめ、GitHubの100 MiBの上限を超えるファイルがあれば書き出しを停止します。GitHubのプレビューが省略された場合はRawを使います。[GitHubのファイルと表示の上限](https://docs.github.com/en/repositories/creating-and-managing-repositories/repository-limits)
 
 疑似コードの見出しにあるUTF-8バイト数が原文の長さです。コードフェンスの直後からそのバイト数を読み、`source_text_sha256` と照合できます。`source_sha256` は元ファイルのBOMを含むハッシュです。`.gitattributes` がGitの改行変換を止めます。
 

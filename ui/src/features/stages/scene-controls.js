@@ -1,4 +1,4 @@
-﻿// 画面上の操作点の世界座標を保ち、パンと拡大を同時に扱う。
+// 画面上の操作点の世界座標を保ち、パンと拡大を同時に扱う。
 export function sceneGestureView(view,previous,current,rectangle){
   const zoom=previous.distance&&current.distance&&previous.distance!==current.distance
     ?Math.max(view.minimum,Math.min(view.maximum??2,view.zoom*current.distance/previous.distance))

@@ -1,4 +1,4 @@
-﻿// 005ce564/005ced48。画像の有無で照準・弾・命中の時計と乱数を省略しない。
+// 005ce564/005ced48。画像の有無で照準・弾・命中の時計と乱数を省略しない。
 namespace {
 float nativeSin(float angle){return float(std::sin((double(angle)*3.141592653589793)/180.));}
 float nativeCos(float angle){return float(std::cos((double(angle)*3.141592653589793)/180.));}

@@ -1,4 +1,4 @@
-﻿#include "kbcs_actor.h"
+#include "kbcs_actor.h"
 #include <algorithm>
 #include "kbcs_battle.h"
 #include <array>

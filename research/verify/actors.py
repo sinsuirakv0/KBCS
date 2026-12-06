@@ -1,4 +1,4 @@
-﻿"""個体初期化の全フィールドを15.7.2 ARM64とC++へ同時投入して比較する。"""
+"""個体初期化の全フィールドを15.7.2 ARM64とC++へ同時投入して比較する。"""
 import argparse
 import ctypes as c
 import json
@@ -540,6 +540,6 @@ for special in [0,1]:
         damages.append(dict(kind='castle',special=special,condition=condition,before=[[i,v] for i,v in enumerate(struct.unpack('<25602i',before)) if v],rows=[list(rows[0].cells)][:context.count],states=[pod(states[0])][:context.count],guard=context.guard_enabled,initial_notice=initial_notice,notice=notice,output=[record[19],record[112],record[131],record[162]]))
 print(json.dumps({'damages':len(damages)}))
 report={'version':'15.7.2','sha256':SHA,'records':records,'actions':actions,'clocks':clocks,'motions':motions,'resumes':resumes,'damages':damages,'transitions':transitions,'begins':begins,'executedInstructions':sorted(n.coverage)}
-(ROOT/'research/.local/actors-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8-sig')
+(ROOT/'research/.local/actors-1572.json').write_text(json.dumps(report,indent=2),encoding='utf-8')
 if args.publish:
-    (ROOT/'native/kbcs-core/tests/actor-vectors.json').write_text(json.dumps({'version':'15.7.2','sha256':SHA,'cases':published,'actions':actions,'clocks':clocks,'motions':motions,'resumes':resumes,'damages':damages,'transitions':transitions[::11],'begins':begins[::7]},ensure_ascii=False,separators=(',',':')),encoding='utf-8-sig')
+    (ROOT/'native/kbcs-core/tests/actor-vectors.json').write_text(json.dumps({'version':'15.7.2','sha256':SHA,'cases':published,'actions':actions,'clocks':clocks,'motions':motions,'resumes':resumes,'damages':damages,'transitions':transitions[::11],'begins':begins[::7]},ensure_ascii=False,separators=(',',':')),encoding='utf-8')

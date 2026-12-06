@@ -1,4 +1,4 @@
-﻿param([Parameter(Mandatory=$true)][string]$Icon)
+param([Parameter(Mandatory=$true)][string]$Icon)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Drawing
 $workspace=Split-Path -Parent $PSScriptRoot

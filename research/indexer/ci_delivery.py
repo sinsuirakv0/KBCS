@@ -1,4 +1,4 @@
-﻿import re
+import re
 import tempfile
 from pathlib import Path
 

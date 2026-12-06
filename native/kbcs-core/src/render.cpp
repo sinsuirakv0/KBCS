@@ -1,4 +1,4 @@
-﻿#include "kbcs_core.h"
+#include "kbcs_core.h"
 #include "battle_camera.h"
 #include <algorithm>
 #include <array>

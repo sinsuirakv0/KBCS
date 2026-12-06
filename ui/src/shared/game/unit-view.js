@@ -1,4 +1,4 @@
-﻿import {escapeHtml} from './database-view.js';
+import {escapeHtml} from './database-view.js';
 const unitImages = {};
 
 export function unitImageUrl(database,form){return form?.icon?unitImages[form.icon]||database.imageBase+form.icon:'';}

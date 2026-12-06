@@ -1,4 +1,4 @@
-﻿import {catalog} from './simulation-profile.js';
+import {catalog} from './simulation-profile.js';
 
 async function request(body,signal) {
   const response=await fetch('/api/unit-detail-calculation',{

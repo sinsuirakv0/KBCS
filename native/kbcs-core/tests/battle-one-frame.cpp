@@ -1,4 +1,4 @@
-﻿// 所有戦闘の通常出撃・攻撃を通し、未出現ボスの前後を連続更新する。
+// 所有戦闘の通常出撃・攻撃を通し、未出現ボスの前後を連続更新する。
 #include "kbcs_battle.h"
 #include <algorithm>
 #include <cassert>

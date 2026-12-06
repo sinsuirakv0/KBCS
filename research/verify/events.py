@@ -1,4 +1,4 @@
-﻿"""1000番台S系列を全件棚卸しし、分類・出現行読込・冠の共通部分を照合する。"""
+"""1000番台S系列を全件棚卸しし、分類・出現行読込・冠の共通部分を照合する。"""
 import argparse
 from collections import Counter
 import csv
@@ -90,7 +90,7 @@ report={'version':'15.7.2','architecture':'arm64-v8a','sha256':SHA,'build':asset
         'conversions':conversions,
         'withoutNumericTerminator':[stage['path'] for stage in stages if not stage['numericTerminator']],
         'orphans':[{'map':1000+i,'stage':j,'path':definitions[(i,j)]} for i,j in sorted(definitions.keys()-used)]}
-(ROOT/'research/.local/stages-1572-band1000.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8-sig')
+(ROOT/'research/.local/stages-1572-band1000.json').write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
 print(json.dumps({'maps':len(maps),'metadataStages':len(used),'definitions':len(stages),'activeCrowns':crowns_count,
                   'decodedRows':rows_count,'rewardModes':dict(modes),'features':dict(features),'orphans':report['orphans'],
                   'withoutNumericTerminator':len(report['withoutNumericTerminator'])},ensure_ascii=True))

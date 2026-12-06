@@ -1,4 +1,4 @@
-﻿import {insertMember,stepFloating} from './formation-layout.js';
+import {insertMember,stepFloating} from './formation-layout.js';
 import {createFormationReorder,createFormationGhost} from './formation-reorder.js';
 import {addFormationMember,moveTrayMember,swapTrayMember} from './formation-tray.js';
 import {createFormationSearch} from './formation-search.js';
