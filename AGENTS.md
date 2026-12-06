@@ -8,6 +8,7 @@
 - 細かくコミットする
 - RustはGUI・DB・変換・制御、C++20は将来の戦闘・姿勢計算。描画と戦闘を分離する。
 - 変更前に[設計](docs/architecture/README.md)、[データ契約](docs/data/README.md)、対象領域のdocsを読む。
+- UIの調査・設計・実装・レビューを行う前に、必ず[KBCSデザインシステム](ui/docs/design-system/README.md)と該当する規約を読み、UI変更時は[検証基準](ui/docs/design-system/adoption.md#ui変更時の検証)を適用する。
 - 本家の疑似コードを使った再現作業では、絶対に憶測で補ったり、実装してはならない。必ず疑似コードをしっかり読み解き、細かい仕様や条件分岐を見逃さないようにする。
 - 解析原本を削除しない。Git公開資料は同じ版・ABIで差し替え、大容量の解析生成物はresearch/.localへ保存する。
 - 既存Ghidraプロジェクトを変更しない。GitHubへの書込・workflow実行は個別承認が必要。

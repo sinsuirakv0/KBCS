@@ -1,5 +1,7 @@
 # Web UIの再利用
 
+新規画面とUI変更の共通規格は[KBCSデザインシステム](design-system/README.md)を参照する。このページの説明は既存実装の構成と変更履歴を扱う。
+
 ユーザー指定により既存kbc-webのHTML/CSS・検索UIをそのまま基準にする。元Webのcheckoutは読取専用。`scripts/sync-ui.py` が必要な依存41ファイルと検索HTMLを同期し、元ファイルのSHAをupstream.jsonへ記録する。UI全体のNode/Viteビルドは不要。
 
 ## 編集箇所
