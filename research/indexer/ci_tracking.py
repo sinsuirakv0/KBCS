@@ -9,11 +9,12 @@ from pathlib import Path
 from indexer.ci import REPO, RESEARCH, acquire_input, public_only, publish_worktree, reference_worktree
 from indexer.ci_delivery import checkpoint_key, restore_completed, stage_materials
 from indexer.ci_structure import asset_record, deliver_asset, get_asset, structure_asset_name, structure_checkpoint
+from indexer.network import gh_json
 from indexer import migration_delivery
 from indexer.reference import reference_path
 from indexer.store import LOCAL, digest, read_json, reference_signature, write_json
 from indexer.tracking_migration import staging_branch, window_key
-from indexer.upstream import LIBRARY, REFERENCE_BRANCH, TRACKING_POLICY, adjacent_references, reference_head, tracking_sources
+from indexer.upstream import LIBRARY, TRACKING_POLICY, adjacent_references, tracking_sources
 from matcher import publication_gate, tracking, tracking_pages
 from matcher.comparison_pages import comparison_identity, overlay, render_comparison_catalog
 from matcher.structure import reader
@@ -27,7 +28,7 @@ def validate_cache(cache, manifest, identity):
 
 def window_manifests(tag, ref=None):
     version, architecture, _ = checkpoint_key(tag)
-    ref = ref or reference_head(REPO)
+    ref = ref or gh_json(f'repos/{REPO}/git/ref/heads/main')['object']['sha']
     data = {'versionName': version, 'architecture': architecture, 'library': LIBRARY}
     before = adjacent_references(data, REPO, 2, ref=ref)
     after = adjacent_references(data, REPO, 1, following=True, ref=ref)
@@ -110,7 +111,7 @@ def publish_tracking(tag, publish, *, regenerate=False):
     if branch or expected or base:
         if not (regenerate and publish and staging_branch(branch) and expected):
             raise ValueError('Migration requires a staging branch, a window hash and a published references replay')
-    branch = branch or REFERENCE_BRANCH
+    branch = branch or 'main'
     LOCAL.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='ci-tracking-', dir=LOCAL) as temporary:
         root = Path(temporary)

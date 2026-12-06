@@ -75,11 +75,11 @@ KBCSのmainへ実装を反映してから実行する。GitHubへの書込とwor
 
 ## 全公開版の移行と復旧
 
-1. `main` のツールを使い、`native-reference` の最新コミットをチェックアウトした別の作業ツリーから全公開版の計画を作る。対象版ごとの完成checkpoint、周辺最大4版、SO・解析リビジョン・元のSQLiteの組を固定する。
+1. v3実装を反映した作業ツリーで、全公開版の計画を作る。対象版ごとの完成checkpoint、周辺最大4版、SO・解析リビジョン・元のSQLiteの組を固定する。
 
    ```powershell
    $env:PYTHONPATH = (Resolve-Path research).Path
-   python -m indexer.tracking_migration --repository C:/KBCS-work/native-reference --output research/.local/migration-v3.json
+   python -m indexer.tracking_migration --repository . --output research/.local/migration-v3.json
    ```
 
 2. 承認後、計画の `base` を起点に `branch` の名前でGitHub上にステージングブランチを作る。`steps[].inputs` を古い版から順番に `native-analysis.yml` に渡す。`stage=references` と `publish_reference=true` に加え `checkpoint`・`migration_branch`・`expected_window` を設定する。Runnerは出典を再照合し、保存済みキャッシュと検証済みReleaseアセットから復元する。各回で対象版・ABIを完全置換し、差分とリンクを検査してステージングへコミットする。
@@ -89,9 +89,9 @@ KBCSのmainへ実装を反映してから実行する。GitHubへの書込とwor
    python -m indexer.tracking_migration --repository C:/KBCS-work/staging --resume research/.local/migration-v3.json --output research/.local/migration-v3-status.json
    ```
 
-4. `remaining=0` になると、計画対象の全隣接区間の登録と完成印も検査する。最新の `origin/native-reference` が計画の `base` と一致することを確認し、生成資料の差分を1コミットにまとめる。公開ブランチが先に更新された場合は通常のpushが停止するので、新しい公開ブランチを基に再計画する。公開後に戻すときは資料切替コミットをrevertし、過去のGitコミットとReleaseから資料を復元する。
+4. `remaining=0` になると、計画対象の全隣接区間の登録と完成印も検査する。最新の `origin/main` が計画の `base` と一致することを確認する。そのコミットを起点にした隔離worktreeで `git merge --squash origin/<branch>` を行い、生成資料の差分だけを1コミットにまとめる。承認後に通常の非強制pushで公開する。mainが先に更新された場合はpushが競合で停止するので、新しいmainを基に再計画する。公開後に戻すときは資料切替コミットをrevertし、過去のGitコミットとReleaseから資料を復元する。
 
-解析ワークフローは `main` から実行し、通常の公開先は `native-reference` とする。全版移行では、最初の `workflow_dispatch` に公開ブランチの計画 `base` を `migration_base` として渡す。各版の検証とステージング反映の完了後に次の版を起動し、全版が揃うと生成資料のコミットを `native-reference` に公開する。失敗した場合はステージングとReleaseを保存する。
+通常の更新通知はmain向け、全版移行はステージング向け。最初の `workflow_dispatch` に計画の `base` を `migration_base` として渡すと、各版の検証とステージング反映の完了後に次の版を起動する。全版が揃うと生成資料だけを一つのコミットでmainへ反映する。失敗した場合はステージングとReleaseを残す。移行中にmainが進んだ場合は自動公開を止める。
 
 新しい追跡DBは `.sqlite.gz` で配布する。展開後のSQLiteのSHA-256は比較資料のmanifestを参照する。
 

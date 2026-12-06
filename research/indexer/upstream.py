@@ -13,7 +13,6 @@ from indexer.store import LOCAL, read_json, write_json, reference_signature
 PACKAGE = 'jp.co.ponos.battlecats'
 ABI = 'arm64-v8a'
 LIBRARY = 'libnative-lib.so'
-REFERENCE_BRANCH = 'native-reference'
 TRACKING_POLICY = 'audited-interval-correspondence-v3'
 SIGNER = 'baf876d554213331c6fe5f6bbf9ae9af2f95c20e82b14bc232b0ac3a77680cb1'
 
@@ -102,12 +101,8 @@ def reference_at(repository, ref, version, architecture, library):
     return manifest
 
 
-def reference_head(repository):
-    return gh_json(f'repos/{repository}/git/ref/heads/{REFERENCE_BRANCH}')['object']['sha']
-
-
 def matching_publication(data, repository, inputs):
-    ref = reference_head(repository)
+    ref = gh_json(f'repos/{repository}/git/ref/heads/main')['object']['sha']
     manifest = reference_at(repository, ref, data['versionName'], data['architecture'], data['library'])
     if manifest is None:
         return None
@@ -128,7 +123,7 @@ def adjacent_references(data, repository, limit, *, following=False, ref=None):
     def version_key(name):
         return tuple(map(int, name.split('.')))
 
-    ref = ref or reference_head(repository)
+    ref = ref or gh_json(f'repos/{repository}/git/ref/heads/main')['object']['sha']
     current = version_key(data['versionName'])
     entries = gh_json(f'repos/{repository}/contents/research/reference?ref={ref}')
     versions = [entry['name'] for entry in entries if entry['type'] == 'dir'

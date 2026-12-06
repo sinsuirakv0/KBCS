@@ -42,7 +42,7 @@ workflowは `.github/workflows/native-analysis.yml`。
 | stage | all | `analyze` は解析、`references` は関数資料の再生成、`backfill` は不足構造の補完、`match` は構造の確認と追跡公開 |
 | check_only | false | 台帳と公開状態だけを確認。解析、Release書込、Git公開を行わない |
 | revision_label | ci-v1 | 同じ値で再開、変更すると別リビジョンを作成 |
-| publish_reference | true | `native-reference` ブランチの同じゲーム版・ABIを更新 |
+| publish_reference | true | 完成した資料でmain上の同じゲーム版・ABIを更新 |
 
 上流のPlay更新検知・APK取得・展開・検証が完了し、`metadata/jp/current.json` がassetsのmainへ公開された版を対象にする。assetsの `notify-native-analysis.yml` がコミットSHA付きでKBCSを起動し、受付応答で終了する。既存のZIP配布と通知は独立。即時起動にはassets側の `KBCS_ACTIONS_TOKEN` が必要で、権限はKBCSへの `Actions: write` に限定する。[GitHubのworkflow dispatch権限](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 
@@ -50,7 +50,7 @@ KBCSはassetsの通知で受け取ったコミットから `current.json` と版
 
 新規版では保全済みのPrivate Releaseを取得し、アーカイブ、署名検証記録、base/ABI SplitのSHA-256、実APKのmanifestを照合する。検証済みABI Splitから抽出したSOのSHA-256を解析計画に固定する。同じ版でも原本アーカイブが変われば新規入力として扱う。v1の結果しか存在しない場合や、直前2版の構成・リビジョンが変わった場合は、公開済みcheckpointから追跡を実行する。
 
-通知が届かなかったときは `main` の `workflow_dispatch` を使う。`check_only=true` は状態の確認、入力台帳を空にした通常起動は最新版の処理を行う。`repository_dispatch: native-analysis-request` では `publish_reference=true` を指定すると完成資料を `native-reference` に公開する。通知と手動起動は同じ直列キューを使う。[GitHub Actionsの同時実行とキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [全版の移行手順](../indexer/docs/native-reference.md#全公開版の移行と復旧)
+通知が届かなかったときは `workflow_dispatch` を使う。`check_only=true` は状態の確認、入力台帳を空にした通常起動は最新版の処理を行う。`repository_dispatch: native-analysis-request` では `publish_reference=true` を指定すると完成資料をmainへ公開する。通知と手動起動は同じ直列キューを使う。[GitHub Actionsの同時実行とキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [全版の移行手順](../indexer/docs/native-reference.md#全公開版の移行と復旧)
 
 同じ入力でも、ツール・スクリプト・JDK・メモリ設定・ラベルが変わると別の解析IDになる。台帳の誤りや未知の版を名前から補完して実行しない。
 
@@ -84,7 +84,7 @@ JVMヒープ1GiB、native RSS上限は `min(8GiB, 実行機RAM−3GiB)`。実行
 ## 成果物と従来資料の保全
 
 実行機内: `research/.local/cache/<版>/<ABI>/<SO SHA>-ci-<解析ID>/`。
-Gitで閲覧する資料は、`native-reference` の `research/reference/<版>/<ABI>/<SO SHA>/` に置く。1関数につきMarkdown 1ファイル。解析IDは `manifest.json` に記録する。
+Gitで閲覧する資料: `research/reference/<版>/<ABI>/<SO SHA>/`。1関数につきMarkdown 1ファイル。解析IDは `manifest.json` に記録する。
 Release: `native-analysis-<版>-<ABI>-<解析ID>`。checkpointアーカイブと全ファイルのSHA-256一覧をバッチ単位で追記する。以前のcheckpointを上書き・削除しない。
 
 同じ版・ABIの公開ツリーには今回のSO SHAの資料一式を置く。同一checkpointから資料を再生成する場合は追跡資料への導線を引き継ぐ。過去の追跡ウィンドウから関数資料へのリンクは公開時のGitコミットに固定する。過去のGitコミット、解析Releaseのcheckpoint、ローカルのGhidraプロジェクトを保全する。
@@ -93,7 +93,7 @@ Release: `native-analysis-<版>-<ABI>-<解析ID>`。checkpointアーカイブと
 
 旧版の関数ページを再生成する場合は、完成済みのReleaseタグを指定して `stage=all` を実行できる。個別に行う場合は同じタグで `backfill` → `references` の順で実行し、`publish_reference=true` で比較まで揃える。従来の構造アセットには命令の表示文字列とバイト列がないため、現行のエクスポータで構造を補完する。擬似コードは完成checkpointから復元する。
 
-資料の更新コミットは `native-reference` に反映し、アプリの配布は `main` から手動で実行する。
+資料だけのmain更新でアプリの版が上がらないよう、アプリbuildのpush/pull_requestに `research/reference/**` のpaths-ignoreを追加する。手動のアプリビルドや、解析ツール自体の変更時の従来ビルドは維持する。
 
 ## 関数の関係と検証
 

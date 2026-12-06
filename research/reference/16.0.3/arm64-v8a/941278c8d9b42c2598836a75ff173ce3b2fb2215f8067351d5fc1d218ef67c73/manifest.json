@@ -1,0 +1,65 @@
+﻿{
+  "version": "16.0.3",
+  "architecture": "arm64-v8a",
+  "sha256": "941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73",
+  "library": "libnative-lib.so",
+  "ghidra": "12.1.2",
+  "analysis_revision": "9afc4f9e264e1fda",
+  "pages": 26933,
+  "page_bytes": 700146249,
+  "max_page_bytes": 1048761,
+  "cached": 26371,
+  "failed": 0,
+  "external": 295,
+  "low_confidence": 3,
+  "disassembled": 26076,
+  "structure_unavailable": 295,
+  "instruction_count": 1943050,
+  "instruction_bytes": 7772200,
+  "legacy_boundary_unverified": 26371,
+  "structure_functions": 26371,
+  "structure_extra_functions": 0,
+  "verified_links": 3909841,
+  "source_database_sha256": "84acc58a0616af1476985d2ca03eac5f2afd29c14960021f938b7373d14c2de0",
+  "source_index_sha256": "a4f8ba407d8820740963fc046921429605beaed6ae9000f61ffadf30e205ee72",
+  "functions": 26666,
+  "source_structure_sha256": "0aee5d68dfde8f260846a79a9c791bb57dfa889e5a2e868110cd9bcdf751013e",
+  "reference_policy": "native-reference-v1",
+  "structure_provenance": "receipt_verified",
+  "structure_unavailable_reasons": {
+    "instruction_coverage_mismatch": 295
+  },
+  "page_limit_bytes": 104857600,
+  "format": 2,
+  "generator_signature": "92cb62eaf6b45a3db80d2de158c85335a0e89851dc3e60a0d00242cab999e361",
+  "source_archive_sha256": "a160e1a410d36d8b75ad992330790c1dc60e8c7c254898f5d7334b7aae7857be",
+  "source_version_code": 1600030,
+  "comparison_state": "complete",
+  "tracking_format": 3,
+  "tracking_navigation_format": 2,
+  "tracking_policy": "audited-interval-correspondence-v3",
+  "tracking_run": "8636df4233c553c18a0c51ca",
+  "validation_state": "validated",
+  "tracking_page": "research/comparisons/arm64-v8a/8636df4233c553c18a0c51ca/README.md",
+  "tracking_sources": [
+    {
+      "version": "16.0.1",
+      "architecture": "arm64-v8a",
+      "sha256": "2c22d76fc1ddec676d4ed6206d5ec55a02a651f407d39d1c0b32ded16fd7eabe",
+      "analysis_revision": "711084564ddd8b14"
+    },
+    {
+      "version": "16.0.2",
+      "architecture": "arm64-v8a",
+      "sha256": "baa753547ffc7548d0a9c2fb4bd57b11d39da0f12e2ccd794c51df995544a4f6",
+      "analysis_revision": "ea0159f06d493a87"
+    },
+    {
+      "version": "16.0.3",
+      "architecture": "arm64-v8a",
+      "sha256": "941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73",
+      "analysis_revision": "9afc4f9e264e1fda"
+    }
+  ],
+  "migration_window": "230a9f12ec515f7fd8e05c11e48e766f235433e6d4182040f236261b2a370774"
+}

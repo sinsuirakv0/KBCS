@@ -45,10 +45,9 @@ class CiTests(unittest.TestCase):
         source = ci.load_input(ci.RESEARCH / 'inputs/jp-1507040.json')
         reference = {'sha256': source['librarySha256'], 'source_archive_sha256': source['archiveSha256'],
                      'source_version_code': source['versionCode']}
-        with patch.object(upstream, 'gh_json', return_value={'object': {'sha': 'a' * 40}}) as remote, \
+        with patch.object(upstream, 'gh_json', return_value={'object': {'sha': 'a' * 40}}), \
                 patch.object(upstream, 'reference_at', return_value=reference):
             self.assertEqual(upstream.matching_publication(source, ci.REPO, ci.RESEARCH / 'inputs'), reference)
-            remote.assert_called_once_with(f'repos/{ci.REPO}/git/ref/heads/native-reference')
             self.assertIsNone(upstream.matching_publication(source | {'archiveSha256': 'a' * 64}, ci.REPO, ci.RESEARCH / 'inputs'))
             reference['comparison_state'] = 'pending'
             self.assertEqual(upstream.matching_publication(source, ci.REPO, ci.RESEARCH / 'inputs')['comparison_state'], 'pending')
@@ -77,21 +76,20 @@ class CiTests(unittest.TestCase):
             self.assertEqual(ci_tracking.missing_structures('new'), [])
 
     def test_publication_conflict_does_not_force_the_remote_branch(self):
-        for arguments, branch in (({}, 'native-reference'),
-                                  ({'branch': 'codex/native-migration-' + 'a' * 16}, 'codex/native-migration-' + 'a' * 16)):
-            with (self.subTest(branch=branch), patch.object(ci, 'public_only'),
-                  patch.object(ci.subprocess, 'run') as run, patch.object(ci, 'retry', side_effect=lambda operation, _: operation())):
-                run.return_value.returncode = 1
+        branch = 'codex/native-migration-' + 'a' * 16
+        with (patch.object(ci, 'public_only'), patch.object(ci.subprocess, 'run') as run,
+              patch.object(ci, 'retry', side_effect=lambda operation, _: operation())):
+            run.return_value.returncode = 1
 
-                def response(args, **_):
-                    if 'push' in args:
-                        self.assertEqual(args[-2:], ['origin', f'HEAD:refs/heads/{branch}'])
-                        raise subprocess.CalledProcessError(1, args, stderr=b'non-fast-forward')
-                    return run.return_value
+            def response(args, **_):
+                if 'push' in args:
+                    self.assertEqual(args[-2:], ['origin', f'HEAD:refs/heads/{branch}'])
+                    raise subprocess.CalledProcessError(1, args, stderr=b'non-fast-forward')
+                return run.return_value
 
-                run.side_effect = response
-                with self.assertRaisesRegex(RuntimeError, 'publication branch advanced'):
-                    ci.publish_worktree(Path('isolated'), 'Fixture', **arguments)
+            run.side_effect = response
+            with self.assertRaisesRegex(RuntimeError, 'publication branch advanced'):
+                ci.publish_worktree(Path('isolated'), 'Fixture', branch=branch)
 
     def test_native_workflow_stage_conditions(self):
         workflow = (ci.RESEARCH.parent / '.github/workflows/native-analysis.yml').read_text(encoding='utf-8-sig')
@@ -142,38 +140,19 @@ class CiTests(unittest.TestCase):
             write_json(paths[0], read_json(paths[0]) | {'validation_state': 'validated', 'tracking_policy': upstream.TRACKING_POLICY,
                 'generator_signature': plan['generator_signature'], 'migration_window': plan['steps'][0]['inputs']['expected_window']})
             self.assertEqual([step['complete'] for step in tracking_migration.resume(root, plan)['steps']], [True, False, False, False, False])
-            with (patch.object(migration_delivery, 'reference_head', return_value=plan['base']),
-                  patch.dict(os.environ, {'GITHUB_SHA': 'e' * 40})):
-                _, second, third = plan['steps'][:3]
+            with patch.dict(os.environ, {'GITHUB_SHA': plan['base']}):
+                first, second, third = plan['steps'][:3]
                 inputs = second['inputs']
                 self.assertFalse(migration_delivery.check_step(root, plan['base'], plan['branch'], inputs['checkpoint'], inputs['expected_window']))
                 with self.assertRaisesRegex(ValueError, 'earlier migration step'):
                     migration_delivery.check_step(root, plan['base'], plan['branch'], third['inputs']['checkpoint'], third['inputs']['expected_window'])
-                with patch.object(migration_delivery.subprocess, 'run') as dispatch:
+                with (patch.object(migration_delivery, 'gh_json', return_value={'object': {'sha': plan['base']}}),
+                      patch.object(migration_delivery.subprocess, 'run') as dispatch):
                     migration_delivery.advance(root, plan['base'], plan['branch'])
-                    self.assertEqual(json.loads(dispatch.call_args.kwargs['input']),
-                                     {'ref': 'main', 'inputs': inputs | {'migration_base': plan['base']}})
-            with patch.object(migration_delivery, 'reference_head', return_value='e' * 40):
-                with self.assertRaisesRegex(ValueError, 'reference branch advanced'):
-                    migration_delivery.check_step(root, plan['base'], plan['branch'], inputs['checkpoint'], inputs['expected_window'])
+                    self.assertEqual(json.loads(dispatch.call_args.kwargs['input'])['inputs'], inputs | {'migration_base': plan['base']})
             write_json(paths[0], read_json(paths[0]) | {'source_database_sha256': 'e' * 64})
             with self.assertRaisesRegex(ValueError, 'sources or generator changed'):
                 tracking_migration.resume(root, plan)
-
-    def test_completed_migration_promotes_the_reference_branch(self):
-        work = Path('staging')
-        base, tree, commit = 'a' * 40, 'b' * 40, 'c' * 40
-        staging = 'codex/native-migration-' + 'd' * 16
-        with (patch.object(migration_delivery, 'checked_plan') as checked,
-              patch.object(migration_delivery, 'resume', return_value={'steps': [{'complete': True}]}),
-              patch.object(migration_delivery, 'gh'),
-              patch.object(migration_delivery, 'git_remote') as remote,
-              patch.object(migration_delivery.subprocess, 'run'),
-              patch.object(migration_delivery.subprocess, 'check_output', side_effect=[base, tree, commit])):
-            migration_delivery.advance(work, base, staging)
-        checked.assert_called_once_with(work, base, staging)
-        self.assertEqual(remote.call_args_list[0].args[0][-4:], ['fetch', '--depth=1', 'origin', 'native-reference'])
-        self.assertEqual(remote.call_args_list[1].args[0][-3:], ['push', 'origin', f'{commit}:refs/heads/native-reference'])
 
     def test_tracking_database_gzip_round_trips_deterministically(self):
         with tempfile.TemporaryDirectory() as temporary:

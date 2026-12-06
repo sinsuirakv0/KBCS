@@ -6,3 +6,9 @@
 /ui/tests/** -linguist-detectable
 /native/kbcs-core/src/*.inc linguist-language=C++
 /ui/vendor/** linguist-vendored
+
+# 生成済みの閲覧資料はGitHubの差分を折りたたみ、ソースアーカイブから省く。
+/research/reference export-ignore
+/research/comparisons export-ignore
+/research/reference/** linguist-generated
+/research/comparisons/** linguist-generated
