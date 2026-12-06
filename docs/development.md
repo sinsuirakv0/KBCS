@@ -70,7 +70,7 @@ DBの既定保存先は `%LOCALAPPDATA%/KBCS`。`--data-dir` または `KBCS_DAT
 
 ## 構成と資料
 
-GitHubの言語集計はアプリのソースを対象にし、ビルドや検証の補助スクリプトは `.gitattributes` で集計対象外にする。C++から取り込む `.inc` はC++に分類する。ソースZIP・tarにはビルドに使うソースと付属文書を収録し、生成済みの関数・比較ページはGitHubで案内する。[関数資料](https://github.com/sinsuirakv0/KBCS/tree/main/research/reference) · [比較資料](https://github.com/sinsuirakv0/KBCS/tree/main/research/comparisons)
+GitHubの言語集計はアプリのソースを対象にし、ビルドや検証の補助スクリプトは `.gitattributes` で集計対象外にする。C++から取り込む `.inc` はC++に分類する。`main` はビルドに使うソースと付属文書の公開先。`native-reference` は生成済み解析資料の公開先。[関数資料](https://github.com/sinsuirakv0/KBCS/tree/native-reference/research/reference) · [比較資料](https://github.com/sinsuirakv0/KBCS/tree/native-reference/research/comparisons)
 
 |場所|役割|
 |---|---|

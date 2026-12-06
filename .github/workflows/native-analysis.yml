@@ -31,7 +31,7 @@ on:
         type: string
         default: ci-v1
       publish_reference:
-        description: 'Replace the published reference for this version and ABI on main'
+        description: 'Replace the published reference for this version and ABI on native-reference'
         type: boolean
         default: true
       migration_branch:
@@ -43,7 +43,7 @@ on:
         type: string
         default: ''
       migration_base:
-        description: 'Pinned main commit for an ordered, automatically promoted v3 migration'
+        description: 'Pinned native-reference commit for an ordered, automatically promoted v3 migration'
         type: string
         default: ''
   repository_dispatch:
@@ -104,9 +104,13 @@ jobs:
               exit 1
             fi
           fi
-          if [[ -n "$MIGRATION_BASE" && "$MIGRATION_BASE" != "$GITHUB_SHA" ]]; then
-            echo 'The main revision differs from the pinned migration base' >&2
-            exit 1
+          if [[ -n "$MIGRATION_BASE" ]]; then
+            [[ "$MIGRATION_BASE" =~ ^[0-9a-f]{40}$ ]]
+            published="$(python3 -c 'import os; from indexer.upstream import reference_head; print(reference_head(os.environ["GITHUB_REPOSITORY"]))')"
+            if [[ "$MIGRATION_BASE" != "$published" ]]; then
+              echo 'The reference branch differs from the pinned migration base' >&2
+              exit 1
+            fi
           fi
           if [[ -n "$REQUESTED_CHECKPOINT" ]]; then
             [[ "$REQUESTED_CHECKPOINT" =~ ^native-analysis-[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9_-]+-[a-f0-9]{16}$ ]]

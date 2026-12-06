@@ -22,6 +22,7 @@ from indexer.complete import build_reference
 from indexer.network import ATTEMPTS, download_asset, gh, gh_json as api, http_status, retry, transient
 from indexer.run import headless, locked
 from indexer.store import LOCAL, configure_output, digest, import_index, read_json, sync_results, write_json
+from indexer.upstream import REFERENCE_BRANCH
 
 REPO = 'sinsuirakv0/KBCS'
 RESEARCH = Path(__file__).resolve().parents[1]
@@ -329,7 +330,7 @@ def ensure_release(tag, version, revision):
     retry(create, 'Create checkpoint Release')
 
 
-def reference_worktree(revision, branch='main'):
+def reference_worktree(revision, branch=REFERENCE_BRANCH):
     public_only()
     # 公開先の最新コミットから隔離worktreeを作る。
     git_remote(['git', 'fetch', '--depth=1', 'origin', branch])
@@ -338,7 +339,7 @@ def reference_worktree(revision, branch='main'):
     return work
 
 
-def publish_worktree(work, message, paths=('research/reference',), *, branch='main'):
+def publish_worktree(work, message, paths=('research/reference',), *, branch=REFERENCE_BRANCH):
     public_only()
     subprocess.run(['git', '-C', str(work), 'add', '--', *paths], check=True)
     diff = subprocess.run(['git', '-C', str(work), 'diff', '--cached', '--quiet', '--', *paths])

@@ -1,17 +1,16 @@
 import json
-import os
 import re
 import subprocess
 
 from indexer.ci import REPO, git_remote
-from indexer.network import gh, gh_json
+from indexer.network import gh
 from indexer.tracking_migration import migration, resume
-from indexer.upstream import ABI, LIBRARY
+from indexer.upstream import ABI, LIBRARY, REFERENCE_BRANCH, reference_head
 
 
 def checked_plan(work, base, branch):
-    if not re.fullmatch('[0-9a-f]{40}', base) or base != os.environ.get('GITHUB_SHA'):
-        raise ValueError('The workflow must run at the pinned migration base')
+    if not re.fullmatch('[0-9a-f]{40}', base) or base != reference_head(REPO):
+        raise ValueError('The reference branch advanced during migration; plan again from the new base')
     plan = migration(work, ABI, LIBRARY, base=base)
     if plan['branch'] != branch:
         raise ValueError('The published source inventory differs from the migration plan')
@@ -33,8 +32,6 @@ def check_step(work, base, branch, tag, expected):
 
 def advance(work, base, branch):
     plan = resume(work, checked_plan(work, base, branch))
-    if gh_json(f'repos/{REPO}/git/ref/heads/main')['object']['sha'] != base:
-        raise ValueError('Main advanced during migration; retain staging and plan again from the new base')
     next_step = next((step for step in plan['steps'] if not step['complete']), None)
     if next_step is not None:
         inputs = next_step['inputs'] | {'migration_base': base}
@@ -47,6 +44,9 @@ def advance(work, base, branch):
 
     # 全版の検証済みツリーを一つのコミットとして公開する。公開資料以外の差分は拒否する。
     git = ['git', '-C', str(work)]
+    git_remote([*git, 'fetch', '--depth=1', 'origin', REFERENCE_BRANCH])
+    if subprocess.check_output([*git, 'rev-parse', 'FETCH_HEAD'], text=True).strip() != base:
+        raise ValueError('The reference branch advanced before migration publication')
     subprocess.run([*git, 'diff', '--quiet', base, 'HEAD', '--', '.',
                     ':(exclude)research/reference/**', ':(exclude)research/comparisons/**'], check=True)
     tree = subprocess.check_output([*git, 'rev-parse', 'HEAD^{tree}'], text=True).strip()
@@ -55,5 +55,5 @@ def advance(work, base, branch):
                                       'commit-tree', tree, '-p', base, '-m', 'Publish v3 native references for all saved versions [skip ci]'],
                                      text=True).strip()
     gh('auth', 'setup-git')
-    git_remote([*git, '-c', 'pack.threads=1', 'push', 'origin', f'{commit}:refs/heads/main'])
+    git_remote([*git, '-c', 'pack.threads=1', 'push', 'origin', f'{commit}:refs/heads/{REFERENCE_BRANCH}'])
     print(f'Published all {len(plan["steps"])} verified versions in {commit}', flush=True)

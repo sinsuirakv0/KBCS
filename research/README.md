@@ -14,7 +14,7 @@ Actionsは新しいJP版の資料を作り、同じABIの前後の公開版を�
 
 ## 閲覧用の関数資料を作る
 
-[版別の公開資料](reference/README.md)から、ゲーム版・ABIを選んで関数ページを開けます。[隣接版の比較資料](comparisons/README.md)には、現在の関数ページが参照する比較区間を掲載します。
+`native-reference` ブランチの[版別の公開資料](https://github.com/sinsuirakv0/KBCS/blob/native-reference/research/reference/README.md)から、ゲーム版・ABIを選んで関数ページを開けます。[隣接版の比較資料](https://github.com/sinsuirakv0/KBCS/blob/native-reference/research/comparisons/README.md)には、現在の関数ページが参照する比較区間を掲載します。
 
 [出典・生成・プレビュー・比較リンク・再実行の手順](indexer/docs/native-reference.md)を参照してください。
 
