@@ -1,7 +1,7 @@
 import {loadStageDatabase} from '../../shared/game/stages.js';
 import {loadStageScene,prepareStagePaint} from '../stages/native-media.js';
 
-// 戦闘内部10刻みを描画1、4刻みを図鑑の距離1として扱う。味方の前方は左。
+// 戦闘内部10刻みを描画1、4刻みを図鑑の距離1として扱う。
 const pixelsPerDistance=.4,stageCenter=10000,twoRowPlayfieldHeight=449;
 const originColor='#f1f6ff',receive='#83e3ef',castle='#fbce79',hurtColor='#f3a6e7';
 const hitColors=['#7bbcff','#ff9e71','#d4a3fa'];
@@ -14,7 +14,6 @@ const laterEffectColors=[
 const totalColor='#f4f8ff';
 const hitDashes=[[],[7,4],[2,5]];
 const fmt=new Intl.NumberFormat('ja',{maximumFractionDigits:2});
-const distance=value=>fmt.format((-value/4)||0);
 const guideLabelOffset=13;
 const axisDrop=6,guideFootroom=axisDrop+guideLabelOffset+20;
 const afterglowFrames=5;
@@ -65,7 +64,8 @@ export function actionProjection(width,height,camera,groundY,stageY){
   };
 }
 
-export function createUnitActionOverlays(panel,schedule){
+export function createUnitActionOverlays(panel,schedule,forward){
+  const distance=value=>fmt.format((forward*value/4)||0);
   const sheet=panel.querySelector('[data-action-overlay]');
   const menu=panel.querySelector('[data-action-stage]'),guideLegend=panel.querySelector('[data-action-guide-legend]');
   const damageLegend=panel.querySelector('[data-action-damage-legend]'),damageTitle=panel.querySelector('[data-action-damage-title]');
@@ -171,8 +171,8 @@ export function createUnitActionOverlays(panel,schedule){
     const guides=[];
     if(show('origin'))guides.push({name:'原点',color:originColor,raw:0});
     if(show('sense')&&geometry){
-      guides.push({name:'感知',color:receive,raw:-geometry.range});
-      if(geometry.castleRange!==geometry.range)guides.push({name:'城感知',color:castle,raw:-geometry.castleRange});
+      guides.push({name:'感知',color:receive,raw:forward*geometry.range});
+      if(geometry.castleRange!==geometry.range)guides.push({name:'城感知',color:castle,raw:forward*geometry.castleRange});
     }
     return guides;
   }
@@ -386,11 +386,13 @@ export function createUnitActionOverlays(panel,schedule){
       }
     }
     if(ruler){
-      const step=rulerStep(view.zoom),low=(origin-width)/(pixelsPerDistance*view.zoom),high=origin/(pixelsPerDistance*view.zoom);
+      const step=rulerStep(view.zoom),scale=forward/(pixelsPerDistance*view.zoom);
+      const start=-origin*scale,end=(width-origin)*scale;
+      const low=Math.min(start,end),high=Math.max(start,end);
       ctx.fillStyle='#a8bfdc';ctx.fillRect(0,baseline,width,1);
       ctx.textAlign='center';
       for(let value=Math.ceil(low/step)*step;value<=high;value+=step){
-        const at=pos(-value*4);
+        const at=pos(forward*value*4);
         ctx.fillRect(at,baseline,1,5);
         if(at>20&&at<width-20)ctx.fillText(fmt.format(value||0),at,baseline+17);
       }
@@ -432,7 +434,7 @@ export function createUnitActionOverlays(panel,schedule){
 
   function distances(geometry,rows,offset,distribution,hurtRange){
     const values=[];
-    if(show('sense')&&geometry)values.push(offset-geometry.range/10,offset-geometry.castleRange/10);
+    if(show('sense')&&geometry)values.push(offset+forward*geometry.range/10,offset+forward*geometry.castleRange/10);
     if((show('ranges')||show('hit'))&&geometry)for(const [a,b] of geometry.ranges.slice(0,geometry.hitCount))values.push(offset+a/10,offset+b/10);
     if(show('secondary'))for(const row of rows)for(const band of row.bands)values.push(offset+band.left/10,offset+band.right/10);
     const {sections}=distribution;

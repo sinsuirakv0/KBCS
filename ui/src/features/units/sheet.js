@@ -1,4 +1,5 @@
 import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml} from './view.js';
+import {statInfo} from '../../shared/browser/stat-help.js';
 export const unitStatHelp={
   体力:'合計Lv、お宝、にゃんコンボ、本能などを反映した最大体力です。',
   攻撃力:'各段のダメージを合計した攻撃力です。相手の属性に応じる特性はダメージ計算で反映します。',
@@ -15,11 +16,10 @@ export const unitStatHelp={
   攻撃後:'最後の一撃が出てから攻撃モーションが終わるまでの長さです。モーション長 − 最終段の発生で求めます。',
   攻撃待機:'最終段の発生を起点に、再攻撃までの周期の下限を決める値です。bc-eventの待機に合わせ、本能反映後の攻撃間隔から1Fを引きます。',
 };
-const statInfo=label=>'<button class="unit-stat-info" type="button" data-stat-info="'+escapeHtml(label)+'" aria-label="'+escapeHtml(label)+'の説明">i</button>';
 export const unitInformationRow=(label,html,extra=false)=>'<tr'+(extra?' class="unit-extra"':'')+'><th scope="row">'+label+'</th><td colspan="5" class="unit-information">'+html+'</td></tr>';
 const information=unitInformationRow;
 const attackShare=new Intl.NumberFormat('ja-JP',{style:'percent',maximumFractionDigits:1});
-function attackDetails(form,stats,time,detail){
+export function attackDetails(form,stats,time,detail){
   const entries=stats.attacks.map((damage,index)=>{
     const range=form.hitRanges?.[index],ability=form.abilityHits?.[index];
     const share=detail&&stats.attack>0?' ('+attackShare.format(damage/stats.attack)+')':'';

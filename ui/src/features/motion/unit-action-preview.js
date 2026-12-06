@@ -4,6 +4,7 @@ import {continuousPoseClock} from './unit-action-clock.js';
 import {buildDistanceDamage} from './unit-action-damage.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
 import {initializeSceneGestures} from '../stages/scene-controls.js';
+import {mountActionControls} from './unit-action-controls.js';
 
 const effects=[
   ['wave','波動','skill_wave_attack'],
@@ -22,23 +23,26 @@ async function request(path,body){
   return result;
 }
 
-export function createUnitActionPreview(panel,read){
+export function createUnitActionPreview(panel,read,kind='unit'){
+  mountActionControls(panel,kind);
+  const forward=kind==='enemy'?1:-1;
+  const effectId=index=>effects[index][2]+(kind==='enemy'?'_e':'');
   const el=key=>panel.querySelector('[data-action-'+key+']');
   const canvas=el('sprite'),modeButtons=[...panel.querySelectorAll('[data-action-mode]')];
   const options=el('options'),slider=el('frame'),play=el('play'),status=el('status');
   const projects=new Map(),effectProjects=new Map(),enabled=new Set(effects.map(([key])=>key));
-  const geometryKey=({key,form,profile})=>JSON.stringify([key,form.index,profile.stats.level]);
+  const geometryKey=({id,key,form,level})=>JSON.stringify([id,key,form.index,level]);
   let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution;
   let mode='01',frame=0,duration=1,offset=0,poseClock=0,playing=false,loadVersion=0,updateTimer;
   let camera={zoom:1,center:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
-  const overlays=createUnitActionOverlays(panel,schedulePaint);
+  const overlays=createUnitActionOverlays(panel,schedulePaint,forward);
 
   function project(kind,id,form=0){
     const query=new URLSearchParams({kind,id,form}),key=query.toString();
     if(!projects.has(key))projects.set(key,request('/api/motion?'+query)
       .then(data=>decodeMotionProject(data.body,new Map(data.files.map(file=>[file.path,file])),{kind,id,form,battle:true,packed:true}))
       .then(asset=>{
-        asset.poseBatchSize=kind==='unit'?32:16;
+        asset.poseBatchSize=kind==='effect'?16:32;
         asset.poseBatchLimit=Math.max(12,Math.min(60,Math.floor(96000/Math.max(1,asset.model.parts.length*asset.poseBatchSize))));
         if(kind==='effect')effectProjects.set(id,asset);
         asset.clocks=Object.fromEntries(['00','01'].filter(clip=>asset.motions[clip]).map(clip=>[clip,continuousPoseClock(asset.motions[clip])]));
@@ -53,7 +57,7 @@ export function createUnitActionPreview(panel,read){
     const record={key};
     infoRequest=record;
     record.promise=Promise.all([
-      project('unit',data.unitId,data.form.index),
+      project(kind,data.id,data.form.index),
       data.attack({seed:1,effects:0,geometryOnly:true}),
     ]).then(([body,result])=>({body,...result})).catch(error=>{
       if(infoRequest===record)infoRequest=null;
@@ -89,7 +93,7 @@ export function createUnitActionPreview(panel,read){
     const record={key,seed:reuseSeed??seedValue()};
     record.promise=Promise.all([prepared(data),data.attack({seed:record.seed,effects:mask})]).then(async ([preparedInfo,result])=>{
       const kinds=[...new Set(result.frames.flatMap(row=>row.effects.map(effect=>effect.kind)))];
-      await Promise.all(kinds.map(index=>project('effect',effects[index][2]).then(asset=>
+      await Promise.all(kinds.map(index=>project('effect',effectId(index)).then(asset=>
         Promise.all(asset.animations.map(clip=>nativePackets(asset,clip.key,0))))));
       await nativePackets(preparedInfo.body,'02',0);
       return record.value={frames:result.frames,seed:record.seed};
@@ -166,7 +170,7 @@ export function createUnitActionPreview(panel,read){
   const movement=()=>info?.geometry.movePerFrame/10||0;
   function poseOffset(clip,at){
     if(clip==='00')return movement()*at;
-    if(clip==='03')return kb?.[at]?.x??0;
+    if(clip==='03')return -forward*(kb?.[at]?.x??0);
     return 0;
   }
 
@@ -193,7 +197,7 @@ export function createUnitActionPreview(panel,read){
       const row=mode==='02'?attackFrames[frame]:null,pose=bodyPose(frame);
       const instances=[{...pose,project:asset}];
       for(const effect of row?.effects??[]){
-        const projectAsset=effectProjects.get(effects[effect.kind][2]);
+        const projectAsset=effectProjects.get(effectId(effect.kind));
         instances.push({...effect,project:projectAsset,clip:projectAsset.animations[effect.phase].key,x:pose.x+effect.x});
       }
       const pending=[];
@@ -243,7 +247,7 @@ export function createUnitActionPreview(panel,read){
       for(const {positions} of packets)positions.forEach((value,index)=>{
         if(index%2)ys.push(value+pose.y);else xs.push(value+pose.x);
       });
-      if(mode==='03')xs.push(offset,offset+kb.at(-1).x);
+      if(mode==='03')xs.push(offset,offset+poseOffset('03',kb.length-1));
       for(const row of attackFrames)for(const effect of row.effects){
         xs.push(pose.x+effect.x-65,pose.x+effect.x+65);
         ys.push(effect.y-110,effect.y+20);
@@ -391,7 +395,7 @@ export function createUnitActionPreview(panel,read){
     const data=read();
     if(!panel.open||!data)return;
     el('name').textContent=data.form.name;
-    selectEffects(data.profile.form.abilities);
+    selectEffects(data.abilities);
     const key=geometryKey(data);
     if(key===infoKey)return;
     infoKey=key;

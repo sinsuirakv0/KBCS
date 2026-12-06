@@ -14,9 +14,11 @@ for name,key in [('compile.mjs','compilerSha256'),('castles.mjs','castlesSha256'
         raise SystemExit('敵の解釈元が変更されています。enemy-fields.jsonとRust変換器を確認してください。')
 if hashlib.sha256((lab/'icons.mjs').read_bytes()).hexdigest()!=enemy_definitions['iconsSha256']:
     raise SystemExit('特性アイコンの対応元が変更されています。property-icons.jsonを確認してください。')
-queue=['src/app/main.js','src/features/units/search.js','src/features/units/growth.js','src/features/units/combo-builder.js','src/features/enemies/search.js','src/features/enemies/detail.js','src/features/enemies/style.css','src/shared/ui/site.css','src/features/units/style.css','src/features/stages/search.js','src/features/stages/view.js','src/features/stages/style.css']
-# ステージDBと表示基盤はKBCS側で保守し、上流由来の依存だけ同期する。
+queue=['src/app/main.js','src/features/units/search.js','src/features/units/combo-builder.js','src/features/enemies/search.js','src/features/enemies/style.css','src/shared/ui/site.css','src/features/units/style.css','src/features/stages/search.js','src/features/stages/view.js','src/features/stages/style.css']
+# 詳細画面・ステージDB・表示基盤はKBCS側で保守し、上流由来の依存だけ同期する。
 local_ui_files={'src/features/stages/'+name for name in ['search.js','view.js','model.js','style.css']}
+local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style.css'])
+local_ui_files.update('src/features/units/'+name for name in ['growth.js','style.css','view.js'])
 local_ui_files.update('src/shared/ui/'+name for name in ['data-sheet.js','data-sheet.css','display-settings.js','display-editor.js','display-editor.css'])
 local_ui_files.update('src/shared/browser/'+name for name in ['capture.js','session-id.js'])
 local_dependencies={'simulation-profile.js','simulation-store.js','effect-support.js'}
@@ -30,7 +32,7 @@ def replace_once(text,old,new):
     return text.replace(old,new,1)
 
 def adapt_page_state(name,text):
-    pages={'src/features/units/search.js':'unit-search','src/features/enemies/search.js':'enemy-search','src/features/enemies/detail.js':'enemy-detail'}
+    pages={'src/features/units/search.js':'unit-search','src/features/enemies/search.js':'enemy-search'}
     page=pages.get(name)
     if not page:return text
     text='import {readPageParams,writePageParams,clearPageParams,bindDetailNavigation} from "/native-state.js";\n'+text
@@ -51,15 +53,6 @@ bindDetailNavigation('unit-detail','/pages/unit-detail/',()=>{
         text=replace_once(text,"  const url=location.pathname+(query.size?'?'+query:'');history.replaceState(null,'',url);\n  try{sessionStorage.setItem('kbc-enemy-search-url',url);}catch{}",'  writePageParams("enemy-search",query);')
         text=replace_once(text,"element('enemy-reset').addEventListener('click',()=>{location.href='/pages/tunit-search/';});","element('enemy-reset').addEventListener('click',()=>{clearPageParams('enemy-search');location.href='/pages/tunit-search/';});")
         text+="\nbindDetailNavigation('enemy-detail','/pages/tunit-detail/',()=>writeEnemySettings(new URLSearchParams(),state));\n"
-    else:
-        text=replace_once(text,"import {copyText} from '../../shared/browser/clipboard.js';\n",'')
-        text=replace_once(text,"  history.replaceState(null,'',location.pathname+'?'+query);",'  writePageParams("enemy-detail",query);')
-        text=re.sub(r"^  element\('enemy-source'\)\.href=.*\n",'',text,flags=re.M)
-        text=re.sub(r"^  try \{const url=sessionStorage.getItem\('kbc-enemy-search-url'\).*\n",'',text,flags=re.M)
-        text=replace_once(text,"element('enemy-copy').disabled=false;",'')
-        text=replace_once(text,"initializeGameSettings(element('enemy-copy').parentElement,","initializeGameSettings(element('enemy-version').parentElement,")
-        text=re.sub(r"\nelement\('enemy-copy'\)\.addEventListener\('click',async\(\)=>\{.*?\n\}\);\n",'\n',text,flags=re.S)
-        text+="\nbindDetailNavigation('enemy-detail','/pages/tunit-detail/',target=>writeEnemySettings(new URLSearchParams(),!comparison.same&&Number(target.searchParams.get('id'))===comparison.id?comparison.settings:settings));\n"
     return text
 
 def relative_dependencies(text):
@@ -67,8 +60,8 @@ def relative_dependencies(text):
     return (dependency for dependency in dependencies if dependency.startswith('.'))
 
 while queue:
-    if queue[0] in ('src/features/units/growth.js','src/shared/browser/level-control.js'):
-        # キャラ詳細の成長グラフとレベル操作はKBCSで保守する。
+    if queue[0]=='src/shared/browser/level-control.js':
+        # キャラ詳細のレベル操作はKBCSで保守する。
         queue.pop(0)
         continue
     name=queue.pop()
@@ -77,7 +70,8 @@ while queue:
     if name in local_ui_files:
         path=output/name
         for dependency in relative_dependencies(path.read_text(encoding='utf-8-sig')):
-            queue.append((path.parent/dependency).resolve().relative_to(output.resolve()).as_posix())
+            name_in_source=(path.parent/dependency).resolve().relative_to(output.resolve()).as_posix()
+            if (source/name_in_source).is_file():queue.append(name_in_source)
         continue
     path=source/name
     original=path.read_text(encoding='utf-8-sig')
@@ -105,14 +99,6 @@ export async function loadStageMap(database,key){return database.stages.filter(s
         text=text.replace("import url from 'virtual:kbc-enemy-data';",'const url="/api/enemies";')
         text=re.sub(r"import (\w+) from '([^']+\.png)';",lambda match:'const '+match[1]+'="/icons/enemies/'+Path(match[2]).name+'";',text)
     if name=='src/shared/browser/capture.js':text=text.replace("import('html2canvas')","import('/vendor/html2canvas.js')")
-    if name=='src/features/enemies/view.js':
-        start=text.index("  html+='<label>会計力 Lv");end=text.index("  for(const [key,label]",start)
-        text=text[:start]+text[end:]
-        start=text.index('export function enemyConditionControls(');end=text.index('export function enemyComparisonHtml',start)
-        controls=text[start:end]
-        controls=replace_once(controls,"  return '<div class=\"db-toolbar\">'+html+", "  return html?'<div class=\"db-toolbar\">'+html+")
-        controls=replace_once(controls,"ではありません。</p>';","ではありません。</p>':'';")
-        text=text[:start]+controls+text[end:]
     if name=='src/shared/game/game-settings.js':
         text=replace_once(text,'export function researchReduction(settings) {','export function researchReduction(settings) {\n  if(Number.isFinite(settings.researchReductionOverride))return settings.researchReductionOverride;')
         text=replace_once(text,'(includeTreasure ? .005*accountingTreasure : 0)','(includeTreasure ? (settings.accountingTreasureBonus??.005*accountingTreasure) : 0)')
@@ -135,9 +121,6 @@ export async function loadStageMap(database,key){return database.stages.filter(s
         text=replace_once(text,'talent.values.at(-1)[0]','talent.values.at(-1)?.[0]')
     if name=='src/shared/game/database-view.js':
         text=replace_once(text,'export function abilityText(ability, seconds) {',"export function abilityText(ability, seconds) {\n  if(ability.support==='unsupported')return `${ability.label} ／ 原本値 ${ability.value}`;")
-    if name=='src/features/units/growth.js':
-        text=replace_once(text,'current.settings.attackTreasure,current.options.talents','current.settings.attackTreasure,current.settings.healthTreasureBonus,current.settings.attackTreasureBonus,current.options.combos,current.options.talents')
-        text=replace_once(text,'属性倍率・コンボ・本能玉は含みません。','発動中の体力・攻撃力コンボを含みます。属性倍率・本能玉は含みません。')
     if name=='src/shared/game/unit-stats.js':
         text='import {inheritSimulationSettings} from "../../../simulation-profile.js";\n'+text
         text=replace_once(text,'  return value;','  return inheritSimulationSettings(value,defaults);')
@@ -166,13 +149,6 @@ export async function loadStageMap(database,key){return database.stages.filter(s
         for event in ['input','change']:
             text=replace_once(text,"element('enemy-filters').addEventListener('"+event+"',update);","document.addEventListener('"+event+"',event=>{if(event.target.form===element('enemy-filters'))update();});")
         text+="\nwindow.addEventListener('kbcs:simulation-change',event=>{Object.assign(state,event.detail);for(const key of ['alien','starred'])element('enemy-'+key).value=state[key];if(database)update();});\n"
-    if name=='src/features/enemies/detail.js':
-        text=replace_once(text,"settings:{...defaultEnemySettings}","settings:readEnemySettings(new URLSearchParams(),readGameSettings())")
-        text=replace_once(text,"  for(const key of ['health','attack'])element('enemy-'+key).value=settings[key];", "  for(const key of ['health','attack'])element('enemy-'+key).value=settings[key];\n  if(settings.nativeCrown!==100){const rate=document.createElement('span');rate.className='db-meta';rate.textContent='冠倍率 '+settings.nativeCrown+'%';element('enemy-attack').closest('.db-toolbar').append(rate);}")
-        text=replace_once(text,'readEnemySettings(new URLSearchParams(value.settings||{}))','readEnemySettings(new URLSearchParams(value.settings||{}),readGameSettings())')
-        text=text.replace("element('enemy-content').addEventListener(","element('workspace-body').addEventListener(")
-        text=text.replace("  if(event.target.id==='enemy-compare-query')return;","  if(event.target.id==='enemy-compare-query'||event.target.closest('.simulation-settings'))return;")
-        text+="\nwindow.addEventListener('kbcs:simulation-change',event=>{Object.assign(settings,event.detail);Object.assign(comparison.settings,event.detail);if(enemy){element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');renderPeerControls();render();}});\n"
     # ブラウザのネイティブES modulesで扱えるようCSSはHTML側から読む。
     if name.endswith('.js'):text=re.sub(r'import\s+["\'][^"\']+\.css["\'];?\s*','',text)
     for dependency in relative_dependencies(text):
@@ -186,13 +162,10 @@ html=(source/'pages/unit-search/index.html').read_text(encoding='utf-8-sig').rep
 # 表示用説明は元Webと同じ内容に限定し、展開時だけ表示する。
 html=html.replace('<p id="unit-search-calculation-note"','<details class="unit-related"><summary>計算条件の注記</summary><p id="unit-search-calculation-note"').replace('研究力「最大」はLv30・お宝300%。</p>','研究力「最大」はLv30・お宝300%。</p></details>')
 save('pages/unit-search/index.html',html)
-for page,title in [('tunit-search','敵検索'),('tunit-detail','敵詳細')]:
-    enemy_head=head.replace('<link rel="stylesheet" href="/native.css">','<link rel="stylesheet" href="/src/features/enemies/style.css"><link rel="stylesheet" href="/native.css">')
-    html=(source/('pages/'+page+'/index.html')).read_text(encoding='utf-8-sig').replace('<!-- site:head -->',enemy_head).replace('<!-- site:header -->',header).replace('<!-- site:title-hidden -->','<h1 class="visually-hidden">'+title+'</h1>').replace('<!-- site:footer -->','')
-    html=re.sub(r'<button id="enemy-copy"[^>]*>.*?</button>','',html)
-    html=re.sub(r'\s*<div class="unit-source">.*?</div>','',html)
-    html=html.replace('お宝・施設は共通設定を使い、共有リンクの条件を優先します。','お宝・施設は共通設定を使います。')
-    save('pages/'+page+'/index.html',html)
+enemy_head=head.replace('<link rel="stylesheet" href="/native.css">','<link rel="stylesheet" href="/src/features/enemies/style.css"><link rel="stylesheet" href="/native.css">')
+html=(source/'pages/tunit-search/index.html').read_text(encoding='utf-8-sig').replace('<!-- site:head -->',enemy_head).replace('<!-- site:header -->',header).replace('<!-- site:title-hidden -->','<h1 class="visually-hidden">敵検索</h1>').replace('<!-- site:footer -->','')
+html=re.sub(r'\s*<div class="unit-source">.*?</div>','',html)
+save('pages/tunit-search/index.html',html)
 for name in ['crown-on.png','crown-off.png']:
     path=source/'icons/stages'/name
     target=output/'icons/stages'/name;target.parent.mkdir(parents=True,exist_ok=True);target.write_bytes(path.read_bytes())

@@ -1,18 +1,41 @@
 @import "../../shared/ui/game-database.css";
-.enemy-money-base { display:block; white-space:normal; font-size:var(--font-size-small); }
 #enemy-table .unit-properties-column, #enemy-table .enemy-attributes-column { min-width:60px; }
-.enemy-hit-table { width:100%; border-collapse:collapse; }
-.enemy-hit-table th,.enemy-hit-table td { padding:2px 4px; height:auto; text-align:right; }
-.enemy-hit-table th:first-child { text-align:left; }
+#enemy-content { container-type:inline-size; }
+.enemy-multipliers, #enemy-sheet-output { max-inline-size:52rem; }
+.enemy-multipliers { padding:5px; margin-bottom:0; border:1px solid var(--color-border); border-bottom:0; }
+.enemy-multipliers input[type="number"] { width:9ch; }
+.enemy-sheet > tbody > tr > th { width:8em; }
+.enemy-sheet > tbody > tr > .enemy-primary-cell { padding:0; }
+.enemy-primary { display:grid; grid-template-columns:minmax(100px,.65fr) repeat(2,minmax(0,1fr)); }
+.enemy-primary-portrait { display:grid; align-content:center; justify-items:center; gap:8px; padding:6px; }
+.enemy-primary-portrait .unit-ability-list { justify-content:center; }
+.enemy-stat-block { width:100%; }
+.enemy-stat-block > tbody > tr > th { width:8em; white-space:nowrap; }
+.enemy-stat-block > tbody > tr > td { text-align:right; overflow-wrap:anywhere; }
+.enemy-stat-block > tbody > tr:first-child > * { border-top:0; }
+.enemy-stat-block > tbody > tr:last-child > * { border-bottom:0; }
+.enemy-stat-block > tbody > tr > td:last-child { border-right:0; }
+.enemy-calculation { margin:4px 0; }
+.enemy-calculation > div { display:grid; grid-template-columns:6em minmax(0,1fr); padding:4px 0; border-top:1px solid var(--color-border); }
+.enemy-calculation dd { margin:0; }
 .enemy-settings-note { margin:3px 0; }
 #enemy-compare-controls { margin-top:5px; }
 #enemy-compare-id { max-width:100%; min-width:150px; }
-.unit-lab-tabs { display:flex; margin-bottom:5px; border-bottom:1px solid var(--color-border); }
-.unit-lab-tabs button { border:0; border-radius:0; background:none; font-size:var(--font-size-tab); }
-.unit-lab-tabs button+button { border-left:1px solid var(--color-border); }
-.unit-lab-tabs [aria-selected="true"] { color:var(--color-accent); background:var(--color-control); }
+.enemy-comparison-scroll { max-block-size:330px; overflow:auto; scrollbar-gutter:stable; }
 .enemy-compare-table th,.enemy-compare-table td { white-space:normal; }
 .enemy-compare-table th:first-child { width:70px; text-align:left; }
+.enemy-compare-table thead th { position:sticky; top:0; }
+#enemy-source-text { white-space:pre-wrap; overflow-wrap:anywhere; }
+@container (max-width:565px) {
+  .enemy-primary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .enemy-primary-portrait { grid-column:1/-1; grid-auto-flow:column; justify-content:start; align-items:center; border-bottom:1px solid var(--color-border); }
+  .enemy-stat-block:first-of-type > tbody > tr > th { border-left:0; }
+}
+@container (max-width:405px) {
+  .enemy-primary { grid-template-columns:minmax(0,1fr); }
+  .enemy-stat-block:nth-of-type(2) > tbody > tr:first-child > * { border-top:1px solid var(--color-border); }
+  .enemy-stat-block > tbody > tr > th { border-left:0; }
+}
 .enemy-chart { display:block; width:100%; max-width:360px; margin:4px auto; }
 .enemy-chart text { fill:var(--color-text); font-size:var(--font-size-body); }
 .enemy-chart .grid { fill:none; stroke:var(--color-border); }

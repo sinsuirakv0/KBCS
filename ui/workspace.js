@@ -142,9 +142,8 @@ export function initializeWorkspace(){
     move('#unit-capture-status',information);
   }else if(page==='tunit-detail'){
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','敵詳細の項目');left.content.append(outline);
-    addOutline(outline,'enemy-sheet-output','ステータス');addOutline(outline,'enemy-comparison','条件・比較');
-    move('#enemy-content > .db-toolbar',settingsGroup);
-    const conditions=element('enemy-condition-controls')?.closest('fieldset');if(conditions)settingsGroup.append(conditions);
+    for(const [id,label] of [['enemy-sheet-output','ステータス'],['enemy-action-panel','キャラクター解析'],['enemy-growth-panel','倍率と体力・攻撃力'],['enemy-comparison','敵比較'],['enemy-source-panel','元データ']])addOutline(outline,id,label);
+    move('#enemy-detail-settings',settingsGroup);
     move('#enemy-capture-status',information);
   }
   for(const panel of [left.panel,right.panel]){const label=panel.querySelector('h2').textContent;panel.setAttribute('aria-label',label);panel.querySelector('.workspace-close').setAttribute('aria-label',label+'を閉じる');}

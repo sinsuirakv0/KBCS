@@ -8,6 +8,7 @@ import {createUnitDetailEquipment} from './unit-detail-equipment.js';
 import {createLevelControl} from './src/shared/browser/level-control.js';
 import {createDamageCalculator} from './damage-calculator.js';
 import {createUnitActionPreview} from './src/features/motion/unit-action-preview.js';
+import {bindStatHelp} from './src/shared/browser/stat-help.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
 import {comparisonHtml} from './src/features/units/view.js';
 import {stageDetailUrl} from './src/features/stages/model.js';
@@ -32,19 +33,7 @@ const restore=key=>{try{const value=JSON.parse(params.get(key)||'{}');return val
 const restored={...restore('calc'),...restore('display')};
 const orbs={orbs:[]};
 
-const statDialog=document.createElement('dialog');
-statDialog.className='db-dialog unit-stat-dialog';
-statDialog.setAttribute('aria-labelledby','unit-stat-dialog-title');
-statDialog.innerHTML='<form method="dialog"><h2 id="unit-stat-dialog-title"></h2><p></p><button>閉じる</button></form>';
-document.body.append(statDialog);
-element('unit-form-sheets').addEventListener('click',event=>{
-  const button=event.target.closest('[data-stat-info]');
-  if(!button)return;
-  const label=button.dataset.statInfo;
-  statDialog.querySelector('h2').textContent=label;
-  statDialog.querySelector('p').textContent=unitStatHelp[label];
-  statDialog.showModal();
-});
+bindStatHelp(element('unit-form-sheets'),unitStatHelp);
 
 function progressionHtml(value){
   const lines=[],description=value.description.trim();
@@ -194,6 +183,14 @@ function raiseTalentLevel(){
 try{
   database=await loadUnitDatabase();unit=database.units.find(unit=>unit.id===Number(params.get('id')||0));if(!unit)throw Error('キャラが見つかりません');
   const selected=unit.forms.find(form=>form.code===params.get('form'))||unit.forms.at(-1);
+  actionPreview=createUnitActionPreview(element('unit-action-panel'),()=>{
+    const calculation=prepared,form=growthForm;
+    const profile=calculation?.calculate(form);
+    return profile&&{
+      id:unit.id,form,level:profile.stats.level,abilities:profile.form.abilities,key:calculation.growthKey,
+      attack:(options,signal)=>calculation.action(form,options,signal),
+    };
+  });
   selectForm(selected);
   calculator=createUnitDetailCalculation(database,unit);
   orbs.orbs=Array.isArray(restored.orbs)?restored.orbs.slice(0,unit.orbSlots).map(id=>Number.isInteger(id)&&id>=0?id:null):[];
@@ -241,13 +238,6 @@ try{
     const peer=database.units.find(value=>value.id===member.id),form=peer?.forms[member.form];
     return form?'<a href="'+escapeHtml(unitDetailUrl(peer,form,settings))+'" title="'+escapeHtml(form.name)+'">'+imageHtml(database,form,40,31)+'<span>'+escapeHtml(form.name)+'・第'+(member.form+1)+'以上</span></a>':'<span>ID '+member.id+'・第'+(member.form+1)+'以上</span>';
   }).join('')+'</div></li>').join('');
-  actionPreview=createUnitActionPreview(element('unit-action-panel'),()=>{
-    const calculation=prepared,form=growthForm;
-    return calculation&&{
-      unitId:unit.id,form,profile:calculation.calculate(form),key:calculation.growthKey,
-      attack:(options,signal)=>calculation.action(form,options,signal),
-    };
-  });
   growthPanel=createUnitGrowth(()=>prepared&&{
     form:growthForm,level:prepared.calculate(growthForm).stats.level,key:prepared.growthKey,
     buildRows:()=>prepared.growth(growthForm),

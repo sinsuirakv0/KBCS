@@ -98,15 +98,15 @@
 .unit-growth-series { fill: none; stroke-width: 2; }
 .unit-growth-current { stroke: var(--color-muted); stroke-dasharray: 4 3; }
 .unit-growth-selected { stroke: var(--color-primary); stroke-opacity: .55; }
-#unit-growth-chart .unit-growth-dot { stroke: var(--color-surface); stroke-width: 1.5; }
-#unit-growth-chart .unit-growth-value rect { fill: var(--color-surface); }
-#unit-growth-chart .unit-growth-value text { fill: inherit; stroke: none; font-weight: 700; }
-#unit-growth-chart .unit-growth-value.series-0 text { fill: var(--color-primary); }
-#unit-growth-chart .unit-growth-value.series-1 text { fill: var(--color-accent); }
-#unit-growth-chart svg { display: block; width: 100%; }
-#unit-growth-chart text { fill: var(--color-text); font-size: var(--font-size-body); }
-#unit-growth-level { width: min(240px,100%); }
-#unit-growth-values .is-selected { background: var(--color-control); }
+:is(#unit-growth-chart,#enemy-growth-chart) .unit-growth-dot { stroke: var(--color-surface); stroke-width: 1.5; }
+:is(#unit-growth-chart,#enemy-growth-chart) .unit-growth-value rect { fill: var(--color-surface); }
+:is(#unit-growth-chart,#enemy-growth-chart) .unit-growth-value text { fill: inherit; stroke: none; font-weight: 700; }
+:is(#unit-growth-chart,#enemy-growth-chart) .unit-growth-value.series-0 text { fill: var(--color-primary); }
+:is(#unit-growth-chart,#enemy-growth-chart) .unit-growth-value.series-1 text { fill: var(--color-accent); }
+:is(#unit-growth-chart,#enemy-growth-chart) svg { display: block; width: 100%; }
+:is(#unit-growth-chart,#enemy-growth-chart) text { fill: var(--color-text); font-size: var(--font-size-body); }
+:is(#unit-growth-level,#enemy-growth-level) { width: min(240px,100%); }
+:is(#unit-growth-values,#enemy-growth-values) .is-selected { background: var(--color-control); }
 @media (max-width:760px) { .unit-settings-layout.is-comparing { grid-template-columns: minmax(0,1fr); } }
 @media (max-width:480px) { .unit-peer-candidates { grid-template-columns: minmax(0,1fr); } .unit-result-toolbar select { max-width: 160px; } }
 

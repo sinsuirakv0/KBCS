@@ -1,29 +1,68 @@
 import {readEnemySettings,writeEnemySettings} from '/native-enemy-statistics.js';
 import {calculateEnemyStats,prepareEnemyStatistics} from '/native-enemy-statistics.js';
-import {readPageParams,writePageParams,clearPageParams,bindDetailNavigation} from "/native-state.js";
+import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {defaultEnemySettings} from '../../shared/game/enemy-stats.js';
-import {escapeHtml} from '../../shared/game/database-view.js';
 import {saveElementImage} from '../../shared/browser/capture.js';
+import {bindStatHelp} from '../../shared/browser/stat-help.js';
+import {createUnitActionPreview} from '../motion/unit-action-preview.js';
+import {createUnitGrowth} from '../units/growth.js';
 import {matchesEnemyQuery} from './model.js';
-import {enemySheetHtml,enemyConditionControls,enemyComparisonHtml,enemyRadarHtml} from './view.js';
+import {enemySheetHtml,enemyConditionControls,enemyComparisonHtml,enemyRadarHtml,enemyStatHelp} from './view.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {compactState} from '../../shared/game/share-state.js';
 
 const element=id=>document.getElementById(id),params=readPageParams("enemy-detail");
-let database,enemy,peer,settings=readEnemySettings(params,readGameSettings()),same=params.get('same')!=='false'&&settings.health===settings.attack;
+let database,enemy,peer,currentSettings,settings=readEnemySettings(params,readGameSettings()),same=params.get('same')!=='false'&&settings.health===settings.attack;
 let comparison={enabled:false,id:null,same:true,settings:readEnemySettings(new URLSearchParams(),readGameSettings())};
 try {
   const value=JSON.parse(params.get('compare')||'null');
   if(value&&Number.isInteger(value.id)&&value.id>=0)comparison={enabled:value.enabled!==false,id:value.id,same:value.same!==false,settings:readEnemySettings(new URLSearchParams(value.settings||{}),readGameSettings())};
 }catch{}
 
-function selectTab(tab) {
-  for(const name of ['settings','results']) {
-    element('enemy-tab-'+name).setAttribute('aria-selected',name===tab?'true':'false');
-    element(name==='settings'?'enemy-settings':'enemy-comparison-results').hidden=name!==tab;
-  }
+async function request(path,options) {
+  const response=await fetch(path,options);
+  const result=await response.json();
+  if(!response.ok)throw Error(result.error||'敵の詳細を読み込めませんでした。');
+  return result;
 }
+
+bindStatHelp(element('enemy-sheet-output'),enemyStatHelp);
+const actionPreview=createUnitActionPreview(element('enemy-action-panel'),()=>{
+  if(!currentSettings)return;
+  const s=currentSettings,id=enemy.id;
+  const payload={
+    id,buildId:database.buildId,rates:[s.health,s.attack,s.nativeCrown].map(Math.trunc),
+    crystals:[s.alien,s.starred,s.god1*10,s.god2*10,s.god3*10].map(Math.trunc),
+    procs:[s.strengthen,s.critical,s.savage].map(Boolean),
+  };
+  return {
+    id,form:{index:0,name:enemy.name},abilities:enemy.abilities,key:JSON.stringify(payload),
+    attack:action=>request('/api/enemy-detail-action',{
+      method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action}),
+    }),
+  };
+},'enemy');
+const growth=createUnitGrowth(()=>{
+  if(!currentSettings)return;
+  const s=currentSettings,{health,attack,seconds,...modifiers}=s;
+  const healthRate=Math.trunc(health),attackRate=Math.trunc(attack),maximum=Math.max(200,healthRate,attackRate);
+  const step=Math.max(5,Math.ceil(maximum/500)*5);
+  const rates=[...new Set([0,healthRate,attackRate,maximum,...Array.from({length:Math.floor(maximum/step)},(_,i)=>(i+1)*step)])].sort((a,b)=>a-b);
+  return {
+    form:{code:String(enemy.id),name:enemy.name},level:healthRate===attackRate?healthRate:null,
+    key:JSON.stringify([rates,modifiers]),
+    async buildRows(){
+      const entries=rates.map(rate=>({enemy,settings:{...s,health:rate,attack:rate}}));
+      await prepareEnemyStatistics(entries);
+      return entries.map(entry=>{
+        const {hp,attack}=calculateEnemyStats(enemy,entry.settings);
+        return {level:entry.settings.health,hp,attack};
+      });
+    },
+  };
+},{prefix:'enemy-growth',axis:'%',note:'体力・攻撃に同じ倍率を適用し、冠・クリスタル・発動条件を表と揃えます。'});
+
 function saveState() {
   const query=writeEnemySettings(new URLSearchParams({id:String(enemy.id)}),settings);
   if(!same)query.set('same','false');
@@ -37,7 +76,7 @@ function saveState() {
 function renderPeerOptions() {
   const query=element('enemy-compare-query').value;
   const candidates=database.enemies.filter(item=>matchesEnemyQuery(item,query)||item.id===comparison.id);
-  element('enemy-compare-id').innerHTML='<option value="">敵を選択</option>'+candidates.map(item=>'<option value="'+item.id+'"'+(item.id===comparison.id?' selected':'')+'>'+item.id+' '+escapeHtml(item.name)+'</option>').join('');
+  element('enemy-compare-id').replaceChildren(new Option('敵を選択',''),...candidates.map(item=>new Option(item.id+' '+item.name,item.id,false,item.id===comparison.id)));
 }
 function renderPeerControls() {
   peer=database.enemies.find(item=>item.id===comparison.id);
@@ -51,19 +90,22 @@ function readConditions(container,target) {
   }
 }
 function renderResults() {
-  const stats=calculateEnemyStats(enemy,settings),entries=[{enemy,settings,stats}];
-  if(comparison.enabled&&peer) {
-    const options={...(comparison.same?settings:comparison.settings),seconds:settings.seconds};
-    entries.push({enemy:peer,settings:options,stats:calculateEnemyStats(peer,options)});
-  }
-  element('enemy-comparison-output').innerHTML='<p>'+entries.map(({enemy},index)=>'<span style="color:var(--color-'+(index?'accent':'primary')+')">'+escapeHtml(enemy.name)+'</span>').join(' / ')+'</p>'+enemyRadarHtml(entries)+enemyComparisonHtml(database,entries,settings.seconds)+'<p class="db-meta">DPSは通常攻撃の合計を使用。波動・烈波・毒撃などの追加ダメージは含みません。</p>';
+  const output=element('enemy-comparison-results');
+  output.hidden=!comparison.enabled||!peer;
+  if(output.hidden)return;
+  const options={...(comparison.same?settings:comparison.settings),seconds:settings.seconds};
+  const entries=[{enemy,settings,stats:calculateEnemyStats(enemy,settings)},{enemy:peer,settings:options,stats:calculateEnemyStats(peer,options)}];
+  element('enemy-comparison-output').innerHTML=enemyComparisonHtml(database,entries,settings.seconds)+
+    '<details><summary>レーダーチャート</summary>'+enemyRadarHtml(entries)+'</details>';
 }
 let revision=0;
 async function render() {
   const current=++revision;try{await prepareEnemyStatistics([{enemy,settings},...(comparison.enabled&&peer?[{enemy:peer,settings:comparison.same?settings:comparison.settings}]:[])]);if(current!==revision)return;}catch(error){if(current===revision)element('enemy-sheet-output').textContent=error.message;return;}
-  element('enemy-sheet-output').innerHTML=enemySheetHtml(database,enemy,calculateEnemyStats(enemy,settings),settings);
+  currentSettings={...settings};
+  element('enemy-sheet-output').innerHTML=enemySheetHtml(database,enemy,calculateEnemyStats(enemy,currentSettings),currentSettings);
+  document.querySelector('[data-capture="enemy-sheet-output"]').disabled=false;
   element('enemy-compare-controls').hidden=!comparison.enabled;element('enemy-compare-conditions').hidden=comparison.same;
-  renderResults();saveState();
+  renderResults();saveState();actionPreview.update();growth.update();
 }
 function update(event) {
   const target=event?.target;
@@ -85,15 +127,16 @@ function initialize() {
   enemy=database.enemies.find(item=>item.id===Number(id));
   if(!enemy)throw Error('ID '+id+'の敵は収録されていません。');
   if(comparison.id!=null&&!database.enemies.some(item=>item.id===comparison.id))comparison={...comparison,id:null,enabled:false};
-  element('enemy-title').textContent=enemy.name+' 敵詳細';document.title=enemy.name+' | KBC';
+  element('enemy-title').textContent=enemy.name+' 敵詳細';document.title=enemy.name+' | KBCS';
   element('enemy-version').textContent='JP データv'+database.gameVersion;
   for(const key of ['health','attack'])element('enemy-'+key).value=settings[key];
-  if(settings.nativeCrown!==100){const rate=document.createElement('span');rate.className='db-meta';rate.textContent='冠倍率 '+settings.nativeCrown+'%';element('enemy-attack').closest('.db-toolbar').append(rate);}
   element('enemy-time').value=settings.seconds?'seconds':'frames';element('enemy-same').checked=same;
   element('enemy-compare-enabled').checked=comparison.enabled;element('enemy-compare-same').checked=comparison.same;
   element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');
   renderPeerOptions();renderPeerControls();
   element('enemy-status').hidden=true;element('enemy-content').hidden=false;render();
+  const section=element(location.hash.slice(1));
+  if(section?.matches('#enemy-content details'))section.open=true;
 }
 initializeGameSettings(element('enemy-version').parentElement,()=>settings,values=>{
   Object.assign(settings,readEnemySettings(new URLSearchParams(),{...settings,...values}));
@@ -102,12 +145,13 @@ initializeGameSettings(element('enemy-version').parentElement,()=>settings,value
   element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');render();
 });
 let inputTimer;
+const isCondition=target=>target.closest('#enemy-detail-settings,#enemy-multipliers,#enemy-compare-settings')&&target.id!=='enemy-compare-query';
 element('workspace-body').addEventListener('input',event=>{
-  if(event.target.id==='enemy-compare-query'||event.target.closest('.simulation-settings'))return;
+  if(!enemy||!isCondition(event.target))return;
   clearTimeout(inputTimer);inputTimer=setTimeout(()=>update(event),150);
 });
 element('workspace-body').addEventListener('change',event=>{
-  if(event.target.id==='enemy-compare-query'||event.target.closest('.simulation-settings'))return;
+  if(!enemy||!isCondition(event.target))return;
   clearTimeout(inputTimer);
   if(event.target.id==='enemy-compare-id') {
     comparison.id=event.target.value===''?null:Number(event.target.value);renderPeerControls();
@@ -115,12 +159,19 @@ element('workspace-body').addEventListener('change',event=>{
   update(event);
 });
 element('enemy-compare-query').addEventListener('input',renderPeerOptions);
-for(const name of ['settings','results'])element('enemy-tab-'+name).addEventListener('click',()=>selectTab(name));
 element('workspace-body').addEventListener('click',async event=>{
-  const tab=event.target.closest('[data-enemy-tab]');if(tab)selectTab(tab.dataset.enemyTab);
   const button=event.target.closest('[data-capture]');if(!button)return;
   button.disabled=true;const status=element('enemy-capture-status');status.textContent='画像を作成しています。';
-  try{await saveElementImage(element(button.dataset.capture),'KBC-enemy-'+enemy.id+'-'+(button.dataset.capture==='enemy-sheet-output'?'detail':'compare'));status.textContent='画像を保存しました。';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+  try{await saveElementImage(element(button.dataset.capture),'KBC-'+enemy.id+'-'+button.dataset.capture);status.textContent='画像を保存しました。';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}
+});
+element('enemy-source-panel').addEventListener('toggle',async()=>{
+  const body=element('enemy-source-text');
+  if(!element('enemy-source-panel').open||!enemy||body.dataset.ready)return;
+  try{
+    const source=await request('/api/source?kind=enemy&id='+enemy.id);
+    element('enemy-source-metadata').textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;
+    body.textContent=source.text;body.dataset.ready='true';
+  }catch(error){body.textContent=error.message;}
 });
 document.addEventListener('error',event=>{if(event.target.matches?.('[data-enemy-image]')){event.target.hidden=true;event.target.parentElement.title='画像未収録';}},true);
 async function load(){element('enemy-retry').hidden=true;try{database=await loadEnemyDatabase();initialize();}catch(error){element('enemy-status').textContent=error.message;element('enemy-status').hidden=false;element('enemy-retry').hidden=false;}}
