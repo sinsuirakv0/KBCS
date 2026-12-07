@@ -9,7 +9,7 @@ function render(){
  for(const item of items){
   if(query&&!(`${item.id} ${item.name}`.toLocaleLowerCase().includes(query)))continue;
   const row=document.createElement('tr'),itemCell=document.createElement('th'),countCell=document.createElement('td');
-  itemCell.scope='row';
+  itemCell.scope='row';countCell.className='data-align-right';
   const itemLabel=document.createElement('span');itemLabel.className='inventory-item';
   const picture=document.createElement('span');picture.className='inventory-icon';
   if(item.icon){const image=new Image();image.src='/api/asset/'+item.icon;image.alt='';image.loading='lazy';picture.append(image);}

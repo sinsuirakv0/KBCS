@@ -2,12 +2,9 @@ import {siteBorderColor} from '../game/site-settings.js';
 const themes = new Set(["original", "dark", "light"]);
 
 function renderTheme(theme) {
-  const root=document.documentElement;
-  if (theme === "original") root.removeAttribute("data-theme");
-  else root.dataset.theme = theme;
-  const colors=getComputedStyle(root);
-  const palette=['--color-border-grid','--color-bg','--color-border-section'].map(name=>colors.getPropertyValue(name).trim().slice(1));
-  root.style.setProperty('--table-grid-color',siteBorderColor(theme,Number(root.dataset.siteBorder??50),palette.every(color=>color.length===6)?palette:undefined));
+  document.documentElement.style.setProperty('--color-border',siteBorderColor(theme,Number(document.documentElement.dataset.siteBorder??50)));
+  if (theme === "original") document.documentElement.removeAttribute("data-theme");
+  else document.documentElement.dataset.theme = theme;
   document.querySelectorAll("[data-theme-value]").forEach((button) => {
     button.setAttribute("aria-pressed", String(button.dataset.themeValue === theme));
   });

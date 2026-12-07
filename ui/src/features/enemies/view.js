@@ -1,6 +1,6 @@
 import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from '../../shared/game/database-view.js';
 import {statInfo} from '../../shared/browser/stat-help.js';
-import {attackDetails,unitAttackProfile,unitInformationRow,unitPrimaryRow,unitStatBlock,unitStatHelp} from '../units/sheet.js';
+import {attackDetails,unitInformationRow,unitStatHelp} from '../units/sheet.js';
 import {abilityGroup} from '../units/view.js';
 import {enemyDetailUrl} from '../../shared/game/enemy-stats.js';
 
@@ -42,6 +42,8 @@ function enemyCalculation(enemy,stats,settings){
 }
 
 export function enemySheetHtml(database,enemy,stats,settings) {
+  const value=(label,text)=>'<tr><th scope="row">'+label+'</th><td class="unit-value">'+escapeHtml(text)+
+    (text!=='—'&&enemyStatHelp[label]?statInfo(label):'')+'</td></tr>';
   const time=key=>formatTime(stats[key],settings.seconds);
   const attackTraits=new Set(['omni','long-range','multi-hit']);
   const multiple=stats.attacks.length>1;
@@ -57,18 +59,19 @@ export function enemySheetHtml(database,enemy,stats,settings) {
   const castle=enemy.castleRange!==stats.range;
   const animation=enemy.backswing==null?null:Math.max(...enemy.foreswings)+enemy.backswing;
   const wait=stats.attackCycle!=null&&animation!=null?Math.max(0,stats.attackCycle-animation+1):null;
-  return '<table class="unit-sheet unit-detail-sheet enemy-sheet" aria-label="'+escapeHtml(enemy.name)+'のステータス"><tbody>'+
+  const block=(label,rows)=>'<table class="data-sheet enemy-stat-block" aria-label="'+label+'"><tbody>'+rows.join('')+'</tbody></table>';
+  return '<table class="unit-sheet enemy-sheet" aria-label="'+escapeHtml(enemy.name)+'のステータス"><tbody>'+
     '<tr><th scope="row">ID '+enemy.id+'</th><td colspan="5" class="unit-form-name"><h2>'+escapeHtml(enemy.name)+'</h2></td></tr>'+
-    unitPrimaryRow(unitAttackProfile(enemyImageHtml(database,enemy,54),traits),
-      unitStatBlock('基本性能',[
-        ['体力',formatNumber(stats.hp)],['攻撃力',formatNumber(stats.attack)],['DPS',formatNumber(stats.dps)],
-        [castle?'射程/城感知':'射程',formatNumber(stats.range)+(castle?'/'+formatNumber(enemy.castleRange):'')],
-        ['KB',formatNumber(stats.knockbacks)],['速度',formatNumber(stats.speed)],
-      ],enemyStatHelp),
-      unitStatBlock('攻撃・ドロップ',[
-        ['攻撃頻度',time('attackCycle')],['攻撃発生',time('foreswing')],['攻撃後',time('backswing')],
-        ['待機時間',formatTime(wait,settings.seconds)],['お金',formatNumber(stats.drop)],['回数制限',enemy.attackLimit<0?'無制限':formatNumber(enemy.attackLimit)],
-      ],enemyStatHelp))+
+    '<tr><td colspan="6" class="enemy-primary-cell"><div class="enemy-primary">'+
+    '<table class="data-sheet enemy-attack-profile" aria-label="攻撃特性とキャラアイコン"><colgroup><col><col></colgroup><tbody>'+
+    '<tr><th scope="col" class="unit-attack-trait-label">攻撃特性</th><td rowspan="2" class="unit-portrait">'+enemyImageHtml(database,enemy,54)+'</td></tr>'+
+    '<tr><td class="unit-attack-traits">'+traits+'</td></tr></tbody></table>'+
+    block('基本性能',[value('体力',formatNumber(stats.hp)),value('攻撃力',formatNumber(stats.attack)),value('DPS',formatNumber(stats.dps)),
+      value(castle?'射程/城感知':'射程',formatNumber(stats.range)+(castle?'/'+formatNumber(enemy.castleRange):'')),
+      value('KB',formatNumber(stats.knockbacks)),value('速度',formatNumber(stats.speed))])+
+    block('攻撃・ドロップ',[value('攻撃頻度',time('attackCycle')),value('攻撃発生',time('foreswing')),value('攻撃後',time('backswing')),
+      value('待機時間',formatTime(wait,settings.seconds)),value('お金',formatNumber(stats.drop)),value('回数制限',enemy.attackLimit<0?'無制限':formatNumber(enemy.attackLimit))])+
+    '</div></td></tr>'+
     unitInformationRow('属性・種族',enemyAttributesHtml(database,enemy)||'なし')+properties+
     (multiple?unitInformationRow('連続攻撃',attackDetails({...enemy,hitRanges:enemy.hitRanges??enemy.ranges},stats,value=>formatTime(value,settings.seconds),true)):
       enemy.ranges.length?unitInformationRow('攻撃範囲',escapeHtml(enemy.ranges[0].join('〜'))):'')+

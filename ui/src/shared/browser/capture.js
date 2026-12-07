@@ -35,8 +35,6 @@ export async function saveElementImage(target,filename,{expandScroll,expandTarge
     const shell=clone.closest('.site-shell');if(shell){shell.style.zoom='1';shell.style.width=layoutWidth+'px';}
     if(expandedWidth>0){
       clone.style.width=target.offsetWidth+expandedWidth+'px';
-      clone.style.setProperty('--table-max-width','none');
-      clone.style.setProperty('--table-list-max-width','none');
       for(const scroll of clone.querySelectorAll(expandScroll)){scroll.style.overflow='visible';scroll.scrollLeft=0;}
     }
     if(expandTarget){

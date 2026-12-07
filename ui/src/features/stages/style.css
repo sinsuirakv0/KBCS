@@ -119,10 +119,10 @@
 .stage-display-entry { border:0; padding:0; margin-block:12px; min-width:0; }
 .stage-abyss-entry .stage-sheet-heading h2 { color:var(--color-accent); }
 .stage-sheet-heading { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; }
-.stage-sheet-heading :is(h1,h2) { font-size:var(--font-size-section); color:var(--color-text); margin:0; }
+.stage-sheet-heading :is(h1,h2) { font-size:inherit; color:var(--color-text); margin:0; }
 .stage-sheet-heading [data-stage-capture] { margin-inline-start:auto; }
 .stage-crown-control [data-crown] { display:grid; grid-auto-flow:column; align-items:center; gap:2px; padding:1px 3px; min-height:26px; }
-.stage-crown-control [data-crown][aria-pressed="true"] { border-color:var(--color-link); }
+.stage-crown-control [data-crown][aria-pressed="true"] { border-color:var(--color-accent); }
 .stage-display-entry .stage-media-configurable { container:stage-media / inline-size; display:flex; flex-wrap:wrap; align-items:stretch; border:0; margin:0; }
 .data-sheet .data-sheet-block > .stage-media-configurable { padding:0; }
 .stage-media-configurable .stage-media-background { flex:0 1 118px; }
@@ -131,7 +131,7 @@
 .stage-media-configurable .stage-media-castle { align-items:stretch; justify-content:start; }
 .stage-media-configurable .stage-media-castle .stage-media-value { display:grid; justify-items:center; }
 .stage-media-configurable .stage-media-castle img { display:block; max-width:64px; height:56px; object-fit:contain; }
-.stage-media-configurable > div > strong { display:block; padding:3px 6px; background:var(--color-header); color:var(--color-text); border-block-end:var(--table-line); }
+.stage-media-configurable > div > strong { display:block; padding:2px 4px; background:var(--color-surface); color:var(--color-muted); border-block-end:1px solid var(--color-border); }
 .stage-media-configurable > div { padding:0; overflow-wrap:anywhere; }
 .stage-media-value { padding:3px 4px; }
 .stage-music .stage-media-value:has(> .stage-tracks) { padding:0; }
@@ -151,10 +151,10 @@
 [data-sheet-part="reward"] td { vertical-align:middle; }
 .data-sheet .stage-source-table th { width:35%; }
 .stage-source-table, .stage-native-source .data-sheet { margin:0; }
-.stage-display-entry .data-sheet-columns { inline-size:max-content; border-inline-end:1px solid var(--color-border); }
+.stage-display-entry .data-sheet-scroll > .data-sheet-columns { inline-size:max-content; border-inline-end:var(--table-line); }
 .stage-display-entry .data-sheet-columns :is(th,td) { min-width:0; white-space:nowrap; overflow-wrap:normal; vertical-align:middle; }
 .stage-display-entry .data-sheet-columns .data-sheet-wrap-heading { white-space:pre; }
-.stage-display-entry .data-sheet-scroll:focus-visible { outline:2px solid var(--color-focus); outline-offset:-2px; }
+.stage-display-entry .data-sheet-scroll:focus-visible { outline:2px solid var(--color-accent); outline-offset:-2px; }
 .stage-spawn-icon { display:flex; align-items:center; justify-content:center; }
 .stage-spawn-portrait { position:relative; display:inline-grid; place-items:center; inline-size:36px; block-size:36px; vertical-align:middle; }
 .stage-boss-mark { position:absolute; inset-inline-end:0; inset-block-end:0; padding:0 2px; border-radius:2px; background:var(--color-surface); color:var(--color-accent); font-size:10px; font-weight:700; line-height:1.1; }
@@ -162,9 +162,11 @@
 .stage-display-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-block:5px; }
 .stage-display-controls label { display:inline-flex; align-items:center; gap:4px; }
 .stage-detail-mode { display:inline-flex; align-items:center; gap:4px; }
-.stage-page :is(#stage-content,#stage-detail-controls) { max-inline-size:var(--table-max-width); margin-inline:auto; }
+.stage-page :is(#stage-content,#stage-detail-controls) {
+  --table-max-width:none; max-inline-size:1080px; margin-inline:auto;
+}
 .stage-xp-value { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; }
-.stage-xp-value button { min-height:var(--control-height-compact); padding:1px 4px; font-size:inherit; }
+.stage-xp-value button { min-height:0; padding:1px 4px; font-size:inherit; }
 .stage-xp-dialog form { display:grid; gap:8px; }
 .stage-xp-dialog input[type="number"] { max-width:9em; }
 .stage-detail-settings { inline-size:min(36rem,calc(100vw - 24px)); }
