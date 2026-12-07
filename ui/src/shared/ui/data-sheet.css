@@ -20,6 +20,17 @@
   max-inline-size:var(--table-max-width,56rem); margin-inline:auto;
 }
 .page-main .db-table-wrap { width:100%; max-inline-size:64rem; margin-inline:auto; }
+.sheet-skeleton { inline-size:100%; margin-block-end:10px; }
+:is(.sheet-skeleton :is(th,td), #stage-content[aria-busy="true"] #stage-map-info td):empty::after {
+  content:''; display:block; inline-size:min(70%,10em); block-size:.65em;
+  background:var(--color-border); opacity:.6;
+}
+@media (prefers-reduced-motion:no-preference) {
+  :is(.sheet-skeleton :is(th,td), #stage-content[aria-busy="true"] #stage-map-info td):empty::after {
+    animation:sheet-skeleton-pulse 1.2s ease-in-out infinite alternate;
+  }
+  @keyframes sheet-skeleton-pulse { from { opacity:.35; } to { opacity:.75; } }
+}
 .unit-sheet .unit-value { text-align:start; }
 .unit-sheet .unit-portrait, .db-table .db-icon { text-align:center; }
 .data-sheet { table-layout:fixed; font-size:max(.75rem,1em); }

@@ -86,6 +86,14 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .workspace .unit-talent-heading [data-talent-status] { flex-shrink:0; font-size:10px; }
 @container kbcs-content (max-width:740px) { .workspace #unit-talent-controls .unit-calc-talents { grid-template-columns:minmax(0,1fr); } }
 .workspace .page-main { padding:8px; flex:1; min-height:0; overflow:auto; animation:none; }
+.workspace-centered-detail .page-main { scrollbar-gutter:stable both-edges; }
+/* 左右の消費幅を揃え、表をウィンドウ中央に保つ。 */
+.workspace-centered-detail:not(.workspace-compact) .page-main {
+  --left-span:calc(var(--workspace-left) + var(--workspace-left-handle));
+  --right-span:calc(var(--workspace-right) + var(--workspace-right-handle));
+  padding-inline-start:calc(8px + max(0px, var(--right-span) - var(--left-span)));
+  padding-inline-end:calc(8px + max(0px, var(--left-span) - var(--right-span)));
+}
 .workspace .workspace-search { display:flex; flex-direction:column; overflow:hidden; }
 .workspace-search > .db-table-wrap, .workspace-search #enemy-table-wrap { flex:1; min-height:0; overflow:auto; }
 .workspace-search #enemy-results:not([hidden]) { display:flex; flex-direction:column; flex:1; min-height:0; }
@@ -163,14 +171,15 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .simulation-scope p { padding-top:5px; }
 .workspace-right label:has(#enemy-alien), .workspace-right label:has(#enemy-starred), .workspace-right fieldset:has(#enemy-condition-controls):not(:has(input)) { display:none; }
 @media (max-width:900px) { .workspace .site-nav { margin-left:0; gap:8px; } .workspace .site-header { gap:6px; } }
-/* 注釈用の狭いサイド画面では、パネルを重ねて中央を潰さない。 */
+/* 狭い表示では、パネルを重ねて中央を潰さない。 */
+.workspace-compact { grid-template-columns:auto minmax(0,1fr) auto; }
+.workspace-compact.workspace-centered-detail { grid-template-columns:24px minmax(0,1fr) 24px; }
+.workspace-compact .workspace-editor { grid-column:2; grid-row:1; }
+.workspace-compact .workspace-panel { position:absolute; grid-area:auto; top:0; bottom:0; z-index:5; max-width:calc(100% - 36px); box-shadow:0 0 12px #0006; }
+.workspace-compact .workspace-left { left:0; width:var(--workspace-left); border-right:1px solid var(--color-border); }
+.workspace-compact .workspace-right { right:0; width:var(--workspace-right); border-left:1px solid var(--color-border); }
+.workspace-compact .workspace-separator { display:none; }
 @media (max-width:799px) {
-  .workspace-body { grid-template-columns:auto minmax(0,1fr) auto; }
-  .workspace-editor { grid-column:2; grid-row:1; }
-  .workspace-panel { position:absolute; grid-area:auto; top:0; bottom:0; z-index:5; max-width:calc(100% - 36px); box-shadow:0 0 12px #0006; }
-  .workspace-left { left:0; width:var(--workspace-left); border-right:1px solid var(--color-border); }
-  .workspace-right { right:0; width:var(--workspace-right); border-left:1px solid var(--color-border); }
-  .workspace-separator { display:none; }
   .workspace .site-nav { gap:5px; font-size:10px; }
   .workspace .site-header { gap:5px; }
 }
@@ -183,7 +192,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
   vertical-align:middle;
 }
 .unit-stat-info:hover,.unit-stat-info:focus-visible { color:var(--color-accent); border-color:currentColor; }
-.workspace #unit-detail-content { --table-max-width:40rem; }
+.workspace :is(#unit-detail-content, #unit-detail-content-skeleton) { --table-max-width:40rem; }
 .workspace #unit-detail-content > .unit-related {
   max-inline-size:var(--table-max-width); margin-inline:auto;
 }
@@ -289,7 +298,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .workspace-edge-left{grid-column:1;border-right:1px solid var(--color-border)}
 .workspace-edge-right{grid-column:5;border-left:1px solid var(--color-border)}
 .workspace-edge[hidden]{display:none}.workspace-edge:hover{color:var(--color-text);background:var(--color-control)}
-@media (max-width:799px){.workspace-edge-right{grid-column:3}}
+.workspace-compact .workspace-edge-right{grid-column:3}
 @media (max-width:420px){
   .site-shell.workspace{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
   .workspace .site-header{flex-wrap:wrap;min-width:0;min-height:36px}

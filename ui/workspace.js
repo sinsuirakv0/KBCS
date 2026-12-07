@@ -20,16 +20,20 @@ export function initializeWorkspace(){
   navigation.querySelector('[data-page-forward]').addEventListener('click',()=>history.forward());
   navigation.querySelector('[data-page-reload]').addEventListener('click',()=>location.reload());
   const page=location.pathname.split('/').filter(Boolean).at(-1)||'home';
+  const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
+  shell.classList.add('workspace');
+  const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780);
+  const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
   const titles={'settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
   const title=titles[page]||main.querySelector('h1')?.textContent||'KBCS';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
   const boundedWidth=(value,fallback)=>Math.max(200,Math.min(440,Number(value)||fallback));
   const state={left:saved.left!==false,right:saved.right!==false,leftWidth:boundedWidth(saved.leftWidth,272),rightWidth:boundedWidth(saved.rightWidth,236)};
-  if(innerWidth<800&&state.left&&state.right)state.right=false;
+  if(compactLayout()&&state.left&&state.right)state.right=false;
   const store=()=>{try{localStorage.setItem('kbcs:workspace',JSON.stringify(state));}catch{}};
-  shell.classList.add('workspace');
   const body=create('div','workspace-body');body.id='workspace-body';
+  body.classList.toggle('workspace-centered-detail',centeredDetail);
   const editor=create('section','workspace-editor');editor.setAttribute('aria-label',title);
   const viewbar=create('div','workspace-viewbar','<span class="workspace-tab">'+title+'</span>');
   editor.append(viewbar,main);
@@ -57,7 +61,7 @@ export function initializeWorkspace(){
     const button=create('button','workspace-toggle',icon(side));button.type='button';button.dataset.workspaceToggle=side;
     button.setAttribute('aria-controls',side==='bottom'?'workspace-information':'workspace-'+side);
     controls.append(button);
-    button.addEventListener('click',()=>{if(side==='bottom'){bottom.open=!bottom.open;}else{state[side]=!state[side];if(innerWidth<800&&state[side])state[side==='left'?'right':'left']=false;store();}apply();});
+    button.addEventListener('click',()=>{if(side==='bottom'){bottom.open=!bottom.open;}else{state[side]=!state[side];if(compactLayout()&&state[side])state[side==='left'?'right':'left']=false;store();}apply();});
   }
   information.id='workspace-information';header.append(controls);
   const settingsGroup=create('div','workspace-settings');right.content.append(settingsGroup);
@@ -148,7 +152,7 @@ export function initializeWorkspace(){
   }
   for(const panel of [left.panel,right.panel]){const label=panel.querySelector('h2').textContent;panel.setAttribute('aria-label',label);panel.querySelector('.workspace-close').setAttribute('aria-label',label+'を閉じる');}
   const profileEditor=page.endsWith('-motion')||['formation','stage-play','stage-sortie','inventory','settings'].includes(page)?null:createSimulationSettings(right.content);
-  window.addEventListener('kbcs:open-simulation-settings',()=>{state.right=true;if(innerWidth<800)state.left=false;store();apply();profileEditor?.open();});
+  window.addEventListener('kbcs:open-simulation-settings',()=>{state.right=true;if(compactLayout())state.left=false;store();apply();profileEditor?.open();});
   if(!settingsGroup.childElementCount)settingsGroup.remove();
   if(!left.content.childElementCount){
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','このページの項目');left.content.append(outline);
@@ -161,35 +165,42 @@ export function initializeWorkspace(){
   const available={left:true,right:true};
 
   function apply(){
+    const compact=compactLayout();
+    body.classList.toggle('workspace-compact',compact);
+    const maximum=centeredDetail&&!compact?detailPanelLimit():440;
     for(const [side,panel] of [['left',left.panel],['right',right.panel]]){
       const shown=available[side]&&state[side];panel.hidden=!shown;
       edges[side].hidden=shown||!available[side];
-      shell.style.setProperty('--workspace-'+side,shown?state[side+'Width']+'px':available[side]?'24px':'0px');
+      const width=Math.min(state[side+'Width'],maximum);
+      shell.style.setProperty('--workspace-'+side,shown?width+'px':available[side]?'24px':'0px');
       shell.style.setProperty('--workspace-'+side+'-handle',shown?'5px':'0px');
       const separator=separators[side==='left'?0:1];separator.hidden=!shown;
-      separator.setAttribute('aria-valuemin','200');separator.setAttribute('aria-valuemax','440');separator.setAttribute('aria-valuenow',String(state[side+'Width']));
+      separator.setAttribute('aria-valuemin','200');separator.setAttribute('aria-valuemax',String(maximum));separator.setAttribute('aria-valuenow',String(width));
       const button=controls.querySelector('[data-workspace-toggle="'+side+'"]');button.disabled=!available[side];button.setAttribute('aria-expanded',String(shown));
       button.title=(side==='left'?'左パネル':'右パネル')+'を'+(shown?'閉じる':'開く');button.setAttribute('aria-label',button.title);
     }
     const button=controls.querySelector('[data-workspace-toggle="bottom"]');button.setAttribute('aria-expanded',String(bottom.open));button.title='情報パネルを'+(bottom.open?'閉じる':'開く');button.setAttribute('aria-label',button.title);
   }
+  new ResizeObserver(apply).observe(shell);
   bottom.addEventListener('toggle',apply);
   for(const separator of separators){
     const side=separator.classList.contains('workspace-separator-left')?'left':'right';
+    const panel=side==='left'?left.panel:right.panel;
+    const displayedWidth=()=>centeredDetail?panel.offsetWidth:state[side+'Width'];
     const resize=width=>{
       const other=side==='left'?'right':'left';
-      const maximum=body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
+      const maximum=centeredDetail?detailPanelLimit():body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
       state[side+'Width']=Math.round(Math.max(200,Math.min(440,maximum,width)));apply();
     };
     separator.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
-      const start=event.clientX,width=state[side+'Width'],scale=Number(getComputedStyle(shell).zoom)||1;
+      const start=event.clientX,width=displayedWidth(),scale=Number(getComputedStyle(shell).zoom)||1;
       separator.setPointerCapture(event.pointerId);
       const drag=event=>resize(width+(event.clientX-start)*(side==='left'?1:-1)/scale);
       const stop=()=>{separator.removeEventListener('pointermove',drag);store();};
       separator.addEventListener('pointermove',drag);separator.addEventListener('lostpointercapture',stop,{once:true});
     });
-    separator.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();resize(state[side+'Width']+(event.key==='ArrowRight'?10:-10)*(side==='left'?1:-1));store();});
+    separator.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();resize(displayedWidth()+(event.key==='ArrowRight'?10:-10)*(side==='left'?1:-1));store();});
   }
   const updateStatus=()=>{
     const count=element('unit-result-count')||element('enemy-count')||element('unit-summary')||element('stage-count')||element('data-state');

@@ -9,6 +9,7 @@ import {activeDisplayPreset} from './src/shared/ui/display-settings.js';
 import {escapeHtml} from './src/shared/game/database-view.js';
 import {readGameSettings} from './src/shared/browser/game-settings.js';
 import {readPageParams,writePageParams} from './native-state.js';
+import {mountSheetSkeleton} from './src/shared/ui/data-sheet.js';
 
 const element=id=>document.getElementById(id),params=readPageParams('stage-detail');
 const settings=readGameSettings(),message=text=>element('stage-message').textContent=text;
@@ -120,6 +121,9 @@ async function load(){
   element('stage-content').setAttribute('aria-busy','true');
   element('stage-status').hidden=false;
   element('stage-status').textContent='ステージデータを読み込んでいます。';
+  const finishLoading=mountSheetSkeleton(element('stage-output'),[
+    ['統率力','難易度'],['ステージ幅','城体力'],['出現する敵','報酬'],
+  ]);
   try{
     const [loaded,definition]=await Promise.all([loadStageDetailPage(params,loadStageSearchIndex,loadUnitSearchIndex),loadStageDisplay()]);
     data=loaded;({configuration,ledger}=definition);
@@ -138,6 +142,6 @@ async function load(){
     await displayed;
     if(location.hash.startsWith('#stage-sheet-'))element(location.hash.slice(1))?.scrollIntoView();
   }catch(error){element('stage-content').hidden=true;element('stage-status').hidden=false;element('stage-status').textContent=error.message;element('stage-retry').hidden=false;}
-  finally{element('stage-content').setAttribute('aria-busy','false');}
+  finally{finishLoading();element('stage-content').setAttribute('aria-busy','false');}
 }
 element('stage-retry').addEventListener('click',load);load();

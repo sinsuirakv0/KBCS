@@ -44,6 +44,20 @@ export function sheetTable(label,rows,{heading=''}={}){
   return '<table class="data-sheet" aria-label="'+escapeHtml(label)+'">'+sheetColumns+(heading?'<thead>'+heading+'</thead>':'')+'<tbody>'+rows+'</tbody></table>';
 }
 
+export function mountSheetSkeleton(content,rows){
+  const unit=rows[0].length===3;
+  const table=document.createElement('table');
+  table.id=content.id+'-skeleton';
+  table.className=(unit?'unit-sheet':'data-sheet')+' sheet-skeleton';
+  table.setAttribute('aria-hidden','true');
+  const columns=unit?'<colgroup>'+('<col>'.repeat(6))+'</colgroup>':sheetColumns;
+  table.innerHTML=columns+'<thead><tr><th colspan="'+(unit?6:4)+'"></th></tr></thead><tbody>'+
+    rows.map(row=>'<tr>'+row.map(label=>'<th>'+escapeHtml(label)+'</th><td></td>').join('')+'</tr>').join('')+'</tbody>';
+  content.setAttribute('aria-busy','true');
+  content.before(table);
+  return ()=>{table.remove();content.removeAttribute('aria-busy');};
+}
+
 export function columnTable(label,fields,records,context,{detail=false,source=false}={}){
   const columns=fields.flatMap(setting=>{
     if(!potentiallyVisible(setting,detail,source))return [];

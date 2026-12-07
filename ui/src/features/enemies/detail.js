@@ -11,6 +11,7 @@ import {matchesEnemyQuery} from './model.js';
 import {enemySheetHtml,enemyConditionControls,enemyComparisonHtml,enemyRadarHtml,enemyStatHelp} from './view.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {compactState} from '../../shared/game/share-state.js';
+import {mountSheetSkeleton} from '../../shared/ui/data-sheet.js';
 
 const element=id=>document.getElementById(id),params=readPageParams("enemy-detail");
 let database,enemy,peer,currentSettings,settings=readEnemySettings(params,readGameSettings()),same=params.get('same')!=='false'&&settings.health===settings.attack;
@@ -98,11 +99,26 @@ function renderResults() {
   element('enemy-comparison-output').innerHTML=enemyComparisonHtml(database,entries,settings.seconds)+
     '<details><summary>レーダーチャート</summary>'+enemyRadarHtml(entries)+'</details>';
 }
-let revision=0;
+let revision=0,finishLoading;
+function settleLoading(error){
+  if(!finishLoading)return;
+  finishLoading();finishLoading=null;
+  const status=element('enemy-status');status.hidden=!error;
+  if(error){status.textContent=error.message;element('enemy-retry').hidden=false;}
+}
 async function render() {
-  const current=++revision;try{await prepareEnemyStatistics([{enemy,settings},...(comparison.enabled&&peer?[{enemy:peer,settings:comparison.same?settings:comparison.settings}]:[])]);if(current!==revision)return;}catch(error){if(current===revision)element('enemy-sheet-output').textContent=error.message;return;}
+  const current=++revision;
+  try{await prepareEnemyStatistics([{enemy,settings},...(comparison.enabled&&peer?[{enemy:peer,settings:comparison.same?settings:comparison.settings}]:[])]);}
+  catch(error){
+    if(current!==revision)return;
+    if(finishLoading)settleLoading(error);
+    else element('enemy-sheet-output').textContent=error.message;
+    return;
+  }
+  if(current!==revision)return;
   currentSettings={...settings};
   element('enemy-sheet-output').innerHTML=enemySheetHtml(database,enemy,calculateEnemyStats(enemy,currentSettings),currentSettings);
+  settleLoading();element('enemy-content').hidden=false;
   document.querySelector('[data-capture="enemy-sheet-output"]').disabled=false;
   element('enemy-compare-controls').hidden=!comparison.enabled;element('enemy-compare-conditions').hidden=comparison.same;
   renderResults();saveState();actionPreview.update();growth.update();
@@ -134,9 +150,9 @@ function initialize() {
   element('enemy-compare-enabled').checked=comparison.enabled;element('enemy-compare-same').checked=comparison.same;
   element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');
   renderPeerOptions();renderPeerControls();
-  element('enemy-status').hidden=true;element('enemy-content').hidden=false;render();
   const section=element(location.hash.slice(1));
   if(section?.matches('#enemy-content details'))section.open=true;
+  return render();
 }
 initializeGameSettings(element('enemy-version').parentElement,()=>settings,values=>{
   Object.assign(settings,readEnemySettings(new URLSearchParams(),{...settings,...values}));
@@ -174,7 +190,15 @@ element('enemy-source-panel').addEventListener('toggle',async()=>{
   }catch(error){body.textContent=error.message;}
 });
 document.addEventListener('error',event=>{if(event.target.matches?.('[data-enemy-image]')){event.target.hidden=true;event.target.parentElement.title='画像未収録';}},true);
-async function load(){element('enemy-retry').hidden=true;try{database=await loadEnemyDatabase();initialize();}catch(error){element('enemy-status').textContent=error.message;element('enemy-status').hidden=false;element('enemy-retry').hidden=false;}}
+async function load(){
+  element('enemy-retry').hidden=true;
+  const status=element('enemy-status');status.textContent='敵データを読み込んでいます。';status.hidden=false;
+  finishLoading=mountSheetSkeleton(element('enemy-content'),[
+    ['攻撃特性','体力','攻撃頻度'],['','攻撃力','攻撃発生'],['','DPS','攻撃後'],['お金','KB','待機時間'],['回数制限','速度','射程'],
+  ]);
+  try{database=await loadEnemyDatabase();await initialize();}
+  catch(error){settleLoading(error);}
+}
 element('enemy-retry').addEventListener('click',load);load();
 
 bindDetailNavigation('enemy-detail','/pages/tunit-detail/',target=>writeEnemySettings(new URLSearchParams(),!comparison.same&&Number(target.searchParams.get('id'))===comparison.id?comparison.settings:settings));

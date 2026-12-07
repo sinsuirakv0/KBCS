@@ -16,6 +16,7 @@ import {setupDetailCombos} from './unit-detail-combos.js';
 import {saveElementImage} from './src/shared/browser/capture.js';
 import {readGameSettings} from './src/shared/browser/game-settings.js';
 import {readPageParams,writePageParams,bindDetailNavigation} from './native-state.js';
+import {mountSheetSkeleton} from './src/shared/ui/data-sheet.js';
 import {escapeHtml,formatNumber,formatTime,propertyIconHtml,handleUnitImages,imageHtml} from './src/features/units/view.js';
 
 const element=id=>document.getElementById(id),params=readPageParams('unit-detail');
@@ -153,12 +154,16 @@ async function render(){
     if(partial)element('unit-detail-status').textContent=partialCalculation;
   } catch(error) {
     if(version!==renderVersion)return;
+    finishInitialLoading();
+    element('unit-detail-content').hidden=false;
     element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;return;
   }
   const focused=document.activeElement;
   const movable=['unit-talent-controls','unit-detail-orbs'].map(element);
   element('unit-talent-staging').append(...movable);
   renderSheets();
+  finishInitialLoading();
+  element('unit-detail-content').hidden=false;
   for(const [index,id] of ['unit-talent-host','unit-orb-host'].entries())element(id)?.append(movable[index]);
   damageCalculator?.mount();
   if(focused?.isConnected&&focused!==document.body&&focused!==document.activeElement)focused.focus({preventScroll:true});
@@ -180,6 +185,10 @@ function raiseTalentLevel(){
   if(unit.talents.some(talent=>talent.limit&&talentLevels[talent.index]>0))levelInput.value=Math.max(60,levelInput.valueAsNumber);
 }
 
+const finishInitialLoading=mountSheetSkeleton(element('unit-detail-content'),[
+  ['攻撃特性','体力','KB'],['','攻撃力','速度'],['','DPS','射程'],
+  ['コスト','攻撃頻度','攻撃発生'],['再生産','待機時間','攻撃後'],
+]);
 try{
   database=await loadUnitDatabase();unit=database.units.find(unit=>unit.id===Number(params.get('id')||0));if(!unit)throw Error('キャラが見つかりません');
   const selected=unit.forms.find(form=>form.code===params.get('form'))||unit.forms.at(-1);
@@ -243,7 +252,7 @@ try{
     buildRows:()=>prepared.growth(growthForm),
   });
   damageCalculator=createDamageCalculator(database,unit.forms,selected,()=>prepared,ids=>equipmentPicker?.readItems(ids));
-  element('unit-detail-status').hidden=true;element('unit-detail-content').hidden=false;await render();
+  await render();
   document.addEventListener('input',event=>{
     if(event.target===levelInput){
       if(!levelFrame)levelFrame=requestAnimationFrame(()=>{levelFrame=0;render();});
@@ -262,7 +271,7 @@ try{
     try{const response=await fetch('/api/source?id='+unit.id);const source=await response.json();if(!response.ok)throw Error(source.error);element('source-metadata').textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;element('source-text').textContent=source.text;}
     catch(error){element('source-text').textContent=error.message;}
   });
-}catch(error){element('unit-detail-status').textContent=error.message;}
+}catch(error){finishInitialLoading();element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;}
 handleUnitImages();
 window.addEventListener('kbcs:simulation-change',event=>{Object.assign(settings,event.detail);if(unit)render();});
 bindDetailNavigation('unit-detail','/pages/unit-detail/',()=>new URLSearchParams({...settings,chapter:element('detail-chapter')?.value??settings.chapter,setup:'1'}));

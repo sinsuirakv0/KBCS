@@ -63,14 +63,16 @@ export function enemySheetHtml(database,enemy,stats,settings) {
   return '<table class="unit-sheet enemy-sheet" aria-label="'+escapeHtml(enemy.name)+'のステータス"><tbody>'+
     '<tr><th scope="row">ID '+enemy.id+'</th><td colspan="5" class="unit-form-name"><h2>'+escapeHtml(enemy.name)+'</h2></td></tr>'+
     '<tr><td colspan="6" class="enemy-primary-cell"><div class="enemy-primary">'+
-    '<table class="data-sheet enemy-attack-profile" aria-label="攻撃特性とキャラアイコン"><colgroup><col><col></colgroup><tbody>'+
+    '<table class="data-sheet enemy-attack-profile" aria-label="攻撃特性・お金・回数制限"><colgroup><col><col></colgroup><tbody>'+
     '<tr><th scope="col" class="unit-attack-trait-label">攻撃特性</th><td rowspan="2" class="unit-portrait">'+enemyImageHtml(database,enemy,54)+'</td></tr>'+
-    '<tr><td class="unit-attack-traits">'+traits+'</td></tr></tbody></table>'+
+    '<tr><td class="unit-attack-traits">'+traits+'</td></tr>'+
+    value('お金',formatNumber(stats.drop))+value('回数制限',enemy.attackLimit<0?'無制限':formatNumber(enemy.attackLimit))+
+    '</tbody></table>'+
     block('基本性能',[value('体力',formatNumber(stats.hp)),value('攻撃力',formatNumber(stats.attack)),value('DPS',formatNumber(stats.dps)),
       value(castle?'射程/城感知':'射程',formatNumber(stats.range)+(castle?'/'+formatNumber(enemy.castleRange):'')),
       value('KB',formatNumber(stats.knockbacks)),value('速度',formatNumber(stats.speed))])+
-    block('攻撃・ドロップ',[value('攻撃頻度',time('attackCycle')),value('攻撃発生',time('foreswing')),value('攻撃後',time('backswing')),
-      value('待機時間',formatTime(wait,settings.seconds)),value('お金',formatNumber(stats.drop)),value('回数制限',enemy.attackLimit<0?'無制限':formatNumber(enemy.attackLimit))])+
+    block('攻撃時間',[value('攻撃頻度',time('attackCycle')),value('攻撃発生',time('foreswing')),value('攻撃後',time('backswing')),
+      value('待機時間',formatTime(wait,settings.seconds))])+
     '</div></td></tr>'+
     unitInformationRow('属性・種族',enemyAttributesHtml(database,enemy)||'なし')+properties+
     (multiple?unitInformationRow('連続攻撃',attackDetails({...enemy,hitRanges:enemy.hitRanges??enemy.ranges},stats,value=>formatTime(value,settings.seconds),true)):
