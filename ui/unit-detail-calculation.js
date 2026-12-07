@@ -37,7 +37,7 @@ function detailBody(database,unit,input){
   return {...input,buildId:database.buildId,unitId:unit.id};
 }
 
-function calculateForm(database,unit,original,current,level,partial){
+function calculateForm(database,unit,original,current,level,precision){
   const {equipment,applied,abilities,targets,wait,stats:native}=current;
   const entries=detailAbilities(database,unit,original,applied,abilities);
   const attacks=native.attacks.slice(0,native.hitCount),attack=attacks.reduce((sum,value)=>sum+value,0);
@@ -49,12 +49,14 @@ function calculateForm(database,unit,original,current,level,partial){
     foreswing:foreswings[0]??null,backswing:native.animation&&foreswings.length?Math.max(0,native.animation-Math.max(...foreswings)):null,
     wait:attackCycle&&native.animation?Math.max(0,attackCycle-native.animation+1):null,
     cost:unit.isSpirit?null:native.cost/100,respawn:unit.isSpirit?null:native.recharge};
-  return {form:{...original,abilities:entries,targets,foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,equipment,applied,partial};
+  const issues=precision?.issues??current.issues??[];
+  const partial=precision?.status==='partial'||current.partial;
+  return {form:{...original,abilities:entries,targets,foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,equipment,applied,partial,issues};
 }
 
 export async function calculateUnitDetailForm(database,unit,form,input){
   const {current,precision}=await request(detailBody(database,unit,{...input,form:form.index}));
-  return calculateForm(database,unit,form,current,input.level,precision.status==='partial');
+  return calculateForm(database,unit,form,current,input.level,precision);
 }
 
 export function createUnitDetailCalculation(database,unit) {
@@ -75,7 +77,7 @@ export function createUnitDetailCalculation(database,unit) {
           if(current?.level===level)return current.result;
           const result=Promise.all(unit.forms.map(form=>formRequest(form,{level})))
             .then(responses=>prepare(level,responses.map(({current,precision},index)=>
-              calculateForm(database,unit,unit.forms[index],current,level,precision.status==='partial'))))
+              calculateForm(database,unit,unit.forms[index],current,level,precision))))
             .catch(error=>{if(current?.result===result)current=null;throw error;});
           current={level,result};
           return result;
@@ -98,7 +100,7 @@ export function createUnitDetailCalculation(database,unit) {
         function fromLevels(tables,level){
           return prepare(level,tables.map(({levels,profiles},index)=>{
             const [hp,attacks,id]=levels[level-1],profile=profiles[id];
-            return calculateForm(database,unit,unit.forms[index],{...profile,stats:{...profile.stats,hp,attacks}},level,profile.partial);
+            return calculateForm(database,unit,unit.forms[index],{...profile,stats:{...profile.stats,hp,attacks}},level);
           }));
         }
         active={key,at(level){

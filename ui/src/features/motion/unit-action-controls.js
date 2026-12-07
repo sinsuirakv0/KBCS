@@ -4,8 +4,9 @@ export function mountActionControls(panel,kind){
   <strong data-action-name></strong>
   <div id="unit-action-form" class="db-toolbar" role="group" aria-label="形態"></div>
   <div class="db-toolbar" role="group" aria-label="動作">
+    <button type="button" data-action-mode="loop" aria-pressed="true">ループ</button>
     <button type="button" data-action-mode="00">移動</button>
-    <button type="button" data-action-mode="01" aria-pressed="true">待機</button>
+    <button type="button" data-action-mode="01">待機</button>
     <button type="button" data-action-mode="02">攻撃</button>
     <button type="button" data-action-mode="03">KB</button>
   </div>
@@ -36,7 +37,7 @@ export function mountActionControls(panel,kind){
   <button type="button" data-action-step="-1" aria-label="1フレーム戻る">◀</button>
   <button type="button" data-action-step="1" aria-label="1フレーム進む">▶</button>
   <output data-action-time aria-label="現在フレーム">0F</output>
-  <label><input type="checkbox" data-action-loop checked>ループ</label>
+  <label><input type="checkbox" data-action-loop checked>繰り返し</label>
   <label>速度 <select data-action-speed><option value=".25">0.25倍</option><option value=".5">0.5倍</option><option value="1" selected>1倍</option><option value="2">2倍</option></select></label>
   <button type="button" data-action-fit>カメラリセット</button>
 </div>

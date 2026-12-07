@@ -706,7 +706,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                         std::mem::take(&mut stats.attacks),
                     )
                 });
-                let entry = json!({"stats":stats,"wait":wait,"applied":applied,"form":form.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial"});
+                let entry = json!({"stats":stats,"wait":wait,"applied":applied,"form":form.index,"equipment":selection,"abilities":abilities,"targets":targets,"partial":level_precision.status=="partial","issues":level_precision.issues});
                 if let Some((hp, attacks)) = sample {
                     if profiles.last() != Some(&entry) {
                         profiles.push(entry);

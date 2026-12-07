@@ -79,11 +79,9 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .workspace-viewbar { flex-wrap:wrap; }
 .workspace .page-main { container:kbcs-content / inline-size; }
 .workspace #unit-talent-controls .unit-calc-talents { grid-template-columns:repeat(2,minmax(0,1fr)); }
-.workspace .unit-talent-heading label { display:grid; grid-template-columns:18px minmax(0,1fr)60px; gap:4px; align-items:center; }
-.workspace .unit-talent-heading label > .unit-property { grid-column:1; }
-.workspace .unit-talent-heading strong { grid-column:2; min-width:0; }
-.workspace .unit-talent-heading select { grid-column:3; }
-.workspace .unit-talent-heading [data-talent-status] { flex-shrink:0; font-size:10px; }
+.workspace .unit-talent-heading { display:grid; grid-template-columns:minmax(0,1fr) 16px 60px auto; gap:4px; }
+.workspace .unit-talent-heading .unit-talent-name { display:flex; align-items:center; gap:4px; min-width:0; }
+.workspace .unit-talent-heading [data-talent-status] { max-width:none; font-size:10px; }
 @container kbcs-content (max-width:740px) { .workspace #unit-talent-controls .unit-calc-talents { grid-template-columns:minmax(0,1fr); } }
 .workspace .page-main { padding:8px; flex:1; min-height:0; overflow:auto; animation:none; }
 .workspace-centered-detail .page-main { scrollbar-gutter:stable both-edges; }
@@ -93,6 +91,18 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .detail-toolbar, .detail-display-controls { max-inline-size:var(--detail-width); margin-inline:auto; }
 .detail-display-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-block:5px; }
 .detail-display-controls label { display:inline-flex; align-items:center; gap:4px; }
+.gacha-page { --table-max-width:56rem; }
+.gacha-page > :is(.db-toolbar,#gacha-status), .gacha-page .gacha-identity { inline-size:min(100%,var(--table-max-width)); margin-inline:auto; }
+.gacha-page .db-toolbar :is(input[type="search"],select) { width:auto; max-width:100%; }
+.gacha-page .gacha-identity, .gacha-page #gacha-detail { margin-block:8px; }
+.gacha-banner { display:block; inline-size:min(100%,360px); block-size:auto; }
+.unit-gacha-results { display:grid; gap:4px; }
+.unit-gacha-link { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:2px 8px; padding:5px; border:var(--table-line); }
+.unit-gacha-link > :is(.gacha-banner,.db-meta) { grid-column:1/-1; }
+.gacha-members { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,156px),1fr)); gap:2px 6px; list-style:none; }
+.data-sheet ul.gacha-members { padding:0; }
+.gacha-member, .gacha-member > a { display:flex; align-items:center; gap:5px; }
+.gacha-member small { display:block; }
 /* 左右の消費幅を揃え、表をウィンドウ中央に保つ。 */
 .workspace-centered-detail:not(.workspace-compact) .page-main {
   --left-span:calc(var(--workspace-left) + var(--workspace-left-handle));

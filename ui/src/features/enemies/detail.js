@@ -38,7 +38,7 @@ const actionPreview=createUnitActionPreview(element('enemy-action-panel'),()=>{
     procs:[s.strengthen,s.critical,s.savage].map(Boolean),
   };
   return {
-    id,form:{index:0,name:enemy.name},abilities:enemy.abilities,key:JSON.stringify(payload),
+    id,form:{index:0,name:enemy.name},abilities:enemy.abilities,key:JSON.stringify(payload),attackCycle:enemy.attackCycle,
     attack:action=>request('/api/enemy-detail-action',{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action}),
     }),

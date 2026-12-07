@@ -5,6 +5,7 @@ pub mod effects;
 pub mod enemies;
 pub mod equipment;
 pub mod formations;
+pub mod gacha;
 pub mod import;
 pub mod inventory;
 pub mod maintenance;

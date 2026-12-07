@@ -34,6 +34,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
   const geometryKey=({id,key,form,level})=>JSON.stringify([id,key,form.index,level]);
   let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution;
   let mode='01',frame=0,duration=1,offset=0,poseClock=0,playing=false,loadVersion=0,updateTimer;
+  let selectedMode='loop',attackCycle;
   let camera={zoom:1,center:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
   const overlays=createUnitActionOverlays(panel,schedulePaint,forward);
 
@@ -110,7 +111,8 @@ export function createUnitActionPreview(panel,read,kind='unit'){
   function syncFrame(){
     slider.value=frame;
     const hit=mode==='02'&&attackFrames[frame]?.hit;
-    el('time').textContent=frame+'F'+(hit?' / 第'+hit+'撃':'');
+    const phase=selectedMode==='loop'?(mode==='00'?'移動':mode==='01'||attackFrames[frame]?.clip===1?'待機':'攻撃')+' / ':'';
+    el('time').textContent=phase+frame+'F'+(hit?' / 第'+hit+'撃':'');
   }
 
   function sync(){
@@ -120,7 +122,8 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     for(const item of [play,slider,el('fit'),...panel.querySelectorAll('[data-action-step]')])item.disabled=!body;
     for(const button of modeButtons){
       const clip=button.dataset.actionMode;
-      button.setAttribute('aria-pressed',String(mode===clip));
+      button.setAttribute('aria-pressed',String(selectedMode===clip));
+      if(clip==='loop'){button.disabled=!body;continue;}
       button.hidden=!!body&&!body.motions[clip];
       button.disabled=!body?.motions[clip];
     }
@@ -159,7 +162,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
         if(!data)return;
         if(info){syncDistribution();schedulePaint();}
         queued=null;
-        if(mode==='02')choose(mode,playing,{refresh:true});
+        if(mode==='02')choose(selectedMode,playing,{refresh:true});
         else warm(data);
       });
       field.append(checkbox,label);
@@ -296,6 +299,11 @@ export function createUnitActionPreview(panel,read,kind='unit'){
       attackFrames=[];
     }
     duration=(clip==='03'?kb.length:attackFrames.length)||body.motions[clip].frameCount;
+    if(selectedMode==='loop'&&clip==='00'&&movement()){
+      // 仮想の敵を最大1秒の移動で感知範囲に入る位置へ置く。
+      duration=Math.max(1,Math.min(30,Math.ceil(info.geometry.range/(10*Math.abs(movement())))));
+    }
+    if(selectedMode==='loop'&&clip==='02'&&attackCycle>0)duration=Math.min(duration,attackCycle);
     const next=Math.max(0,Math.min(duration-1,at));
     seek(next,worldX-poseOffset(clip,next));
     syncHits();
@@ -306,6 +314,19 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     const next=frame+steps;
     const loop=el('loop').checked;
     const battleAttack=mode==='02'&&attackFrames.length>0;
+    if(selectedMode==='loop'&&(mode==='00'&&body.motions['02']&&info.geometry.hitCount||battleAttack)){
+      if(next<duration){seek(next,offset,steps);return;}
+      if(battleAttack&&!loop){seek(duration-1);setPlaying(false);return;}
+      if(battleAttack&&body.motions['00']&&movement()){
+        applyAction('00',info,null,0,bodyPose(frame).x);return;
+      }
+      seek(duration-1,offset,duration-1-frame);
+      const data=read(),ready=data&&(queued??preloadAttack(data));
+      if(ready?.value){
+        queued=null;applyAction('02',info,ready.value,0,bodyPose(frame).x);preloadAttack(data);
+      }else if(ready?.error){setPlaying(false);showStatus(ready.error.message);}
+      return;
+    }
     const period=battleAttack&&loop?Math.max(1,duration-1):duration;
     if(next<period){seek(next,offset,steps);return;}
     if(mode==='03'){
@@ -350,7 +371,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     if(playing&&!animation)animation=requestAnimationFrame(tick);
   }
 
-  async function choose(clip,autoPlay,{refresh=false}={}){
+  async function choose(requested,autoPlay,{refresh=false}={}){
     const data=read();
     if(!data||!panel.open)return;
     const version=++loadVersion;
@@ -359,6 +380,9 @@ export function createUnitActionPreview(panel,read,kind='unit'){
       const nextInfo=await prepared(data);
       if(version!==loadVersion)return;
       const {motions}=nextInfo.body;
+      const sameBody=body===nextInfo.body;
+      let clip=requested==='loop'?(refresh&&sameBody?mode:
+        motions['00']&&nextInfo.geometry.movePerFrame?'00':motions['02']?'02':'01'):requested;
       if(!motions[clip])clip=['01','00','02'].find(key=>motions[key])??Object.keys(motions)[0];
       const attack=clip==='02'&&nextInfo.geometry.hitCount?preloadAttack(data,refresh?seed:undefined):null;
       const [nextAttack]=await Promise.all([
@@ -371,6 +395,8 @@ export function createUnitActionPreview(panel,read,kind='unit'){
       if(queued===attack)queued=null;
       const worldX=body?bodyPose(frame).x:0,changed=body!==nextInfo.body;
       const keep=refresh&&!changed;
+      selectedMode=requested;
+      attackCycle=data.attackCycle;
       applyAction(clip,nextInfo,nextAttack,keep?frame:0,worldX,keep);
       showStatus();
       if(changed)await fit();
@@ -391,7 +417,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     }).catch(()=>{});
   }
 
-  function update(){
+  function update(restart=false){
     const data=read();
     if(!panel.open||!data)return;
     el('name').textContent=data.form.name;
@@ -401,12 +427,16 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     infoKey=key;
     queued=null;
     clearTimeout(updateTimer);
-    if(!body)choose(mode,false);
-    else updateTimer=setTimeout(()=>choose(mode,playing,{refresh:true}),110);
+    if(restart||!body)choose(selectedMode,true);
+    else updateTimer=setTimeout(()=>choose(selectedMode,playing,{refresh:true}),110);
   }
 
   panel.addEventListener('toggle',()=>{
-    if(panel.open){overlays.open();infoKey=undefined;update();schedulePaint();}
+    if(panel.open){
+      overlays.open();infoKey=undefined;selectedMode='loop';
+      update(true);
+      schedulePaint();
+    }
     else{clearTimeout(updateTimer);loadVersion++;setPlaying(false);}
   });
   for(const button of modeButtons)button.addEventListener('click',()=>choose(button.dataset.actionMode,true));
@@ -414,7 +444,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
   slider.addEventListener('input',()=>jump(slider.valueAsNumber));
   play.addEventListener('click',()=>{
     if(!playing&&frame===duration-1){
-      if(mode==='02'){choose('02',true);return;}
+      if(mode==='02'){choose(selectedMode,true);return;}
       if(mode==='00'||mode==='01')poseClock+=duration;
       if(mode==='00')seek(0,bodyPose(frame).x);
       else jump(0);

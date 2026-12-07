@@ -1,0 +1,72 @@
+import {escapeHtml as esc} from './src/shared/game/database-view.js';
+
+export const gachaKinds={N:'ノーマル',R:'レア',E:'イベント'};
+const seriesKey=set=>set.kind+':'+(set.series==null?'id'+set.id:set.series);
+const asset=path=>'/api/asset/'+path;
+let pending;
+
+export function loadGachaCatalog(){
+  return pending??=fetch('/api/gacha').then(async response=>{
+    const data=await response.json();
+    if(!response.ok)throw Error(data.error||'ガチャを読み込めませんでした。');
+    if(data.schemaVersion!==1||!Array.isArray(data.sets))throw Error('ガチャデータの形式が不正です。');
+    return data;
+  }).catch(error=>{pending=null;throw error;});
+}
+
+export function latestGachas(sets){
+  const latest=new Map();
+  for(const set of sets){
+    const key=seriesKey(set);
+    if(!latest.has(key)||latest.get(key).id<set.id)latest.set(key,set);
+  }
+  return [...latest.values()];
+}
+
+export const gachaUrl=set=>'/pages/gacha/?'+new URLSearchParams({kind:set.kind,id:set.id});
+
+export function gachaBanner(set,seriesBanner){
+  const banner=set.banner??seriesBanner;
+  return banner?'<img class="gacha-banner" src="'+esc(asset(banner))+'" alt="" loading="lazy">'+
+    (!set.banner?'<small class="db-meta">シリーズ画像</small>':''):'';
+}
+
+export function unitGachas(sets,unit,history=false){
+  const common=unit.rarity===2||unit.rarity===3;
+  return (history?sets:latestGachas(sets)).filter(set=>{
+    const candidate=set.entries.find(entry=>entry.unit===unit.id);
+    if(!candidate)return false;
+    if(!common)return true;
+    const peers=new Set(set.entries.filter(entry=>entry.unit!=null&&entry.rarity===candidate.rarity).map(entry=>entry.unit));
+    return peers.size<=5;
+  });
+}
+
+export function createUnitGachaPanel(database,unit){
+  const panel=document.createElement('div');
+  panel.className='unit-gacha';
+  panel.innerHTML='<div class="db-toolbar"><label><input type="checkbox">過去のガチャも表示</label><a href="/pages/gacha/">ガチャ一覧</a></div><div class="unit-gacha-results" role="status"></div>';
+  const history=panel.querySelector('input'),results=panel.querySelector('.unit-gacha-results');
+  let started=false,sets,banners;
+  function render(){
+    if(!sets)return;
+    const entries=unitGachas(sets,unit,history.checked).sort((a,b)=>b.id-a.id||a.kind.localeCompare(b.kind));
+    results.innerHTML=entries.length?entries.map(set=>'<a class="unit-gacha-link" href="'+esc(gachaUrl(set))+'">'+
+      gachaBanner(set,history.checked?null:banners.get(seriesKey(set)))+'<span>'+esc(set.title)+'</span><small>'+set.kind+set.id+'</small></a>').join(''):'表示対象のガチャはありません。';
+  }
+  history.addEventListener('change',render);
+  return {
+    mount(host,visible){
+      host.append(panel);
+      if(!visible||started)return;
+      started=true;
+      results.textContent='排出ガチャを読み込んでいます。';
+      loadGachaCatalog().then(data=>{
+        if(data.buildId!==database.buildId)throw Error('キャラとガチャのDBの版が一致しません。');
+        sets=data.sets;
+        banners=new Map(latestGachas(sets.filter(set=>set.banner)).map(set=>[seriesKey(set),set.banner]));
+        render();
+      }).catch(error=>{results.textContent=error.message;started=false;});
+    },
+  };
+}
