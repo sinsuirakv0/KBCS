@@ -4,7 +4,7 @@
 #settings-navigation a[aria-current=page] { color:var(--color-text); background:var(--color-selected); box-shadow:inset 2px 0 var(--color-link); }
 #settings-navigation a:hover { text-decoration:underline; }
 #settings-context { overflow-wrap:anywhere; }
-.settings-page > [data-settings-section] { max-inline-size:64rem; }
+.settings-page > [data-settings-section] { max-inline-size:var(--table-max-width); margin-inline:auto; }
 .settings-row { margin-block:var(--space-2); }
 .settings-page pre {
   margin:0; padding:var(--table-section-padding); max-height:65vh; overflow:auto;

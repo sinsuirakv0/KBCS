@@ -162,7 +162,7 @@
 .stage-display-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-block:5px; }
 .stage-display-controls label { display:inline-flex; align-items:center; gap:4px; }
 .stage-detail-mode { display:inline-flex; align-items:center; gap:4px; }
-.stage-page #stage-content { max-inline-size:var(--table-max-width); }
+.stage-page :is(#stage-content,#stage-detail-controls) { max-inline-size:var(--table-max-width); margin-inline:auto; }
 .stage-xp-value { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; }
 .stage-xp-value button { min-height:var(--control-height-compact); padding:1px 4px; font-size:inherit; }
 .stage-xp-dialog form { display:grid; gap:8px; }

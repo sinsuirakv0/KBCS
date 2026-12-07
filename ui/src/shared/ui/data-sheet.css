@@ -9,7 +9,7 @@
 }
 
 :is(.data-sheet,.db-table,.unit-sheet,.stage-sheet) {
-  inline-size:100%; max-inline-size:var(--table-max-width);
+  inline-size:100%; max-inline-size:var(--table-max-width); margin-inline:auto;
   border-collapse:collapse; border-spacing:0; font-variant-numeric:tabular-nums;
 }
 :is(.data-sheet,.db-table,.unit-sheet,.stage-sheet) > :is(thead,tbody,tfoot) > tr > :is(th,td) {
@@ -23,6 +23,7 @@
 .db-search-table td.db-name, .db-search-table .db-name a { text-align:start; white-space:normal; overflow-wrap:anywhere; }
 .db-search-table :is(th,td).db-name { min-inline-size:8rem; }
 .db-table, .db-table-wrap, .data-sheet-columns { max-inline-size:var(--table-list-max-width); }
+.db-table-wrap { inline-size:100%; margin-inline:auto; }
 .db-table-wrap:has(> .db-table) { border:0; border-radius:0; }
 .db-table-wrap > .db-table tbody tr:last-child td { border-block-end:var(--table-line); }
 .data-sheet { table-layout:fixed; font-size:inherit; }

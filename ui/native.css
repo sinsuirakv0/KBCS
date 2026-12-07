@@ -177,6 +177,16 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
   vertical-align:middle;
 }
 .unit-stat-info:hover,.unit-stat-info:focus-visible { color:var(--color-link); border-color:currentColor; }
+#unit-form-sheets .unit-stat-info {
+  position:relative; margin-inline-start:0; border:0; background:transparent;
+  color:var(--color-muted); font-size:.5625rem; font-weight:700; line-height:1;
+}
+#unit-form-sheets .unit-stat-info::before {
+  content:''; position:absolute; inset:0; margin:auto; box-sizing:border-box; inline-size:.75rem; block-size:.75rem;
+  border:1px solid currentColor; border-radius:1px; pointer-events:none;
+}
+#unit-form-sheets .unit-stat-info:is(:hover,:focus-visible) { color:var(--color-link); background:transparent; }
+#unit-detail-toolbar, #unit-detail-status { max-inline-size:40rem; margin-inline:auto; }
 .unit-stat-dialog { max-width:min(380px,calc(100% - 24px)); }
 .unit-stat-dialog h2 { margin:0; font-size:var(--font-size-body); }
 .unit-estimate > summary { cursor:pointer; font-weight:700; }
