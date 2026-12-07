@@ -51,8 +51,12 @@ export function createUnitGachaPanel(database,unit){
   function render(){
     if(!sets)return;
     const entries=unitGachas(sets,unit,history.checked).sort((a,b)=>b.id-a.id||a.kind.localeCompare(b.kind));
-    results.innerHTML=entries.length?entries.map(set=>'<a class="unit-gacha-link" href="'+esc(gachaUrl(set))+'">'+
-      gachaBanner(set,history.checked?null:banners.get(seriesKey(set)))+'<span>'+esc(set.title)+'</span><small>'+set.kind+set.id+'</small></a>').join(''):'表示対象のガチャはありません。';
+    results.innerHTML=entries.length?entries.map(set=>{
+      const banner=gachaBanner(set,history.checked?null:banners.get(seriesKey(set)));
+      const label=esc(set.title+'（'+set.kind+set.id+'）');
+      return '<a class="unit-gacha-link" href="'+esc(gachaUrl(set))+'" aria-label="'+label+'" title="'+label+'">'+
+        (banner||label)+'</a>';
+    }).join(''):'表示対象のガチャはありません。';
   }
   history.addEventListener('change',render);
   return {
