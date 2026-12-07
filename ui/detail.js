@@ -138,7 +138,7 @@ async function render(){
   const version=++renderVersion;
   settings.level=levelInput.valueAsNumber;
   levelControl.sync();
-  settings.seconds=element('detail-time').value==='seconds';
+  settings.seconds=!element('detail-time').checked;
   try {
     const result=calculator.prepare({
       level:settings.level,talents:element('detail-apply-talents').checked?{...talentLevels}:{},
@@ -217,7 +217,7 @@ try{
   levelInput.max=Math.min(200,maxLevel);
   levelInput.value=settings.level;
   element('unit-detail-levelbar').hidden=false;
-  element('detail-time').value=settings.seconds?'seconds':'frames';
+  element('detail-time').checked=!settings.seconds;
   element('table-treasure').checked=restored.treasureEnabled!==false;
   element('detail-apply-talents').checked=restored.talents!==false;
   talentLevels=Object.fromEntries(unit.talents.map(talent=>[talent.index,Math.max(0,Math.min(talentMaximum(talent),Math.trunc(Number(restored.talentLevels?.[talent.index]??talent.maxLevel)||0)))]));

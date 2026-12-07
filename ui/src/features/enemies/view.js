@@ -77,9 +77,9 @@ export function enemySheetHtml(database,enemy,stats,settings) {
     unitInformationRow('属性・種族',enemyAttributesHtml(database,enemy)||'なし')+properties+
     (multiple?unitInformationRow('連続攻撃',attackDetails({...enemy,hitRanges:enemy.hitRanges??enemy.ranges},stats,value=>formatTime(value,settings.seconds),true)):
       enemy.ranges.length?unitInformationRow('攻撃範囲',escapeHtml(enemy.ranges[0].join('〜'))):'')+
-    unitInformationRow('攻撃待機',formatTime(Math.max(0,enemy.attackInterval-1),settings.seconds)+statInfo('攻撃待機'))+
-    unitInformationRow('計算内訳',enemyCalculation(enemy,stats,settings))+
-    (enemy.description?unitInformationRow('説明','<span class="unit-description">'+escapeHtml(enemy.description)+'</span>'):'')+
+    unitInformationRow('攻撃待機',formatTime(Math.max(0,enemy.attackInterval-1),settings.seconds)+statInfo('攻撃待機'),true)+
+    unitInformationRow('計算内訳',enemyCalculation(enemy,stats,settings),true)+
+    (enemy.description?unitInformationRow('説明','<span class="unit-description">'+escapeHtml(enemy.description)+'</span>',true):'')+
     unitInformationRow('リンク','<a href="/pages/enemy-motion/?id='+enemy.id+'">モーション</a>')+'</tbody></table>'+
     '<p class="db-meta enemy-settings-note">お金は会計力Lv'+settings.accountingLevel+'・お宝'+settings.accountingTreasure+
     '%を反映。お宝未補正 '+formatNumber(stats.dropWithoutTreasure)+'（基本値 '+formatNumber(enemy.drop)+'）。'+

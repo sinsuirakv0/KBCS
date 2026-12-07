@@ -83,7 +83,7 @@ export const rewardFields=[
     return rewardGroup(bonusRows(context,stage.clearRewards,reward=>reward.clear+'回目'+(stage.abyss?'（1回のみ）':'')));
   },'reward'),
   field('materials',context=>materialApplicable(context)?rewardGroup(materialItems(context).map(material=>[
-    materialItem(context,material),context.calculation?.materials?'1クリアで1個以上 '+percent(material.atLeastOne*100):status(context,'materials'),
+    materialItem(context,material),context.calculation?.materials?percent(material.atLeastOne*100):status(context,'materials'),
   ])):state('outside'),'reward'),
   field('policy',rewardPolicy),
   field('materialDetails',context=>{
@@ -106,6 +106,12 @@ export function rewardRows(fields,context,source=false){
     const label=initialOnly?'初回クリア報酬':fieldLabel(setting);
     const cellClass=fieldClass(setting),description=fieldDescription(setting);
     if(!result.rows)return ['<tr><th scope="row">'+label+'</th><td class="'+cellClass+'" colspan="3">'+fieldContent(result)+description+'</td></tr>'];
+    if(setting.field.id==='reward.drops'||setting.field.id==='reward.materials'){
+      const entries=result.rows.map(([reward,condition])=>'<div>'+reward+' ('+condition+')</div>').join('');
+      const note=setting.field.id==='reward.materials'&&context.calculation?.materials?
+        '<small class="data-sheet-description">確率は1クリアで1個以上入手する確率</small>':'';
+      return ['<tr><th scope="row">'+label+description+'</th><td class="'+cellClass+'" colspan="3">'+entries+note+'</td></tr>'];
+    }
     const heading=esc(context.stage.id+'-'+setting.field.id);
     return result.rows.map(([reward,condition],index)=>'<tr>'+(index===0?'<th id="'+heading+'" scope="row" rowspan="'+result.rows.length+'">'+label+description+'</th>':'')+
       '<td headers="'+heading+'" class="'+cellClass+'" colspan="2">'+reward+'</td><td headers="'+heading+'">'+condition+'</td></tr>');

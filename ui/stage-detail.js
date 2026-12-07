@@ -9,13 +9,15 @@ import {activeDisplayPreset} from './src/shared/ui/display-settings.js';
 import {escapeHtml} from './src/shared/game/database-view.js';
 import {readGameSettings} from './src/shared/browser/game-settings.js';
 import {readPageParams,writePageParams} from './native-state.js';
-import {mountSheetSkeleton} from './src/shared/ui/data-sheet.js';
+import {fieldVisible,mountSheetSkeleton} from './src/shared/ui/data-sheet.js';
 
 const element=id=>document.getElementById(id),params=readPageParams('stage-detail');
 const settings=readGameSettings(),message=text=>element('stage-message').textContent=text;
 const detailMode=element('stage-display-mode'),detailSettingsButton=element('stage-detail-settings-open');
 const detailDialog=element('stage-detail-settings'),detailFields=element('stage-detail-settings-fields');
 const detailStorageKey='kbcs:stage-detail:hidden-fields';
+const omittedInNormal=new Set(['map.difficulty','stage.difficulty','stage.spawnInterval',
+  'media.background','media.castle','media.bgm','enemy.id','reward.materials','reward.materialDetails','source.materials']);
 let hiddenFields=readHiddenFields();
 const xpDialog=element('stage-xp-dialog'),xpForm=xpDialog.querySelector('form');
 const xpInputs={clears:element('stage-xp-clears'),combo:element('stage-xp-combo'),okame:element('stage-xp-okame')};
@@ -63,7 +65,7 @@ function readHiddenFields(){
 function resolveDisplay(){return configuration.resolve(activeDisplayPreset(configuration.read().value));}
 detailSettingsButton.addEventListener('click',()=>{
   detailFields.innerHTML=Object.entries(resolveDisplay()).map(([group,settings])=>{
-    const choices=settings.filter(setting=>setting.visibility!=='hidden').map(({field,label})=>
+    const choices=settings.filter(setting=>fieldVisible(setting,{active:true},false)).map(({field,label})=>
       '<label><input type="checkbox" value="'+escapeHtml(field.id)+'"'+(hiddenFields.has(field.id)?' checked':'')+'>'+escapeHtml(label||field.id)+'</label>').join('');
     return choices?'<fieldset><legend>'+escapeHtml(stageGroups[group])+'</legend>'+choices+'</fieldset>':'';
   }).join('');
@@ -88,18 +90,19 @@ function saveState(){
 function render(){
   const {map,database}=data,visible=selected===''?stages:stages.filter(stage=>String(stage.index)===selected);
   settings.seconds=!element('stage-time').checked;
-  const detail=detailMode.checked,stats=element('stage-enemy-stats').checked;
-  detailSettingsButton.hidden=!detail;
+  const simplified=!detailMode.checked,stats=element('stage-enemy-stats').checked;
+  detailSettingsButton.hidden=simplified;
   const condition={...xpSettings,studyLevel:settings.studyLevel,treasure:settings.studyTreasureBonus};
-  let display=resolveDisplay();
-  if(detail&&hiddenFields.size)
-    display=Object.fromEntries(Object.entries(display).map(([group,fields])=>[group,fields.filter(setting=>!hiddenFields.has(setting.field.id))]));
+  const omitted=simplified?omittedInNormal:hiddenFields;
+  const display=Object.fromEntries(Object.entries(resolveDisplay()).map(([group,fields])=>
+    [group,fields.filter(setting=>!omitted.has(setting.field.id))]));
   for(const button of element('stage-navigation').querySelectorAll('[data-stage-choice]'))button.setAttribute('aria-current',button.dataset.stageChoice===selected?'page':'false');
   for(const [id,key] of [['stage-previous',data.navigation.previous],['stage-next',data.navigation.next]]){
     const link=element(id);if(link)link.href=stageMapUrl(key,crown);
   }
   saveState();
-  return sheets.render({...data,visible,stages,crown,settings:{...settings},condition,display,detail,stats,ledger,showXpSettings:true});
+  // 両モードとも標準の表示条件を使い、すべての項目を強制表示しない。
+  return sheets.render({...data,visible,stages,crown,settings:{...settings},condition,display,detail:false,simplified,stats,ledger,showXpSettings:true});
 }
 function refresh(){if(data)void render().catch(error=>message(error.message));}
 element('stage-navigation').addEventListener('click',event=>{
@@ -122,7 +125,7 @@ async function load(){
   element('stage-status').hidden=false;
   element('stage-status').textContent='ステージデータを読み込んでいます。';
   const finishLoading=mountSheetSkeleton(element('stage-output'),[
-    ['統率力','難易度'],['ステージ幅','城体力'],['出現する敵','報酬'],
+    ['統率力','城体力'],['ステージ幅','獲得XP'],['出現する敵','クリア報酬'],
   ]);
   try{
     const [loaded,definition]=await Promise.all([loadStageDetailPage(params,loadStageSearchIndex,loadUnitSearchIndex),loadStageDisplay()]);

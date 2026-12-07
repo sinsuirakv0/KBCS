@@ -2,7 +2,7 @@
 #enemy-table .unit-properties-column, #enemy-table .enemy-attributes-column { min-width:60px; }
 #enemy-sheet-output { container-type:inline-size; }
 :is(#enemy-content > :is(.enemy-multipliers, #enemy-sheet-output, .unit-related), #enemy-content-skeleton) {
-  max-inline-size:52rem; margin-inline:auto;
+  max-inline-size:var(--detail-width); margin-inline:auto;
 }
 .enemy-multipliers { padding:5px; margin-bottom:0; border:1px solid var(--color-border); border-bottom:0; }
 .enemy-multipliers input[type="number"] { width:9ch; }

@@ -130,7 +130,7 @@ function update(event) {
   settings.health=bound('enemy-health');settings.attack=bound('enemy-attack');
   if(same&&target?.id==='enemy-health') {settings.attack=settings.health;element('enemy-attack').value=settings.attack;}
   else if(same) {settings.health=settings.attack;element('enemy-health').value=settings.health;}
-  settings.seconds=element('enemy-time').value==='seconds';
+  settings.seconds=!element('enemy-time').checked;
   readConditions(element('enemy-condition-controls'),settings);
   comparison.enabled=element('enemy-compare-enabled').checked;comparison.same=element('enemy-compare-same').checked;
   for(const key of ['health','attack'])comparison.settings[key]=bound('enemy-compare-'+key);
@@ -146,7 +146,7 @@ function initialize() {
   element('enemy-title').textContent=enemy.name+' 敵詳細';document.title=enemy.name+' | KBCS';
   element('enemy-version').textContent='JP データv'+database.gameVersion;
   for(const key of ['health','attack'])element('enemy-'+key).value=settings[key];
-  element('enemy-time').value=settings.seconds?'seconds':'frames';element('enemy-same').checked=same;
+  element('enemy-time').checked=!settings.seconds;element('enemy-same').checked=same;
   element('enemy-compare-enabled').checked=comparison.enabled;element('enemy-compare-same').checked=comparison.same;
   element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');
   renderPeerOptions();renderPeerControls();
@@ -157,11 +157,14 @@ function initialize() {
 initializeGameSettings(element('enemy-version').parentElement,()=>settings,values=>{
   Object.assign(settings,readEnemySettings(new URLSearchParams(),{...settings,...values}));
   if(!enemy)return;
-  element('enemy-time').value=settings.seconds?'seconds':'frames';
+  element('enemy-time').checked=!settings.seconds;
   element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');render();
 });
 let inputTimer;
-const isCondition=target=>target.closest('#enemy-detail-settings,#enemy-multipliers,#enemy-compare-settings')&&target.id!=='enemy-compare-query';
+const isCondition=target=>target.id==='enemy-time'||target.closest('#enemy-detail-settings,#enemy-multipliers,#enemy-compare-settings')&&target.id!=='enemy-compare-query';
+element('enemy-detail-expanded').addEventListener('change',event=>{
+  element('enemy-sheet-output').classList.toggle('is-expanded',event.target.checked);
+});
 element('workspace-body').addEventListener('input',event=>{
   if(!enemy||!isCondition(event.target))return;
   clearTimeout(inputTimer);inputTimer=setTimeout(()=>update(event),150);

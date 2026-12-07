@@ -87,6 +87,12 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 @container kbcs-content (max-width:740px) { .workspace #unit-talent-controls .unit-calc-talents { grid-template-columns:minmax(0,1fr); } }
 .workspace .page-main { padding:8px; flex:1; min-height:0; overflow:auto; animation:none; }
 .workspace-centered-detail .page-main { scrollbar-gutter:stable both-edges; }
+[data-page="unit-detail"] .page-main { --detail-width:40rem; }
+[data-page="tunit-detail"] .page-main { --detail-width:52rem; }
+[data-page="stage-detail"] .page-main { --detail-width:1080px; }
+.detail-toolbar, .detail-display-controls { max-inline-size:var(--detail-width); margin-inline:auto; }
+.detail-display-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-block:5px; }
+.detail-display-controls label { display:inline-flex; align-items:center; gap:4px; }
 /* 左右の消費幅を揃え、表をウィンドウ中央に保つ。 */
 .workspace-centered-detail:not(.workspace-compact) .page-main {
   --left-span:calc(var(--workspace-left) + var(--workspace-left-handle));
@@ -192,7 +198,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
   vertical-align:middle;
 }
 .unit-stat-info:hover,.unit-stat-info:focus-visible { color:var(--color-accent); border-color:currentColor; }
-.workspace :is(#unit-detail-content, #unit-detail-content-skeleton) { --table-max-width:40rem; }
+.workspace :is(#unit-detail-content, #unit-detail-content-skeleton) { --table-max-width:var(--detail-width); }
 .workspace #unit-detail-content > .unit-related {
   max-inline-size:var(--table-max-width); margin-inline:auto;
 }

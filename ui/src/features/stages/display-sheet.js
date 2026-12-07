@@ -9,11 +9,9 @@ import {calculateNative} from '/native-calculation.js';
 import {catalog} from '/simulation-profile.js';
 import {saveElementImage} from '../../shared/browser/capture.js';
 
-const headingHtml=({map,stage,crown,compact})=>{
-  const crowns=map.stars.length<2?'':'<div class="stage-crown-control" role="group" aria-label="冠を選択">'+map.stars.map((_,i)=>
-    '<button type="button" data-crown="'+(i+1)+'" data-capture-include aria-label="'+(i+1)+'冠" aria-pressed="'+(i+1===crown)+'"><img src="/icons/stages/crown-'+(i<crown?'on':'off')+'.png" alt="" width="25" height="24"><span>'+(i+1)+'</span></button>').join('')+'</div>';
+const headingHtml=({stage,compact})=>{
   const capture=compact?'':'<button type="button" data-stage-capture="'+esc(stage.id)+'">画像保存</button>';
-  return '<tr><th colspan="4"><div class="stage-sheet-heading"><h2>'+esc(stageHeading(stage))+'</h2>'+crowns+capture+'</div></th></tr>';
+  return '<tr><th colspan="4"><div class="stage-sheet-heading"><h2>'+esc(stageHeading(stage))+'</h2>'+capture+'</div></th></tr>';
 };
 const stageHeading=stage=>(stage.index+1)+'. '+stage.name+(stage.abyss?'（アビス）':'');
 function mediaHtml(context,source=false){
@@ -32,16 +30,19 @@ function sourceBlock(rows,extra=''){
     (rows?sheetTable('元データ・計算内訳',rows):'')+extra+'</details>'):'';
 }
 export function stageMapSheet(context){
-  const {display,detail,map}=context;
+  const {display,detail,map,crown}=context;
   const raw=display.source.filter(setting=>setting.field.id==='source.mapColumns');
   const options={detail,source:true};
-  const heading='<tr><th colspan="4"><div class="stage-sheet-heading"><h1 id="stage-title">'+esc(map.key+' '+map.name)+'</h1></div></th></tr>';
+  const crowns=map.stars.length<2?'':'<div class="stage-crown-control" role="group" aria-label="冠を選択">'+map.stars.map((_,i)=>
+    '<button type="button" data-crown="'+(i+1)+'" aria-label="'+(i+1)+'冠" aria-pressed="'+(i+1===crown)+'"><img src="/icons/stages/crown-'+(i<crown?'on':'off')+'.png" alt="" width="25" height="24"><span>'+(i+1)+'</span></button>').join('')+'</div>';
+  const heading='<tr><th colspan="4"><div class="stage-sheet-heading"><h1 id="stage-title">'+esc(map.key+' '+map.name)+'</h1>'+crowns+'</div></th></tr>';
   return sheetTable('マップ情報',sheetRows(display.map,context,{detail})+
     sourceBlock(sheetRows([...display.map,...raw],context,options),sheetRows(raw,context,{detail})?sheetTable('マップ設定の元データ',sheetRows(raw,context,{detail})):''),{heading});
 }
 export function stageSheetParts(context){
-  const {display,stage,map,detail,sortieResource}=context;
-  const fields=display.stage.map(setting=>setting.field.id==='stage.energy'&&setting.label==='統率力'&&sortieResource!=='energy'?
+  const {display,stage,map,detail,simplified,sortieResource}=context;
+  const fields=display.stage.filter(({field})=>field.id!=='stage.barrier'||!simplified||stage.width==null||stage.bossGuard)
+    .map(setting=>setting.field.id==='stage.energy'&&setting.label==='統率力'&&sortieResource!=='energy'?
     {...setting,label:'出撃コスト'}:setting);
   const options={detail,source:true};
   const source=display.source.filter(setting=>setting.field.id!=='source.mapColumns');
@@ -192,9 +193,11 @@ export function mountStageSheets(mapTarget,root,{onCrown=()=>{},onPattern=()=>{}
     try{await onPattern(stage,selected.value);}catch(error){onMessage(error.message);selected.value=stage.patternSource??'';}
     finally{selected.disabled=false;}
   });
-  root.addEventListener('click',async event=>{
+  mapTarget.addEventListener('click',event=>{
     const crown=event.target.closest('[data-crown]');
-    if(crown){onCrown(Number(crown.dataset.crown));return;}
+    if(crown)onCrown(Number(crown.dataset.crown));
+  });
+  root.addEventListener('click',async event=>{
     const xp=event.target.closest('[data-stage-xp-settings]');
     if(xp){onXpSettings(xp);return;}
     const button=event.target.closest('[data-stage-capture]');
