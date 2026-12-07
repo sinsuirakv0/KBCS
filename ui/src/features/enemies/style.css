@@ -1,7 +1,9 @@
 @import "../../shared/ui/game-database.css";
 #enemy-table .unit-properties-column, #enemy-table .enemy-attributes-column { min-width:60px; }
 #enemy-content { container-type:inline-size; }
-.enemy-multipliers, #enemy-sheet-output { max-inline-size:52rem; margin-inline:auto; }
+#enemy-content > :is(.enemy-multipliers, #enemy-sheet-output, .unit-related) {
+  max-inline-size:52rem; margin-inline:auto;
+}
 .enemy-multipliers { padding:5px; margin-bottom:0; border:1px solid var(--color-border); border-bottom:0; }
 .enemy-multipliers input[type="number"] { width:9ch; }
 .enemy-sheet { --enemy-label-width:8em; }
