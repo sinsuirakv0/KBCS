@@ -10,15 +10,15 @@
 .sortie-enemies{display:flex;flex-wrap:wrap;gap:4px}
 .sortie-enemy{display:inline-flex;min-width:38px;min-height:38px;align-items:center;justify-content:center;font-size:var(--font-size-small);padding:2px 5px;border:1px solid var(--color-border);border-radius:var(--radius);background:var(--color-control);text-decoration:none}
 a.sortie-enemy:hover{border-color:var(--color-accent)}
-#sortie-details{padding:0;border:0;font-size:.5625rem;line-height:1.3;--control-height:18px;--input-height:18px;--font-size-input:.5625rem;--font-size-small:.5625rem}
+#sortie-details{padding:0;border:0;font-size:var(--font-size-small);line-height:1.4;--control-height:var(--control-height-compact);--font-size-input:var(--font-size-small)}
 #sortie-details .data-sheet{font-size:inherit}
 #sortie-details .data-sheet-label{width:23%}
 #sortie-details .data-sheet :is(th,td){padding:2px 3px}
 #sortie-details .data-sheet .data-sheet-block{padding:0}
-#sortie-details .stage-sheet-heading :is(h1,h2){font-size:.625rem}
+#sortie-details .stage-sheet-heading :is(h1,h2){font-size:var(--font-size-section)}
 #sortie-details .stage-entry{margin-block:5px 0}
 #sortie-details .stage-crown-control{gap:2px}
-#sortie-details .stage-crown-control button{min-width:0;min-height:16px;padding:0 2px}
+#sortie-details .stage-crown-control button{min-width:var(--control-height-compact);min-height:var(--control-height-compact);padding:0 2px}
 #sortie-details .stage-crown-control img{width:13px;height:auto}
 #sortie-details :is(button,select){font-size:inherit;max-width:100%}
 #sortie-details .data-sheet-scroll{max-width:100%}
@@ -26,7 +26,7 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 #sortie-details .stage-spawn-portrait img{width:100%;height:auto}
 #sortie-details .stage-media-background canvas{max-width:100%;height:auto}
 #sortie-details .stage-media-castle img{height:34px}
-#sortie-details .stage-track-controls button{width:18px;min-height:18px}
+#sortie-details .stage-track-controls button{width:var(--control-height-compact);min-height:var(--control-height-compact)}
 #sortie-details .stage-track-controls input{height:16px}
 #sortie-details select{min-inline-size:0}
 #sortie-details-message:empty{display:none}
@@ -40,7 +40,7 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .battle-screen[hidden],.battle-menu[hidden]{display:none}
 .sortie-launch-options{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px}
 .sortie-launch-options label{margin:0;gap:6px}
-.battle-large .site-header,.battle-large .workspace-viewbar,.battle-large .workspace-bottom,.battle-large .workspace-panel,.battle-large .workspace-separator,.battle-large .workspace-edge{display:none}
+.battle-large .site-header,.battle-large .workspace-viewbar,.battle-large .workspace-bottom,.battle-large .workspace-panel,.battle-large .workspace-separator{display:none}
 .battle-large #sortie-initial{position:fixed;inset:0;z-index:10001}
 .phone-battle-monitor .battle-stage canvas,.phone-battle-monitor .battle-stage .battle-menu{display:none}
 .phone-surface .site-header,.phone-surface #sortie-stage-navigation>a,.phone-surface #sortie-database-link,.phone-surface #sortie-formation-edit,.phone-surface .sortie-launch-options,.phone-surface #sortie-details,.phone-surface #battle-controls,.phone-surface #battle-details{display:none!important}
@@ -123,9 +123,8 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .workspace-battle-shelf .workspace-editor>.workspace-bottom{flex:1 1 48px;min-height:48px;display:flex;flex-direction:column}
 .workspace-battle-shelf .workspace-information{flex:1;height:auto;min-height:0}
 
-#battle-details [role=tablist]{display:flex;gap:4px;position:sticky;top:0;z-index:1;background:var(--color-surface);padding-bottom:5px;border-bottom:1px solid var(--color-border)}
+#battle-details [role=tablist]{display:flex;gap:4px;position:sticky;top:0;z-index:1;background:var(--color-header);padding-block:4px;border-bottom:var(--table-section-line);overflow:auto}
 #battle-details [role=tab]{font-size:12px;padding:3px 10px}
-#battle-details [aria-selected=true]{border-color:var(--color-accent);color:var(--color-accent)}
 #battle-details [role=tabpanel]{padding-top:8px;font-size:12px}
 #battle-details [role=tabpanel][hidden]{display:none}
 .battle-actor-workbench{display:grid;grid-template-columns:minmax(100px,1fr) minmax(150px,1.25fr) minmax(160px,1.25fr);gap:12px}

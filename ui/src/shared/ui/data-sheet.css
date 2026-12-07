@@ -1,24 +1,33 @@
 :root {
-  --table-line:1px solid var(--color-border);
-  --table-cell-padding:2px 4px;
-  --table-section-gap:10px;
+  --table-line:1px solid var(--table-grid-color,var(--color-border-grid));
+  --table-section-line:1px solid var(--color-border-section);
+  --table-max-width:56rem;
+  --table-list-max-width:64rem;
+  --table-cell-padding:3px 6px;
+  --table-section-gap:12px;
   --table-section-padding:6px 8px;
 }
 
 :is(.data-sheet,.db-table,.unit-sheet,.stage-sheet) {
-  width:100%; border-collapse:collapse; border-spacing:0; font-variant-numeric:tabular-nums;
+  inline-size:100%; max-inline-size:var(--table-max-width);
+  border-collapse:collapse; border-spacing:0; font-variant-numeric:tabular-nums;
 }
 :is(.data-sheet,.db-table,.unit-sheet,.stage-sheet) > :is(thead,tbody,tfoot) > tr > :is(th,td) {
-  border:var(--table-line); padding:var(--table-cell-padding);
+  border:var(--table-line); padding:var(--table-cell-padding); text-align:start;
 }
 :is(.data-sheet,.db-table,.unit-sheet,.stage-sheet) > :is(thead,tbody,tfoot) > tr > th {
-  background:var(--color-surface); color:var(--color-muted); font-weight:600;
+  background:var(--color-header); color:var(--color-text); font-weight:600;
 }
+:is(.data-sheet,.db-table,.unit-sheet,.stage-sheet) > thead { border-block-end:var(--table-section-line); }
+.db-table th button { min-height:var(--control-height-compact); text-align:start; }
+.db-search-table td.db-name, .db-search-table .db-name a { text-align:start; white-space:normal; overflow-wrap:anywhere; }
+.db-search-table :is(th,td).db-name { min-inline-size:8rem; }
+.db-table, .db-table-wrap, .data-sheet-columns { max-inline-size:var(--table-list-max-width); }
 .db-table-wrap:has(> .db-table) { border:0; border-radius:0; }
 .db-table-wrap > .db-table tbody tr:last-child td { border-block-end:var(--table-line); }
-.data-sheet { table-layout:fixed; font-size:max(.75rem,1em); }
+.data-sheet { table-layout:fixed; font-size:inherit; }
 .data-sheet .data-sheet-label { width:min(25cqi,9em); }
-.data-sheet :is(th,td) { text-align:left; vertical-align:top; overflow-wrap:anywhere; }
+.data-sheet :is(th,td) { vertical-align:top; overflow-wrap:anywhere; }
 .data-sheet pre { white-space:pre-wrap; overflow-wrap:anywhere; }
 .data-sheet p,.data-sheet pre,.data-sheet ul { margin:0; }
 .data-sheet ul { padding-inline-start:1.3em; }
@@ -37,21 +46,56 @@
 .data-sheet .data-align-right { text-align:right; }
 .data-sheet .data-align-center { text-align:center; }
 
+.unit-sheet.unit-detail-sheet { --unit-label-width:6.5rem; --table-max-width:40rem; }
+.unit-sheet .unit-value { text-align:start; }
+.unit-sheet .unit-portrait, .db-table .db-icon { text-align:center; }
+.unit-detail-sheet > colgroup > col:first-child,
+.unit-detail-sheet > tbody > tr > th:first-child { width:min(var(--unit-label-width),45%); }
+.unit-detail-sheet > colgroup > col:not(:first-child) { width:auto; }
+.unit-detail-sheet > tbody > tr > .unit-primary-cell { padding:0; }
+.unit-detail-sheet .unit-form-name { background:var(--color-header); }
+.unit-detail-sheet .unit-form-name h2 { font-size:var(--font-size-section); }
+.unit-primary-frame { container-type:inline-size; }
+/* 外枠と内側の表の線を重ねて、隣り合う区画を1本の線で分ける。 */
+.unit-primary { display:grid; grid-template-columns:calc(var(--unit-label-width) + 68px) repeat(2,minmax(0,1fr)); margin-inline:-.5px; }
+.unit-primary table { margin:0; }
+.unit-attack-profile col:first-child { width:auto; }
+.unit-attack-profile col:last-child { width:68px; }
+.unit-attack-profile .unit-portrait { vertical-align:middle; }
+.unit-attack-profile .unit-attack-traits { vertical-align:top; }
+.unit-attack-profile .unit-attack-traits > ul { padding:0; }
+.unit-stat-block > tbody > tr > th { width:min(var(--unit-label-width),45%); }
+.unit-stat-value { display:inline-block; white-space:nowrap; }
+.unit-primary table > tbody > tr:first-child > * { border-block-start:0; }
+.unit-primary table > tbody > tr:last-child > *,
+.unit-primary .unit-portrait { border-block-end:0; }
+.unit-primary table tr > td:last-child { border-inline-end:0; }
+.unit-attack-profile > tbody > tr > :first-child { border-inline-start:0; }
+@container (width < 36rem) {
+  .unit-primary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .unit-primary .unit-attack-profile { grid-column:1/-1; border-block-end:var(--table-line); }
+  .unit-primary .unit-attack-profile + .unit-stat-block tr > th { border-inline-start:0; }
+}
+@container (width < 26rem) {
+  .unit-primary { grid-template-columns:minmax(0,1fr); }
+  .unit-primary .unit-stat-block + .unit-stat-block { border-block-start:var(--table-line); }
+  .unit-primary .unit-stat-block tr > th { border-inline-start:0; }
+}
+
 .table-section {
-  min-width:0; border:var(--table-line); margin-block:0 var(--table-section-gap);
+  min-width:0; border:var(--table-section-line); margin-block:0 var(--table-section-gap);
 }
 .table-section:last-child { margin-block-end:0; }
 .table-section > :is(h2,h3,summary) {
-  margin:0; padding:var(--table-section-padding); background:var(--color-surface);
-  color:var(--color-text); font-weight:600; font-size:inherit;
+  margin:0; padding:var(--table-section-padding); background:var(--color-header);
+  color:var(--color-text); font-weight:700; font-size:var(--font-size-section);
 }
 .table-section > summary { cursor:pointer; }
-.table-section > :is(h2,h3),.table-section[open] > summary { border-block-end:var(--table-line); }
+.table-section > :is(h2,h3),.table-section[open] > summary { border-block-end:var(--table-section-line); }
 .table-section-body { min-width:0; padding:var(--table-section-padding); }
 .table-section-body > :where(* + *) { margin-block-start:var(--space-1); }
 
 .table-actions { display:flex; align-items:center; flex-wrap:wrap; gap:var(--space-1); }
-.table-actions [role="tab"][aria-selected="true"] { color:var(--color-accent); border-color:var(--color-accent); }
 .table-menu { margin-block-end:var(--table-section-gap); }
 .table-menu :is(th,td) { vertical-align:middle; }
 .table-menu td .table-actions { padding:2px; }

@@ -1,6 +1,5 @@
 .unit-action-panel .unit-action-controls{padding:4px 6px}
 .unit-action-panel .unit-action-controls .db-toolbar{padding:0;margin:4px 0 0}
-.unit-action-panel button[aria-pressed=true]{color:var(--color-accent);border-color:var(--color-accent)}
 .unit-action-scene{position:relative;min-width:0;background:#0c1422;border-block:var(--table-line)}
 .unit-action-scene canvas{display:block;width:100%;height:clamp(230px,42vh,410px)}
 .unit-action-scene [data-action-sprite]{position:relative;cursor:grab;touch-action:none}

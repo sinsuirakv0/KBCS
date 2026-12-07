@@ -21,6 +21,7 @@ local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style
 local_ui_files.update('src/features/units/'+name for name in ['growth.js','style.css','view.js'])
 local_ui_files.update('src/shared/ui/'+name for name in ['data-sheet.js','data-sheet.css','display-settings.js','display-editor.js','display-editor.css'])
 local_ui_files.update('src/shared/browser/'+name for name in ['capture.js','session-id.js'])
+local_ui_files.update(['src/shared/theme/theme.js','src/shared/game/site-settings.js'])
 local_dependencies={'simulation-profile.js','simulation-store.js','effect-support.js'}
 seen=set();manifest={}
 def save(path,text):

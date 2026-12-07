@@ -25,8 +25,10 @@ export function initializeWorkspace(){
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
   const boundedWidth=(value,fallback)=>Math.max(200,Math.min(440,Number(value)||fallback));
-  const state={left:saved.left!==false,right:saved.right!==false,leftWidth:boundedWidth(saved.leftWidth,272),rightWidth:boundedWidth(saved.rightWidth,236)};
-  if(innerWidth<800&&state.left&&state.right)state.right=false;
+  const sides=['left','right'],defaultWidths={left:240,right:240};
+  const state={left:saved.left!==false,right:saved.right??!['home','stage-detail','inventory'].includes(page),
+    leftWidth:boundedWidth(saved.leftWidth,defaultWidths.left),rightWidth:boundedWidth(saved.rightWidth,defaultWidths.right)};
+  let preferredSide='left',overlaySide=null,docked={left:0,right:0};
   const store=()=>{try{localStorage.setItem('kbcs:workspace',JSON.stringify(state));}catch{}};
   shell.classList.add('workspace');
   const body=create('div','workspace-body');body.id='workspace-body';
@@ -35,7 +37,8 @@ export function initializeWorkspace(){
   editor.append(viewbar,main);
   const left=createPanel('left',page.endsWith('search')?'絞り込み':'このページ');
   const right=createPanel('right','計算・表示');
-  const separators=['left','right'].map(side=>{
+  const panels={left:left.panel,right:right.panel};
+  const separators=sides.map(side=>{
     const separator=create('div','workspace-separator workspace-separator-'+side);
     separator.tabIndex=0;separator.setAttribute('role','separator');separator.setAttribute('aria-orientation','vertical');
     separator.setAttribute('aria-label',(side==='left'?'左':'右')+'パネルの幅');
@@ -43,21 +46,21 @@ export function initializeWorkspace(){
     return separator;
   });
   body.append(left.panel,separators[0],editor,separators[1],right.panel);shell.append(body);
-  const edges={};
-  for(const side of ['left','right']){
-    const button=create('button','workspace-edge workspace-edge-'+side,'<span>サイドバーを開く</span>');button.type='button';
-    button.setAttribute('aria-label',(side==='left'?'左':'右')+'サイドバーを開く');button.setAttribute('aria-controls','workspace-'+side);
-    button.addEventListener('click',()=>controls.querySelector('[data-workspace-toggle="'+side+'"]').click());
-    edges[side]=button;body.append(button);
-  }
   const bottom=create('details','workspace-bottom','<summary><span>情報</span><span id="workspace-status" role="status"></span><span id="workspace-version"></span></summary><div class="workspace-information"></div>');
   const information=bottom.querySelector('.workspace-information');editor.append(bottom);
   const controls=create('div','workspace-controls');
-  for(const side of ['left','right','bottom']){
+  const panelButton=side=>controls.querySelector('[data-workspace-toggle="'+side+'"]');
+  for(const side of [...sides,'bottom']){
     const button=create('button','workspace-toggle',icon(side));button.type='button';button.dataset.workspaceToggle=side;
     button.setAttribute('aria-controls',side==='bottom'?'workspace-information':'workspace-'+side);
     controls.append(button);
-    button.addEventListener('click',()=>{if(side==='bottom'){bottom.open=!bottom.open;}else{state[side]=!state[side];if(innerWidth<800&&state[side])state[side==='left'?'right':'left']=false;store();}apply();});
+    button.addEventListener('click',()=>{
+      if(side==='bottom'){bottom.open=!bottom.open;apply();return;}
+      if(panels[side].hidden){openPanel(side);return;}
+      state[side]=false;
+      if(overlaySide===side)overlaySide=null;
+      store();apply();
+    });
   }
   information.id='workspace-information';header.append(controls);
   const settingsGroup=create('div','workspace-settings');right.content.append(settingsGroup);
@@ -148,7 +151,7 @@ export function initializeWorkspace(){
   }
   for(const panel of [left.panel,right.panel]){const label=panel.querySelector('h2').textContent;panel.setAttribute('aria-label',label);panel.querySelector('.workspace-close').setAttribute('aria-label',label+'を閉じる');}
   const profileEditor=page.endsWith('-motion')||['formation','stage-play','stage-sortie','inventory','settings'].includes(page)?null:createSimulationSettings(right.content);
-  window.addEventListener('kbcs:open-simulation-settings',()=>{state.right=true;if(innerWidth<800)state.left=false;store();apply();profileEditor?.open();});
+  window.addEventListener('kbcs:open-simulation-settings',()=>{openPanel('right');profileEditor?.open();});
   if(!settingsGroup.childElementCount)settingsGroup.remove();
   if(!left.content.childElementCount){
     const outline=create('nav','workspace-outline');outline.setAttribute('aria-label','このページの項目');left.content.append(outline);
@@ -158,38 +161,72 @@ export function initializeWorkspace(){
     }
   }
   const displayButton=create('button','workspace-display-settings','表示設定');displayButton.type='button';displayButton.addEventListener('click',()=>openSiteSettings());right.content.append(displayButton);
-  const available={left:true,right:true};
+  const centerWidth=640,handleWidth=5;
+  const otherSide=side=>side==='left'?'right':'left';
+  const separatorMaximum=side=>Math.min(440,Math.max(200,
+    body.clientWidth-centerWidth-handleWidth-(docked[otherSide(side)]?docked[otherSide(side)]+handleWidth:0)));
+
+  function openPanel(side){
+    const wasHidden=panels[side].hidden;
+    state[side]=true;preferredSide=side;overlaySide=side;
+    store();apply();
+    if(wasHidden&&overlaySide===side)panels[side].querySelector('.workspace-close').focus();
+  }
 
   function apply(){
-    for(const [side,panel] of [['left',left.panel],['right',right.panel]]){
-      const shown=available[side]&&state[side];panel.hidden=!shown;
-      edges[side].hidden=shown||!available[side];
-      shell.style.setProperty('--workspace-'+side,shown?state[side+'Width']+'px':available[side]?'24px':'0px');
-      shell.style.setProperty('--workspace-'+side+'-handle',shown?'5px':'0px');
-      const separator=separators[side==='left'?0:1];separator.hidden=!shown;
-      separator.setAttribute('aria-valuemin','200');separator.setAttribute('aria-valuemax','440');separator.setAttribute('aria-valuenow',String(state[side+'Width']));
-      const button=controls.querySelector('[data-workspace-toggle="'+side+'"]');button.disabled=!available[side];button.setAttribute('aria-expanded',String(shown));
-      button.title=(side==='left'?'左パネル':'右パネル')+'を'+(shown?'閉じる':'開く');button.setAttribute('aria-label',button.title);
+    let availableWidth=body.clientWidth-centerWidth;
+    docked={left:0,right:0};
+    // 倍率適用後の論理幅から計算し、一時的な退避では保存済み幅を変えない。
+    for(const side of [preferredSide,otherSide(preferredSide)]){
+      const width=Math.min(state[side+'Width'],availableWidth-handleWidth);
+      if(state[side]&&width>=200){docked[side]=width;availableWidth-=width+handleWidth;}
     }
-    const button=controls.querySelector('[data-workspace-toggle="bottom"]');button.setAttribute('aria-expanded',String(bottom.open));button.title='情報パネルを'+(bottom.open?'閉じる':'開く');button.setAttribute('aria-label',button.title);
+    if(overlaySide&&docked[overlaySide])overlaySide=null;
+    sides.forEach((side,index)=>{
+      const panel=panels[side],separator=separators[index],button=panelButton(side);
+      const overlay=overlaySide===side,shown=Boolean(docked[side])||overlay;
+      if(!shown&&(panel.contains(document.activeElement)||separator===document.activeElement))button.focus();
+      panel.hidden=!shown;panel.classList.toggle('is-overlay',overlay);
+      panel.style.inlineSize=overlay?state[side+'Width']+'px':'';
+      separator.hidden=!docked[side];
+      shell.style.setProperty('--workspace-'+side,docked[side]+'px');
+      shell.style.setProperty('--workspace-'+side+'-handle',docked[side]?handleWidth+'px':'0px');
+      separator.setAttribute('aria-valuemin','200');
+      separator.setAttribute('aria-valuemax',String(separatorMaximum(side)));
+      separator.setAttribute('aria-valuenow',String(docked[side]||state[side+'Width']));
+      button.setAttribute('aria-expanded',String(shown));
+      button.title=(side==='left'?'左パネル':'右パネル')+'を'+(shown?'閉じる':'開く');button.setAttribute('aria-label',button.title);
+    });
+    const button=panelButton('bottom');button.setAttribute('aria-expanded',String(bottom.open));button.title='情報パネルを'+(bottom.open?'閉じる':'開く');button.setAttribute('aria-label',button.title);
   }
+  new ResizeObserver(apply).observe(body);
+  body.addEventListener('keydown',event=>{
+    if(event.defaultPrevented||event.key!=='Escape'||!overlaySide||!panels[overlaySide].contains(event.target))return;
+    event.preventDefault();panelButton(overlaySide).click();
+  });
   bottom.addEventListener('toggle',apply);
   for(const separator of separators){
     const side=separator.classList.contains('workspace-separator-left')?'left':'right';
     const resize=width=>{
-      const other=side==='left'?'right':'left';
-      const maximum=body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
-      state[side+'Width']=Math.round(Math.max(200,Math.min(440,maximum,width)));apply();
+      state[side+'Width']=Math.round(Math.min(separatorMaximum(side),Math.max(200,width)));apply();
     };
     separator.addEventListener('pointerdown',event=>{
       if(event.button!==0)return;
-      const start=event.clientX,width=state[side+'Width'],scale=Number(getComputedStyle(shell).zoom)||1;
+      const start=event.clientX,width=docked[side],scale=Number(getComputedStyle(shell).zoom)||1;
       separator.setPointerCapture(event.pointerId);
       const drag=event=>resize(width+(event.clientX-start)*(side==='left'?1:-1)/scale);
       const stop=()=>{separator.removeEventListener('pointermove',drag);store();};
       separator.addEventListener('pointermove',drag);separator.addEventListener('lostpointercapture',stop,{once:true});
     });
-    separator.addEventListener('keydown',event=>{if(!['ArrowLeft','ArrowRight'].includes(event.key))return;event.preventDefault();resize(state[side+'Width']+(event.key==='ArrowRight'?10:-10)*(side==='left'?1:-1));store();});
+    separator.addEventListener('keydown',event=>{
+      const {key}=event;
+      if(!['ArrowLeft','ArrowRight','Home','End'].includes(key))return;
+      event.preventDefault();
+      if(key==='Home')resize(defaultWidths[side]);
+      else if(key==='End')resize(separatorMaximum(side));
+      else resize(docked[side]+(key==='ArrowRight'?10:-10)*(side==='left'?1:-1));
+      store();
+    });
   }
   const updateStatus=()=>{
     const count=element('unit-result-count')||element('enemy-count')||element('unit-summary')||element('stage-count')||element('data-state');

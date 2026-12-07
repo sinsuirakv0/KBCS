@@ -22,8 +22,8 @@ export function decodeSettings(text) {
 }
 export const defaultSettings={site:defaultSiteSettings,database:defaultGameSettings};
 
-export function siteBorderColor(theme,border=50){
-  const palette={original:['526784','0b1c3f','f4f6fa'],dark:['616161','0d0d0d','f4f6fa'],light:['8291a5','f0f4f8','1a202c']}[theme]||['526784','0b1c3f','f4f6fa'];
+export function siteBorderColor(theme,border=50,colors){
+  const palette=colors??({original:['526784','0b1c3f','f4f6fa'],dark:['616161','0d0d0d','f4f6fa'],light:['8291a5','f0f4f8','1a202c']}[theme]||['526784','0b1c3f','f4f6fa']);
   const target=palette[border<50?1:2],amount=Math.min(1,Math.abs(border-50)/50)*.8;
   return '#'+[0,2,4].map(index=>Math.round(parseInt(palette[0].slice(index,index+2),16)*(1-amount)+parseInt(target.slice(index,index+2),16)*amount).toString(16).padStart(2,'0')).join('');
 }

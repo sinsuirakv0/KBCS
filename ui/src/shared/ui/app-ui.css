@@ -1,0 +1,86 @@
+/* KBCSの標準テーマとHTML操作部品。ゲーム描画面の固定色と寸法は各機能で管理する。 */
+:root {
+  --color-header:#162a4a;
+  --color-link:#8bb9ff;
+  --color-primary:var(--color-link);
+  --color-action:#2452b5;
+  --color-on-action:#fff;
+  --color-accent:#f7b84b;
+  --color-border-grid:#364b68;
+  --color-border-section:#778cab;
+  --color-border-control:#7f95b3;
+  --color-hover:#203554;
+  --color-selected:#203e67;
+  --color-focus:#a9caff;
+  --color-warning:#f7cb75;
+  --color-success:#86e2ad;
+  --body-background:var(--color-bg);
+  --font-size-title:1.125rem;
+  --font-size-section:.875rem;
+  --font-size-body:.8125rem;
+  --font-size-small:.75rem;
+  --font-size-tab:var(--font-size-body);
+  --font-size-input:var(--font-size-body);
+  --control-height:1.75rem;
+  --control-height-compact:1.5rem;
+  --control-height-primary:2rem;
+  --radius:0px;
+  --motion-state:120ms;
+  --motion-enter:160ms;
+}
+:root[data-theme="dark"] {
+  --color-header:#252525;
+  --color-border-grid:#383838;
+  --color-border-section:#818181;
+  --color-border-control:#858585;
+  --color-hover:#292929;
+  --color-selected:#243753;
+}
+:root[data-theme="light"] {
+  --color-header:#e8eef5;
+  --color-link:#1d4ed8;
+  --color-accent:#834300;
+  --color-border-grid:#ccd5e1;
+  --color-border-section:#77869b;
+  --color-border-control:#67788e;
+  --color-hover:#edf2f8;
+  --color-selected:#dbe9ff;
+  --color-focus:#1742aa;
+  --color-error:#a61d2b;
+  --color-warning:#774300;
+  --color-success:#17663c;
+}
+
+body:not(.phone-surface) { line-height:1.45; }
+body:not(.phone-surface) :where(h1) { line-height:1.35; }
+.workspace :where(.page-heading,.panel) > h2,
+.workspace dialog h2 { font-size:var(--font-size-section); line-height:1.4; }
+body:not(.phone-surface) :focus-visible { outline:2px solid var(--color-focus); outline-offset:2px; }
+:is(.status,[role="alert"]).is-error { color:var(--color-error); font-size:var(--font-size-body); }
+
+body:not(.phone-surface) :where(input[type="checkbox"],input[type="radio"],input[type="range"],progress):not(:where(.battle-screen *)) { accent-color:var(--color-action); }
+body:not(.phone-surface) :where(button,.button,input:not([type]),input[type="text"],input[type="search"],input[type="number"],select,textarea):not(:where(.battle-screen *)) {
+  border-color:var(--color-border-control);
+}
+body:not(.phone-surface) :where(button,.button):not(:where(.battle-screen *, .sortie-launch)):hover:not(:disabled) {
+  background:var(--color-hover); border-color:var(--color-link);
+}
+body:not(.phone-surface) :where(button,.button).is-primary:not(:where(.battle-screen *)) {
+  min-height:var(--control-height-primary); color:var(--color-on-action); background:var(--color-action); border-color:var(--color-border-control);
+}
+body:not(.phone-surface) :where(button,.button).is-primary:hover:not(:disabled):not(:where(.battle-screen *)) { border-color:var(--color-link); }
+body:not(.phone-surface) :where(button,.button):is([aria-selected="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"])):not(:where(.battle-screen *)) {
+  background:var(--color-selected); border-color:var(--color-link); color:var(--color-text);
+  box-shadow:inset 0 -2px var(--color-link);
+}
+.db-chip > span { border-color:var(--color-border-control); }
+.db-chip input:is(:checked,:indeterminate) + span { color:var(--color-text); border-color:var(--color-link); background:var(--color-selected); }
+.db-chip input:focus-visible + span { outline-color:var(--color-focus); }
+.status, .db-meta { overflow-wrap:anywhere; }
+
+@media (forced-colors:active) {
+  body:not(.phone-surface) :focus-visible,
+  .db-chip input:focus-visible + span { outline-color:Highlight; }
+  body:not(.phone-surface) :where(button,.button):is([aria-selected="true"],[aria-pressed="true"],[aria-current]:not([aria-current="false"])):not(:where(.battle-screen *)),
+  .db-chip input:is(:checked,:indeterminate) + span { border-color:Highlight; text-decoration:underline; }
+}

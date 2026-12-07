@@ -73,10 +73,27 @@ function traitMultipliers({key,power,resistance,percent,support}){
   return factors;
 }
 // 表の構造・画像・特性の描画は詳細ページと編成で共用する。
+export function unitAttackProfile(portrait,traits){
+  return '<table class="data-sheet unit-attack-profile" aria-label="攻撃特性とキャラアイコン"><colgroup><col><col></colgroup><tbody>'+
+    '<tr><th scope="col" class="unit-attack-trait-label">攻撃特性</th><td rowspan="2" class="unit-portrait">'+portrait+'</td></tr>'+
+    '<tr><td class="unit-attack-traits">'+traits+'</td></tr></tbody></table>';
+}
+
+export function unitStatBlock(name,entries,help={}){
+  const rows=entries.map(([label,value])=>'<tr><th scope="row">'+label+'</th><td class="unit-value">'+
+    '<span class="unit-stat-value">'+escapeHtml(value)+'</span>'+
+    (value!=='—'&&help[label]?statInfo(label):'')+'</td></tr>');
+  return '<table class="data-sheet unit-stat-block" aria-label="'+name+'"><tbody>'+rows.join('')+'</tbody></table>';
+}
+
+export function unitPrimaryRow(profile,base,attack){
+  return '<tr><td colspan="6" class="unit-primary-cell"><div class="unit-primary-frame"><div class="unit-primary">'+
+    profile+base+attack+'</div></div></td></tr>';
+}
+
 export function unitSheetHtml(database,unit,profile,settings,extraRows='',{detail=false,showLevel=false}={}){
   const form=profile.form;
   const stats=profile.stats,time=value=>formatTime(value,settings.seconds);
-  const cells=(label,value)=>'<th scope="row">'+label+'</th><td class="unit-value">'+escapeHtml(value)+(detail&&value!=='—'&&unitStatHelp[label]?statInfo(label):'')+'</td>';
   const traits=new Set(['omni','long-range','multi-hit']);
   const abilities=form.abilities.filter(ability=>!traits.has(ability.key));
   const attackTraits='<ul class="unit-abilities"><li>'+propertyIconHtml(database,form.attackType==='範囲'?'area':'single',form.attackType)+'</li>'+
@@ -89,21 +106,25 @@ export function unitSheetHtml(database,unit,profile,settings,extraRows='',{detai
   const showRanges=form.ranges.length&&!(detail&&multiple&&form.hitRanges?.slice(0,stats.attacks.length).some(Boolean));
   const castle=detail&&Number.isFinite(form.castleRange)&&form.castleRange!==form.range&&form.castleRange!==stats.range;
   const range=formatNumber(stats.range)+(castle?'/'+formatNumber(form.castleRange):'');
-  return '<table class="unit-sheet" id="unit-sheet-'+form.code+'"><colgroup><col><col><col><col><col><col></colgroup>'+
+  const help=detail?unitStatHelp:undefined;
+  const wait=detail?stats.wait:stats.attackCycle==null?null:stats.attackCycle-form.foreswings.at(-1);
+  const primary=unitPrimaryRow(unitAttackProfile(portrait,attackTraits),
+    unitStatBlock('基本性能',[
+      ['体力',formatNumber(stats.hp)],['攻撃力',formatNumber(stats.attack)],['DPS',formatNumber(stats.dps)],
+      [castle?'射程/城感知':'射程',range],['KB',formatNumber(stats.knockbacks)],['速度',formatNumber(stats.speed)],
+    ],help),
+    unitStatBlock('攻撃・生産',[
+      ['攻撃頻度',time(stats.attackCycle)],['攻撃発生',time(stats.foreswing)],['攻撃後',time(stats.backswing)],
+      ['待機時間',time(wait)],['コスト',formatNumber(stats.cost)],['再生産',time(stats.respawn)],
+    ],help));
+  return '<table class="unit-sheet unit-detail-sheet" aria-label="'+escapeHtml(form.name)+'のステータス" id="unit-sheet-'+form.code+'"><colgroup><col><col><col><col><col><col></colgroup>'+
     (showLevel?'<thead><tr class="unit-sheet-level-row"><td colspan="6" id="unit-sheet-level"></td></tr></thead>':'')+'<tbody>'+
     '<tr><th class="unit-id">'+String(unit.id).padStart(3,'0')+'-'+(form.index+1)+'</th><th colspan="3" class="unit-form-name"><h2>'+escapeHtml(form.name)+'</h2></th>'+
     '<td colspan="2">'+(detail?'<span class="unit-rarity-label">レアリティ</span> ':'')+rarity+'</td></tr>'+
-    '<tr>'+(detail?'<th scope="row" class="unit-attack-trait-label">攻撃特性</th>':'')+
-    '<td '+(detail?'':'colspan="2" ')+'rowspan="3" class="unit-portrait">'+portrait+'</td>'+
-    cells('体力',formatNumber(stats.hp))+cells('KB',formatNumber(stats.knockbacks))+'</tr>'+
-    '<tr>'+(detail?'<td rowspan="2" class="unit-attack-traits">'+attackTraits+'</td>':'')+
-    cells('攻撃力',formatNumber(stats.attack))+cells('速度',formatNumber(stats.speed))+'</tr>'+
-    '<tr>'+cells('DPS',formatNumber(stats.dps))+cells(castle?'射程/城感知':'射程',range)+'</tr>'+
-    '<tr>'+cells('コスト',formatNumber(stats.cost))+cells('攻撃頻度',time(stats.attackCycle))+cells('攻撃発生',time(stats.foreswing))+'</tr>'+
-    '<tr>'+cells('再生産',time(stats.respawn))+cells('待機時間',time(detail?stats.wait:stats.attackCycle==null?null:stats.attackCycle-form.foreswings.at(-1)))+cells('攻撃後',time(stats.backswing))+'</tr>'+
+    primary+
     (form.targets.length?information('対象',form.targets.map(key=>propertyIconHtml(database,key,database.targets.find(target=>target.key===key)?.label||key)).join(' ')):'')+
     (detail?abilityRows(database,abilities,settings.seconds):
-      information('攻撃特性',attackTraits)+information('特性',normalAbilities?'<ul class="unit-abilities">'+normalAbilities+'</ul>':'なし'))+
+      information('特性',normalAbilities?'<ul class="unit-abilities">'+normalAbilities+'</ul>':'なし'))+
     (showRanges?information('攻撃範囲',escapeHtml(form.ranges.map(range=>range.join('〜')).join(' / '))):'')+
     (multiple?information('連続攻撃',attackDetails(form,stats,time,detail)):'')+
     (detail&&stats.attackWait!=null?information('攻撃待機',escapeHtml(time(stats.attackWait))+statInfo('攻撃待機'),true):'')+extraRows+'</tbody></table>';
