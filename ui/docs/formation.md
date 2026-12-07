@@ -121,7 +121,7 @@ search-controls.jsがキャラ検索のフォーム・条件の初期化/読取�
 
 formationAdvancedUnlockedは基礎Lvと＋値の合計で超激レアの超本能・第四形態を判定する。59＋1は有効、59＋0は無効。resolveFormationMemberと編集画面が共用し、Rust Battleの本能入力にも同じ合計Lv条件を適用する。設定値そのものは失わない。
 
-選択キャラの下には共通sheet.jsのunitSheetHtmlを表示する。formation-details.jsは実効形態・合計Lv・編成のお宝/施設・本能設定をcreateNativeStatisticsへ渡し、価格はstageDeploymentのC++結果を受け取る。キャラ詳細ページも同じ表の本体を使い、説明/進化/画像保存/本能操作等の行だけを追加する。表示のために新しい計算式を作らない。非同期応答の世代と接続先を検査し、以前のキャラの表で現在の選択を上書きしない。
+選択キャラの下には共通の `unitSheetHtml` を表示する。 `formation-details.js` は実効形態・合計Lv・編成のお宝/施設・本能・本能玉を `calculateUnitDetailForm` へ渡す。キャラ詳細と同じ計算API・表示アダプターを使い、編成では選んだ形態だけを要求する。価格は `stageDeployment` のC++結果で表示する。非同期応答の世代と接続先を検査し、以前のキャラの表で現在の選択を上書きしない。
 
 本能・玉のdetailsはキャラ別の開閉状態を再描画の前後で保持する。追加/削除/形態/Lv/＋値変更で勝手に閉じない。最低限の回帰はpreparation.test.mjsの合計Lv境界・空枠/占有枠の双方向交換へ追加する。
 

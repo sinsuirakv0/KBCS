@@ -32,13 +32,37 @@ function detailAbilities(database,unit,form,applied,values){
   return [...entries.values()];
 }
 
+function detailBody(database,unit,input){
+  if((database.calculationVersion??database.gameVersion)!==catalog.version)throw Error('DBとお宝・施設の定義の版が一致しません。');
+  return {...input,buildId:database.buildId,unitId:unit.id};
+}
+
+function calculateForm(database,unit,original,current,level,partial){
+  const {equipment,applied,abilities,targets,wait,stats:native}=current;
+  const entries=detailAbilities(database,unit,original,applied,abilities);
+  const attacks=native.attacks.slice(0,native.hitCount),attack=attacks.reduce((sum,value)=>sum+value,0);
+  const foreswings=native.foreswings.slice(0,native.hitCount);
+  const attackCycle=native.cycle||null;
+  const stats={level,hp:native.hp,attacks,attack,attackCycle,attackWait:wait,
+    dps:attackCycle?attack*30/attackCycle:null,
+    knockbacks:native.knockbacks,speed:native.speed/2,range:native.range/4,
+    foreswing:foreswings[0]??null,backswing:native.animation&&foreswings.length?Math.max(0,native.animation-Math.max(...foreswings)):null,
+    wait:attackCycle&&native.animation?Math.max(0,attackCycle-native.animation+1):null,
+    cost:unit.isSpirit?null:native.cost/100,respawn:unit.isSpirit?null:native.recharge};
+  return {form:{...original,abilities:entries,targets,foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,equipment,applied,partial};
+}
+
+export async function calculateUnitDetailForm(database,unit,form,input){
+  const {current,precision}=await request(detailBody(database,unit,{...input,form:form.index}));
+  return calculateForm(database,unit,form,current,input.level,precision.status==='partial');
+}
+
 export function createUnitDetailCalculation(database,unit) {
   let active;
   return {
     prepare(input){
-      if((database.calculationVersion??database.gameVersion)!==catalog.version)throw Error('DBとお宝・施設の定義の版が一致しません。');
       const {level,...conditions}=input;
-      const body={...conditions,buildId:database.buildId,unitId:unit.id};
+      const body=detailBody(database,unit,conditions);
       const key=JSON.stringify(body);
       if(active?.key!==key){
         let series,pending,current;
@@ -51,25 +75,10 @@ export function createUnitDetailCalculation(database,unit) {
           if(current?.level===level)return current.result;
           const result=Promise.all(unit.forms.map(form=>formRequest(form,{level})))
             .then(responses=>prepare(level,responses.map(({current,precision},index)=>
-              calculateForm(unit.forms[index],current,level,precision.status==='partial'))))
+              calculateForm(database,unit,unit.forms[index],current,level,precision.status==='partial'))))
             .catch(error=>{if(current?.result===result)current=null;throw error;});
           current={level,result};
           return result;
-        }
-        function calculateForm(original,current,level,partial){
-          const {equipment,applied,abilities,targets,wait,stats:native}=current;
-          const entries=detailAbilities(database,unit,original,applied,abilities);
-          const attacks=native.attacks.slice(0,native.hitCount),attack=attacks.reduce((sum,value)=>sum+value,0);
-          const foreswings=native.foreswings.slice(0,native.hitCount);
-          const attackCycle=native.cycle||null;
-          const stats={level,hp:native.hp,attacks,attack,attackCycle,attackWait:wait,
-            dps:attackCycle?attack*30/attackCycle:null,
-            knockbacks:native.knockbacks,speed:native.speed/2,range:native.range/4,
-            foreswing:foreswings[0]??null,backswing:native.animation&&foreswings.length?Math.max(0,native.animation-Math.max(...foreswings)):null,
-            wait:attackCycle&&native.animation?Math.max(0,attackCycle-native.animation+1):null,
-            cost:unit.isSpirit?null:native.cost/100,respawn:unit.isSpirit?null:native.recharge};
-          return {form:{...original,abilities:entries,targets,foreswings,abilityHits:native.abilityHits.slice(0,native.hitCount)},stats,equipment,applied,
-            partial};
         }
         const prepare=(level,forms)=>({
           forms,calculate:form=>forms.find(item=>item.form.index===form.index),
@@ -89,7 +98,7 @@ export function createUnitDetailCalculation(database,unit) {
         function fromLevels(tables,level){
           return prepare(level,tables.map(({levels,profiles},index)=>{
             const [hp,attacks,id]=levels[level-1],profile=profiles[id];
-            return calculateForm(unit.forms[index],{...profile,stats:{...profile.stats,hp,attacks}},level,profile.partial);
+            return calculateForm(database,unit,unit.forms[index],{...profile,stats:{...profile.stats,hp,attacks}},level,profile.partial);
           }));
         }
         active={key,at(level){
