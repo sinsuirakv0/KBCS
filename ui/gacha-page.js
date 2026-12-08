@@ -1,4 +1,4 @@
-import {gachaKinds,gachaBanner,gachaSeriesBanners,gachaUrl,latestGachas,loadGachaCatalog} from './gacha.js';
+import {gachaBanner,gachaSeriesBanners,gachaUrl,latestGachas,loadGachaCatalog} from './gacha.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {imageHtml,handleUnitImages} from './src/features/units/view.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
@@ -8,30 +8,50 @@ const element=id=>document.getElementById(id);
 const params=new URLSearchParams(location.search);
 const normalize=value=>String(value??'').normalize('NFKC').toLowerCase().trim();
 const code=set=>set.kind+set.id;
-const series=set=>set.series==null?'':('s'+set.series+(set.seriesName?' '+set.seriesName:''));
+const seriesCode=set=>set.series==null?'':'s'+String(set.series).padStart(2,'0');
+const titlePrefix=set=>[code(set),seriesCode(set)].filter(Boolean).join(' ');
+const categories={selection:'セレクション・その他',fest:'祭・プラチナ・レジェンド',regular:'常設',collab:'コラボ',seasonal:'季節',overseas:'海外版'};
+
+function bannerContent(set,seriesBanner){
+  const fallback=set.category==='overseas'?'海外用データ':'バナーなし';
+  const message='<span class="gacha-banner-missing">'+fallback+'</span>';
+  return gachaBanner(set,seriesBanner)+message;
+}
+
+function gachaTile(set,{related=false,seriesBanner}={}){
+  const label=related?' title="'+esc(set.title)+'"':'';
+  const name=related?'<span class="visually-hidden"> '+esc(set.title)+'</span>':' '+esc(set.title);
+  return '<li><a class="gacha-list-entry" href="'+esc(gachaUrl(set))+'"'+label+'>'+
+    '<div class="gacha-list-banner">'+bannerContent(set,seriesBanner)+'</div>'+
+    '<span class="gacha-entry-name"><strong>'+(related?code(set):titlePrefix(set))+'</strong>'+name+'</span></a></li>';
+}
 
 function showList(sets,units,bannerFor){
   const search=element('gacha-query'),kind=element('gacha-kind'),order=element('gacha-order');
-  const latest=latestGachas(sets);
+  const filter=element('gacha-category');
   const chosen=group=>group.querySelector('input:checked').value;
-  const matches=(set,query)=>normalize([set.title,code(set),series(set)].join(' ')).includes(query)||
+  const matches=(set,query)=>normalize([titlePrefix(set),set.title,set.series==null?'':'s'+set.series,set.seriesName].join(' ')).includes(query)||
     set.entries.some(entry=>units.get(entry.unit)?.forms.some(form=>normalize(form.name).includes(query)));
+  function updateCategories(){
+    const previous=filter.value;
+    const available=new Set(sets.filter(set=>set.kind===chosen(kind)).map(set=>set.category));
+    filter.replaceChildren(new Option('指定なし',''),...Object.entries(categories).filter(([key])=>available.has(key))
+      .map(([key,label])=>new Option(label,key)));
+    if(available.has(previous))filter.value=previous;
+  }
   function render(){
-    const type=chosen(kind),query=normalize(search.value);
-    const rows=(chosen(order)==='series'?latest:sets).filter(set=>(!type||set.kind===type)&&matches(set,query))
-      .sort((a,b)=>a.kind.localeCompare(b.kind)||b.id-a.id);
-    element('gacha-list').innerHTML=rows.map(set=>{
-      const banner=gachaBanner(set,bannerFor(set));
-      return '<li><a class="gacha-list-entry" href="'+esc(gachaUrl(set))+'">'+
-        (banner?'<div class="gacha-list-banner">'+banner+'</div>':'')+
-        '<span class="gacha-entry-name"><strong>'+code(set)+'</strong> '+esc(set.title)+'</span>'+
-        '<small class="db-meta">'+esc([gachaKinds[set.kind]+'ガチャ',series(set)].filter(Boolean).join(' / '))+'</small></a></li>';
-    }).join('');
+    const type=chosen(kind),query=normalize(search.value),bySeries=chosen(order)==='series';
+    const selected=sets.filter(set=>set.kind===type&&(!filter.value||set.category===filter.value));
+    const rows=(bySeries?latestGachas(selected):selected).filter(set=>matches(set,query)).sort((a,b)=>
+      (bySeries?(a.series??Infinity)-(b.series??Infinity):0)||b.id-a.id);
+    element('gacha-list').innerHTML=rows.map(set=>gachaTile(set,{seriesBanner:bannerFor(set)})).join('');
     element('gacha-count').textContent=rows.length?rows.length+'件':'該当するガチャはありません。';
   }
   search.addEventListener('input',render);
-  kind.addEventListener('change',render);
+  kind.addEventListener('change',()=>{updateCategories();render();});
   order.addEventListener('change',render);
+  filter.addEventListener('change',render);
+  updateCategories();
   render();
   element('gacha-catalog').hidden=false;
 }
@@ -39,6 +59,14 @@ function showList(sets,units,bannerFor){
 function memberLabel(entry){
   const id=(entry.unit!=null?'ユニットID ':'候補ID ')+entry.id;
   return id+' / 原本枠 '+entry.slot;
+}
+
+function memberView(entry,database,units){
+  const unit=units.get(entry.unit),form=unit?.forms[0];
+  if(entry.pool===1)return {name:form?.name??unit?.name??'ユニット '+entry.id,
+    image:form?.icon?imageHtml(database,form,69,53):'',href:form?'/pages/unit-detail/?id='+unit.id:''};
+  return {name:entry.name??(entry.pool===3?'アイテム ':'候補ID ')+entry.id,
+    image:entry.icon?'<img class="gacha-item-icon" src="/api/asset/'+esc(entry.icon)+'" alt="" width="48" height="48" loading="lazy">':''};
 }
 
 function memberPanel(title,members,{rank=-1,units=false}={}){
@@ -57,11 +85,27 @@ function memberPanel(title,members,{rank=-1,units=false}={}){
     '</ul><ol class="gacha-names" start="0" aria-label="'+esc(title)+'の名前">'+names+'</ol></section>';
 }
 
+function showEvent(event,database,units){
+  const featured=event.featured;
+  const entries=featured?.entries??[];
+  const hasFeatured=entries.length>0;
+  element('gacha-featured').innerHTML='<section class="gacha-group" aria-labelledby="gacha-event-title">'+
+    '<h2 id="gacha-event-title">'+(hasFeatured?'目玉アイテム':'イベントガチャの確定枠')+'</h2>'+
+    (hasFeatured?'<ul class="gacha-portraits gacha-featured-list" aria-label="目玉アイテムの取得上限">'+entries.map(entry=>{
+      const member=memberView(entry,database,units);
+      return '<li>'+(member.image||'<span class="gacha-image-missing">画像未収録</span>')+
+        '<span title="取得上限"><span class="visually-hidden">取得上限 </span>×'+entry.limit+'</span><small>'+esc(member.name)+'</small></li>';
+    }).join('')+'</ul>':'')+'<dl class="gacha-guarantee">'+
+    (hasFeatured&&featured.interval>0?'<div><dt>目玉枠の確定間隔</dt><dd>'+featured.interval+'回</dd></div>':'')+
+    (event.guaranteeInterval>0?'<div><dt>周期確定の間隔</dt><dd>'+event.guaranteeInterval+'回 <small>配信で確定枠が有効な場合</small></dd></div>':'')+
+    '</dl></section>';
+}
+
 function showDetail(selected,sets,database,units,bannerFor){
-  element('gacha-title').textContent=code(selected)+' '+selected.title;
+  element('gacha-title').textContent=titlePrefix(selected)+' '+selected.title;
+  element('gacha-detail').dataset.kind=selected.kind;
   document.title=selected.title+' | KBCS';
-  element('gacha-banner').innerHTML=gachaBanner(selected,bannerFor(selected));
-  element('gacha-meta').textContent=[gachaKinds[selected.kind]+'ガチャ',series(selected)].filter(Boolean).join(' / ');
+  element('gacha-banner').innerHTML=bannerContent(selected,bannerFor(selected));
   const neighbors=sets.filter(set=>set.kind===selected.kind).sort((a,b)=>a.id-b.id);
   const index=neighbors.indexOf(selected);
   for(const [id,set,label] of [['gacha-previous',neighbors[index-1],'前のガチャ'],['gacha-next',neighbors[index+1],'次のガチャ']]){
@@ -69,30 +113,26 @@ function showDetail(selected,sets,database,units,bannerFor){
     if(set){link.href=gachaUrl(set);link.textContent=label+' '+code(set);link.hidden=false;}
   }
 
-  const groups=new Map(),members=[],items=[],other=[];
+  if(selected.kind==='E'&&(selected.featured?.entries.length||selected.guaranteeInterval))showEvent(selected,database,units);
+  const groups=new Map(),items=[],other=[];
   for(const entry of selected.entries){
-    const unit=units.get(entry.unit),form=unit?.forms[0],label=memberLabel(entry);
+    const member={...memberView(entry,database,units),label:memberLabel(entry)};
     if(entry.pool===1){
-      const member={name:form?.name??unit?.name??'ユニット '+entry.id,label,
-        image:form?.icon?imageHtml(database,form,69,53):'',href:form?'/pages/unit-detail/?id='+unit.id:''};
-      const rank=unit?.rarity??-1;
+      const rank=units.get(entry.unit)?.rarity??-1;
       if(!groups.has(rank))groups.set(rank,[]);
-      groups.get(rank).push(member);members.push(member);
-    }else if(entry.pool===3){
-      items.push({name:entry.name??'アイテム '+entry.id,label,
-        image:entry.icon?'<img src="/api/asset/'+esc(entry.icon)+'" alt="" width="48" height="48" loading="lazy">':''});
-    }else other.push({name:entry.name??'候補ID '+entry.id,label});
+      groups.get(rank).push(member);
+    }else if(entry.pool===3)items.push(member);
+    else other.push(member);
   }
-  const toggle=element('gacha-group');
-  function renderMembers(){
-    element('gacha-members').innerHTML=toggle.checked?[...groups].sort(([a],[b])=>b-a).map(([rank,entries])=>
-      memberPanel(rarityNames[rank]??'分類未収録',entries,{rank,units:true})).join(''):
-      memberPanel('排出キャラクター',members,{units:true});
-  }
-  element('gacha-group-control').hidden=members.length===0;
-  toggle.addEventListener('change',renderMembers);
-  renderMembers();
+  element('gacha-members').innerHTML=[...groups].sort(([a],[b])=>b-a).map(([rank,entries])=>
+    memberPanel(rarityNames[rank]??'分類未収録',entries,{rank,units:true})).join('');
   element('gacha-items').innerHTML=memberPanel('排出アイテム',items)+memberPanel('その他の排出候補',other);
+  const related=selected.series==null?[]:neighbors.filter(set=>set.series===selected.series&&set.id!==selected.id).reverse();
+  if(related.length){
+    const section=element('gacha-related');
+    section.querySelector('ul').innerHTML=related.map(set=>gachaTile(set,{related:true})).join('');
+    section.hidden=false;
+  }
   element('gacha-detail').hidden=false;
 }
 
@@ -105,7 +145,11 @@ try{
   const bannerFor=gachaSeriesBanners(catalog.sets);
   handleUnitImages();
   element('main').addEventListener('error',event=>{
-    if(event.target.matches?.('.gacha-banner'))event.target.parentElement.replaceChildren();
+    if(event.target.matches?.('.gacha-banner')){
+      if(event.target.nextElementSibling?.matches('small'))event.target.nextElementSibling.remove();
+      event.target.remove();
+    }
+    if(event.target.matches?.('.gacha-item-icon'))event.target.replaceWith(Object.assign(document.createElement('span'),{className:'gacha-image-missing',textContent:'画像未収録'}));
   },true);
   if(selected)showDetail(selected,catalog.sets,database,units,bannerFor);
   else showList(catalog.sets,units,bannerFor);

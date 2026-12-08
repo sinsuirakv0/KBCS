@@ -1,15 +1,66 @@
 use crate::{inventory, model, source, store::Database};
 use anyhow::{Context, Result};
+use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     collections::{HashMap, HashSet},
     path::Path,
 };
 
+#[derive(Deserialize)]
+struct FeaturedSet {
+    #[serde(rename = "minCount")]
+    interval: u32,
+    data: Vec<FeaturedEntry>,
+}
+
+#[derive(Deserialize)]
+struct FeaturedEntry {
+    #[serde(rename = "type")]
+    kind: u8,
+    id: i64,
+    #[serde(rename = "value")]
+    limit: u32,
+}
+
+fn category<'a>(categories: &'a Value, kind: &str, id: i64, series: Option<i64>) -> &'a str {
+    let includes = |list: &Value, value| {
+        list.as_array()
+            .is_some_and(|values| values.iter().any(|entry| entry.as_i64() == Some(value)))
+    };
+    if includes(&categories["overseas"][kind], id) {
+        return "overseas";
+    }
+    categories[kind]
+        .as_object()
+        .and_then(|groups| {
+            groups
+                .iter()
+                .find(|(_, ids)| series.is_some_and(|id| includes(ids, id)))
+        })
+        .map_or("selection", |(name, _)| name)
+}
+
 pub fn catalog(database: &Database, root: &Path) -> Result<Value> {
     let metadata = database.metadata()?;
     let read = |path: &str| source::asset(database, root, path);
     let names: Value = serde_json::from_str(include_str!("../resources/gacha-names.json"))?;
+    let categories: Value =
+        serde_json::from_str(include_str!("../resources/gacha-categories.json"))?;
+    let featured: HashMap<String, FeaturedSet> =
+        if let Ok(bytes) = read("Data/EventGatyaMedamaItem.json") {
+            #[derive(Deserialize)]
+            struct FeaturedFile {
+                #[serde(rename = "GatyaID")]
+                sets: HashMap<String, FeaturedSet>,
+            }
+            serde_json::from_slice::<FeaturedFile>(
+                bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes),
+            )?
+            .sets
+        } else {
+            HashMap::new()
+        };
     let units: HashMap<_, _> = model::numeric_rows(&database.source("Data/unitbuy.csv")?.3)?
         .into_iter()
         .filter_map(|(_, row)| {
@@ -27,6 +78,19 @@ pub fn catalog(database: &Database, root: &Path) -> Result<Value> {
     let images: HashSet<String> = images
         .query_map([], |row| row.get(0))?
         .collect::<rusqlite::Result<_>>()?;
+    let item_entry = |id: i64| {
+        let item = id as usize;
+        let definition = items.get(item);
+        let icon = definition
+            .map(|definition| inventory::item_icon(item, definition))
+            .filter(|path| images.contains(path));
+        let name = item_names
+            .get(item)
+            .and_then(|row| row.first())
+            .filter(|name| !name.trim().is_empty())
+            .map(|name| model::plain_text(name));
+        json!({"id":id,"rarity":definition.and_then(|row|row.first()),"name":name,"icon":icon})
+    };
     // イベントでは候補種別・候補ID単位のレアリティ設定が先に適用される。
     let mut overrides = HashMap::new();
     if let Ok(bytes) = read("Data/EventGatya_Setting.csv") {
@@ -95,19 +159,7 @@ pub fn catalog(database: &Database, root: &Path) -> Result<Value> {
                         0 => {
                             json!({"id":candidate,"unit":candidate,"rarity":units.get(&candidate)})
                         }
-                        2 => {
-                            let item = candidate as usize;
-                            let definition = items.get(item);
-                            let icon = definition
-                                .map(|definition| inventory::item_icon(item, definition))
-                                .filter(|path| images.contains(path));
-                            let name = item_names
-                                .get(item)
-                                .and_then(|row| row.first())
-                                .filter(|name| !name.trim().is_empty())
-                                .map(|name| model::plain_text(name));
-                            json!({"id":candidate,"rarity":definition.and_then(|row|row.first()),"name":name,"icon":icon})
-                        }
+                        2 => item_entry(candidate),
                         _ => json!({"id":candidate}),
                     };
                     if kind == "E"
@@ -130,7 +182,38 @@ pub fn catalog(database: &Database, root: &Path) -> Result<Value> {
                 .as_str()
                 .or(series_name)
                 .unwrap_or(&fallback);
-            sets.push(json!({"id":id,"kind":kind,"series":series,"seriesName":series_name,"title":title,"banner":banner,"entries":entries}));
+            let mut set = json!({"id":id,"kind":kind,"series":series,"seriesName":series_name,"title":title,"banner":banner,
+                "category":category(&categories, kind, id, series),"entries":entries});
+            if kind == "E" {
+                // 0は周期確定の既定間隔。配信側で周期確定が有効な場合に使う。
+                let interval = cells
+                    .get(10)
+                    .copied()
+                    .flatten()
+                    .filter(|&value| value > 0)
+                    .unwrap_or(10);
+                set["guaranteeInterval"] = json!(interval);
+                if let Some(config) = featured.get(&id.to_string()) {
+                    let entries: Vec<_> = config
+                        .data
+                        .iter()
+                        .filter(|entry| entry.limit > 0)
+                        .map(|entry| {
+                            let mut value = match entry.kind {
+                                0 => json!({"id":entry.id,"unit":entry.id}),
+                                2 => item_entry(entry.id),
+                                _ => json!({"id":entry.id}),
+                            };
+                            value["pool"] = json!(u16::from(entry.kind) + 1);
+                            // 取得上限は付与個数と別の値。
+                            value["limit"] = json!(entry.limit);
+                            value
+                        })
+                        .collect();
+                    set["featured"] = json!({"interval":config.interval,"entries":entries});
+                }
+            }
+            sets.push(set);
         }
     }
     Ok(

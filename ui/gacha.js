@@ -1,6 +1,5 @@
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 
-export const gachaKinds={N:'ノーマル',R:'レア',E:'イベント'};
 const seriesKey=set=>set.kind+':'+(set.series==null?'id'+set.id:set.series);
 const asset=path=>'/api/asset/'+path;
 let pending;
@@ -26,11 +25,12 @@ export function latestGachas(sets){
 export const gachaUrl=set=>'/pages/gacha/?'+new URLSearchParams({kind:set.kind,id:set.id});
 
 export function gachaSeriesBanners(sets){
-  const banners=new Map(latestGachas(sets.filter(set=>set.banner)).map(set=>[seriesKey(set),set.banner]));
+  const banners=new Map(latestGachas(sets.filter(set=>set.banner&&set.category!=='overseas')).map(set=>[seriesKey(set),set.banner]));
   return set=>banners.get(seriesKey(set));
 }
 
 export function gachaBanner(set,seriesBanner){
+  if(set.category==='overseas')return '';
   const banner=set.banner??seriesBanner;
   if(!banner)return '';
   const button=banner.includes('_btn');

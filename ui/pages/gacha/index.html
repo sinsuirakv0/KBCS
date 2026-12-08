@@ -10,12 +10,14 @@
         <label><input type="radio" name="gacha-kind" value="R" checked><span>レアガチャ</span></label>
         <label><input type="radio" name="gacha-kind" value="E"><span>イベントガチャ</span></label>
         <label><input type="radio" name="gacha-kind" value="N"><span>ノーマルガチャ</span></label>
-        <label><input type="radio" name="gacha-kind" value=""><span>すべて</span></label>
       </fieldset>
-      <fieldset id="gacha-order" class="gacha-switches"><legend class="visually-hidden">一覧の表示方法</legend>
-        <label><input type="radio" name="gacha-order" value="series"><span>シリーズ別</span></label>
-        <label><input type="radio" name="gacha-order" value="id" checked><span>ガチャ番号順</span></label>
-      </fieldset>
+      <div class="gacha-list-options">
+        <fieldset id="gacha-order" class="gacha-switches"><legend class="visually-hidden">一覧の表示方法</legend>
+          <label><input type="radio" name="gacha-order" value="series"><span>シリーズ別</span></label>
+          <label><input type="radio" name="gacha-order" value="id" checked><span>ガチャ番号順</span></label>
+        </fieldset>
+        <label>分類 <select id="gacha-category"><option value="">指定なし</option></select></label>
+      </div>
       <input type="search" id="gacha-query" aria-label="ガチャ名・ID・キャラ名で検索" placeholder="ガチャ名・ID・キャラ名で検索">
       <p id="gacha-count" class="db-meta" role="status"></p>
       <ul id="gacha-list" class="gacha-list"></ul>
@@ -26,10 +28,13 @@
     <div class="gacha-detail-content">
       <nav class="gacha-navigation" aria-label="ガチャの移動"><a id="gacha-previous" hidden></a><a href="/pages/gacha/">ガチャ一覧へ</a><a id="gacha-next" hidden></a></nav>
       <div id="gacha-banner"></div>
-      <p id="gacha-meta" class="db-meta"></p>
-      <label id="gacha-group-control" class="gacha-group-control"><input type="checkbox" id="gacha-group" aria-controls="gacha-members" checked>レア度別に表示</label>
+      <div id="gacha-featured"></div>
       <div id="gacha-members"></div>
       <div id="gacha-items"></div>
+      <section id="gacha-related" class="gacha-group" aria-labelledby="gacha-related-title" hidden>
+        <h2 id="gacha-related-title">同シリーズのガチャ</h2>
+        <ul class="gacha-list gacha-related-list"></ul>
+      </section>
     </div>
   </section>
 </main></div></body></html>
