@@ -17,7 +17,14 @@ export function latestGachas(sets){
   const latest=new Map();
   for(const set of sets){
     const key=seriesKey(set);
-    if(!latest.has(key)||latest.get(key).id<set.id)latest.set(key,set);
+    const previous=latest.get(key);
+    if(!previous){
+      latest.set(key,set);
+      continue;
+    }
+    const domestic=set.category!=='overseas';
+    const previousDomestic=previous.category!=='overseas';
+    if(domestic===previousDomestic?set.id>previous.id:domestic)latest.set(key,set);
   }
   return [...latest.values()];
 }
