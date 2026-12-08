@@ -25,10 +25,17 @@ export function latestGachas(sets){
 
 export const gachaUrl=set=>'/pages/gacha/?'+new URLSearchParams({kind:set.kind,id:set.id});
 
+export function gachaSeriesBanners(sets){
+  const banners=new Map(latestGachas(sets.filter(set=>set.banner)).map(set=>[seriesKey(set),set.banner]));
+  return set=>banners.get(seriesKey(set));
+}
+
 export function gachaBanner(set,seriesBanner){
   const banner=set.banner??seriesBanner;
-  return banner?'<img class="gacha-banner" src="'+esc(asset(banner))+'" alt="" loading="lazy">'+
-    (!set.banner?'<small class="db-meta">シリーズ画像</small>':''):'';
+  if(!banner)return '';
+  const button=banner.includes('_btn');
+  return '<img class="gacha-banner'+(button?' gacha-banner-button':'')+'" src="'+esc(asset(banner))+'" alt="" loading="lazy"'+
+    (button?'':' width="860" height="240"')+'>' + (!set.banner?'<small class="db-meta">シリーズ画像</small>':'');
 }
 
 export function unitGachas(sets,unit,history=false){
@@ -52,7 +59,7 @@ export function createUnitGachaPanel(database,unit){
     if(!sets)return;
     const entries=unitGachas(sets,unit,history.checked).sort((a,b)=>b.id-a.id||a.kind.localeCompare(b.kind));
     results.innerHTML=entries.length?entries.map(set=>{
-      const banner=gachaBanner(set,history.checked?null:banners.get(seriesKey(set)));
+      const banner=gachaBanner(set,history.checked?null:banners(set));
       const label=esc(set.title+'（'+set.kind+set.id+'）');
       return '<a class="unit-gacha-link" href="'+esc(gachaUrl(set))+'" aria-label="'+label+'" title="'+label+'">'+
         (banner||label)+'</a>';
@@ -68,7 +75,7 @@ export function createUnitGachaPanel(database,unit){
       loadGachaCatalog().then(data=>{
         if(data.buildId!==database.buildId)throw Error('キャラとガチャのDBの版が一致しません。');
         sets=data.sets;
-        banners=new Map(latestGachas(sets.filter(set=>set.banner)).map(set=>[seriesKey(set),set.banner]));
+        banners=gachaSeriesBanners(sets);
         render();
       }).catch(error=>{results.textContent=error.message;started=false;});
     },

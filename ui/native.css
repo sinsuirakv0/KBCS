@@ -91,17 +91,9 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .detail-toolbar, .detail-display-controls { max-inline-size:var(--detail-width); margin-inline:auto; }
 .detail-display-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-block:5px; }
 .detail-display-controls label { display:inline-flex; align-items:center; gap:4px; }
-.gacha-page { --table-max-width:56rem; }
-.gacha-page > :is(.db-toolbar,#gacha-status), .gacha-page .gacha-identity { inline-size:min(100%,var(--table-max-width)); margin-inline:auto; }
-.gacha-page .db-toolbar :is(input[type="search"],select) { width:auto; max-width:100%; }
-.gacha-page .gacha-identity, .gacha-page #gacha-detail { margin-block:8px; }
 .gacha-banner { display:block; inline-size:min(100%,360px); block-size:auto; }
 .unit-gacha-results { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,150px),1fr)); gap:6px 8px; align-items:start; max-inline-size:408px; }
 .unit-gacha-link { display:block; max-inline-size:200px; }
-.gacha-members { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,156px),1fr)); gap:2px 6px; list-style:none; }
-.data-sheet ul.gacha-members { padding:0; }
-.gacha-member, .gacha-member > a { display:flex; align-items:center; gap:5px; }
-.gacha-member small { display:block; }
 /* 左右の消費幅を揃え、表をウィンドウ中央に保つ。 */
 .workspace-centered-detail:not(.workspace-compact) .page-main {
   --left-span:calc(var(--workspace-left) + var(--workspace-left-handle));

@@ -1,12 +1,35 @@
 <!doctype html>
-<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>KBCS</title><link rel="icon" href="/images/kbc-logo.png"><link rel="stylesheet" href="/src/shared/ui/site.css"><link rel="stylesheet" href="/src/features/units/style.css"><link rel="stylesheet" href="/native.css"><script type="module" src="/src/app/main.js"></script><script type="module" src="/gacha-page.js"></script></head>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>ガチャ一覧 | KBCS</title><link rel="icon" href="/images/kbc-logo.png"><link rel="stylesheet" href="/src/shared/ui/site.css"><link rel="stylesheet" href="/src/features/units/style.css"><link rel="stylesheet" href="/native.css"><link rel="stylesheet" href="/gacha.css"><script type="module" src="/src/app/main.js"></script><script type="module" src="/gacha-page.js"></script></head>
 <body data-page="gacha"><div class="site-shell"><a class="skip-link" href="#main">本文へ移動</a><header class="site-header"><a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a><nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a><a href="/pages/unit-search/">キャラ検索</a><a href="/pages/tunit-search/">敵検索</a><a href="/pages/stage-search/">ステージ</a></nav><div class="theme-switcher" role="group" aria-label="表示テーマ"><button type="button" class="theme-button" data-theme-value="original" aria-label="濃紺" title="濃紺"><span class="theme-dot theme-dot-original" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="dark" aria-label="ダーク" title="ダーク"><span class="theme-dot theme-dot-dark" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="light" aria-label="ライト" title="ライト"><span class="theme-dot theme-dot-light" aria-hidden="true"></span></button></div><button type="button" class="site-settings-trigger" data-site-settings>設定</button></header>
 <main id="main" class="page-main gacha-page">
-  <section id="gacha-detail" hidden>
-    <div class="gacha-identity"><a href="/pages/gacha/">ガチャ一覧へ</a><h1 id="gacha-title"></h1><p id="gacha-meta" class="db-meta"></p><div id="gacha-banner"></div></div>
-    <table class="data-sheet" aria-label="ガチャ排出一覧"><colgroup><col class="data-sheet-label"><col></colgroup><thead><tr><th scope="col">レアリティ</th><th scope="col">排出候補</th></tr></thead><tbody id="gacha-members"></tbody></table>
+  <p id="gacha-status" class="gacha-loading db-meta" role="status">ガチャを読み込んでいます。</p>
+  <section id="gacha-catalog" class="gacha-catalog" aria-labelledby="gacha-catalog-title" hidden>
+    <h1 id="gacha-catalog-title" class="gacha-title">ガチャ一覧</h1>
+    <div class="gacha-catalog-content">
+      <fieldset id="gacha-kind" class="gacha-switches gacha-kinds"><legend class="visually-hidden">ガチャの種類</legend>
+        <label><input type="radio" name="gacha-kind" value="R" checked><span>レアガチャ</span></label>
+        <label><input type="radio" name="gacha-kind" value="E"><span>イベントガチャ</span></label>
+        <label><input type="radio" name="gacha-kind" value="N"><span>ノーマルガチャ</span></label>
+        <label><input type="radio" name="gacha-kind" value=""><span>すべて</span></label>
+      </fieldset>
+      <fieldset id="gacha-order" class="gacha-switches"><legend class="visually-hidden">一覧の表示方法</legend>
+        <label><input type="radio" name="gacha-order" value="series"><span>シリーズ別</span></label>
+        <label><input type="radio" name="gacha-order" value="id" checked><span>ガチャ番号順</span></label>
+      </fieldset>
+      <input type="search" id="gacha-query" aria-label="ガチャ名・ID・キャラ名で検索" placeholder="ガチャ名・ID・キャラ名で検索">
+      <p id="gacha-count" class="db-meta" role="status"></p>
+      <ul id="gacha-list" class="gacha-list"></ul>
+    </div>
   </section>
-  <div class="db-toolbar"><label>ガチャ名・ID<input type="search" id="gacha-query"></label><label>種類<select id="gacha-kind"><option value="">すべて</option><option value="N">ノーマル</option><option value="R">レア</option><option value="E">イベント</option></select></label><label><input type="checkbox" id="gacha-history">過去のガチャも表示</label></div>
-  <p id="gacha-status" class="status" role="status">ガチャを読み込んでいます。</p>
-  <table id="gacha-catalog" class="data-sheet" aria-label="ガチャ一覧" hidden><colgroup><col style="width:6em"><col style="width:6em"><col><col></colgroup><thead><tr><th scope="col">ガチャID</th><th scope="col">種類</th><th scope="col">ガチャ名</th><th scope="col">シリーズ</th></tr></thead><tbody id="gacha-list"></tbody></table>
+  <section id="gacha-detail" class="gacha-detail" aria-labelledby="gacha-title" hidden>
+    <h1 id="gacha-title" class="gacha-title"></h1>
+    <div class="gacha-detail-content">
+      <nav class="gacha-navigation" aria-label="ガチャの移動"><a id="gacha-previous" hidden></a><a href="/pages/gacha/">ガチャ一覧へ</a><a id="gacha-next" hidden></a></nav>
+      <div id="gacha-banner"></div>
+      <p id="gacha-meta" class="db-meta"></p>
+      <label id="gacha-group-control" class="gacha-group-control"><input type="checkbox" id="gacha-group" aria-controls="gacha-members" checked>レア度別に表示</label>
+      <div id="gacha-members"></div>
+      <div id="gacha-items"></div>
+    </div>
+  </section>
 </main></div></body></html>
