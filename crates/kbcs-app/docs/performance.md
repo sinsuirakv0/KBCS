@@ -98,6 +98,10 @@ JP 16.0.4のN000リプレイ106応答で戦闘状態・配置・残る描画命�
 
 2 MiBの境界は、N000の実フレームから描画命令を取り出して130 KB〜3.02 MBに連結し、非表示のWebView2でWryの応答と実際のJS復元を交互に各28回測って決めた。3.02 MBでは非圧縮が中央値66.1 ms・p95 74.9 ms、従来gzipが69.6 ms・88.0 ms、`zlib-rs` が55.0 ms・64.8 msで、送信は734 KBだった。2.10 MB付近では非圧縮50.3 ms・83.8 msから高速gzipで48.6 ms・75.3 msへ短縮した。約0.52 MBでは非圧縮の中央値が短い。戦闘更新・WebGL描画は計測対象外。
 
+## 戦闘の描画計測
+
+`Session::draw` の `drawMetrics` は、通常の本体とワープ変形中の本体をキャラ本体、登場・魂・骨・天候を含む演出をエフェクト、盤面と城を背景、城体力などの上部描画をHUDとして、生成した命令数を数える。C++へ実際に渡した姿勢・基点・ワープ形状の評価を `poseMs` に加算し、描画の残りの準備・投影・命令生成・並べ替えを `commandMs` に含める。`poseCacheHits` と `poseCacheMisses` は `paint_clip` の件数。画面外で省いた件数は `culledCommands`、転送した総数は `drawCommands` に記録する。
+
 ## 検索データの取得
 
 `/api/stages` と `/api/catalog` の `view=search` は一覧用の索引を返す。 `gzip=1` の圧縮は初回生成時に行い、SQLiteのリビジョンと形式ごとにプロセス内キャッシュへ保存する。Wryのローカルスキームでも明示的に展開できるよう、圧縮形式は `application/gzip` を返す。 `DecompressionStream` がない環境ではプレーンJSONを取得する。

@@ -11,6 +11,7 @@ use kbcs_data::inventory::CONTINUE_CAT_FOOD_COST as CONTINUE_COST;
 #[cfg(target_os = "emscripten")]
 const CONTINUE_COST: i64 = 30;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use crate::scene::DrawMetrics;
 #[path = "battle_inspector.rs"]
 pub(super) mod inspector;
 #[path = "battle_runtime.rs"]
@@ -1339,13 +1340,15 @@ impl Session {
         health: Option<&battle::Hud>,
         ranges: &mut ActorDrawRanges,
     ) -> Result<crate::scene::Frame<'_>> {
+        let started = std::time::Instant::now();
+        let mut metrics = DrawMetrics::default();
         let intro = self.combo_layout(combo_frame, input.viewport_width)?;
         let visuals = native(self.core.visuals())?.to_vec();
         let (actors, _) = native(self.core.actors())?;
         let references = native(self.core.active_actors())?;
         let mut frame = self
             .scene
-            .draw_with_castle_state(input, actors[0][0].words[1])
+            .draw_with_castle_state(input, actors[0][0].words[1], &mut metrics)
             .context("戦闘背景の描画")?;
         let mut order = Vec::new();
         for side in [1, 0] {
@@ -1412,6 +1415,7 @@ impl Session {
                         .get(&(6, 0, if action == 18 { 0x2c08 } else { 0x2c40 }))
                         .context("ワープ制御モデルなし")?;
                     paint_warp(
+                        &mut metrics,
                         &mut commands,
                         asset,
                         warp,
@@ -1422,6 +1426,7 @@ impl Session {
                     )?;
                 } else {
                     paint_clip(
+                        &mut metrics,
                         &mut self.poses,
                         &mut commands,
                         asset,
@@ -1448,16 +1453,20 @@ impl Session {
             {
                 anyhow::bail!("{}: 行動{action}のモーション{clip}がありません", model.name)
             }
+            if bone.is_none() {
+                metrics.actor_commands += commands.len() - start;
+            }
             if action == 10
                 && let Some(entry) = model.clips.get(&10)
             {
                 let point = model
                     .clips
                     .get(&7)
-                    .map(|clip| native(clip.model.native_point(words[2], 0)))
+                    .map(|clip| metrics.measure_pose(|| native(clip.model.native_point(words[2], 0))))
                     .transpose()?
                     .unwrap_or([0; 2]);
                 paint_clip(
+                    &mut metrics,
                     &mut self.poses,
                     &mut commands,
                     entry,
@@ -1472,6 +1481,7 @@ impl Session {
                 && let Some(soul) = model.clips.get(&9)
             {
                 paint_clip(
+                    &mut metrics,
                     &mut self.poses,
                     &mut commands,
                     soul,
@@ -1524,12 +1534,15 @@ impl Session {
                         .get(&1)
                         .context("ワープ中の待機モデルなし")?
                         .model;
-                    native(idle.native_point(words[2], 1))?[0]
-                        - native(idle.native_point(words[2], 0))?[0]
+                    metrics.measure_pose(|| -> Result<_> {
+                        Ok(native(idle.native_point(words[2], 1))?[0]
+                            - native(idle.native_point(words[2], 0))?[0])
+                    })?
                 } else {
                     0
                 };
                 paint_clip(
+                    &mut metrics,
                     &mut self.poses,
                     &mut commands,
                     asset,
@@ -1557,6 +1570,7 @@ impl Session {
                 .get(&(6, 0, value.phase))
                 .context("共通演出モデルなし")?;
             paint_clip(
+                &mut metrics,
                 &mut self.poses,
                 &mut commands,
                 asset,
@@ -1576,7 +1590,7 @@ impl Session {
         }
         for value in visuals.iter().filter(|v| v.kind == 5) {
             if let Some(asset) = self.data.cannon_clips.get(&value.phase) {
-                let packets = native(asset.model.pose_scaled(value.frame, value.root))?;
+                let packets = metrics.measure_pose(|| native(asset.model.pose_scaled(value.frame, value.root)))?;
                 paint_packets(
                     &mut commands,
                     asset,
@@ -1593,6 +1607,7 @@ impl Session {
                 .get(&(6, 0, value.phase))
                 .context("ボス演出モデルなし")?;
             paint_clip(
+                &mut metrics,
                 &mut self.poses,
                 &mut commands,
                 asset,
@@ -1611,7 +1626,9 @@ impl Session {
         if let Some(preview) = &mut ranges.preview {
             *preview = preview.map(|index| index + at);
         }
+        metrics.effect_commands += commands.len() - metrics.actor_commands;
         frame.commands.splice(at..at, commands);
+        let before_hud = frame.commands.len();
         // 16.0.3の0070af68〜0070b4b4。城体力をステージ名・上部表示より先に合成する。
         if let Some(hud) = health {
             draw_castle_health(
@@ -1660,6 +1677,9 @@ impl Session {
                 ..Default::default()
             });
         }
+        metrics.hud_commands = frame.commands.len() - before_hud;
+        metrics.command_ms = (started.elapsed().as_secs_f64() * 1000. - metrics.pose_ms).max(0.);
+        frame.draw_metrics = Some(metrics);
         frame.animated = true;
         Ok(frame)
     }
@@ -1980,6 +2000,7 @@ struct PoseCache {
 
 #[allow(clippy::too_many_arguments)]
 fn paint_clip(
+    metrics: &mut DrawMetrics,
     cache: &mut PoseCache,
     commands: &mut Vec<render::Command>,
     asset: &Clip,
@@ -1993,13 +2014,15 @@ fn paint_clip(
     // モデルは戦闘開始後に入れ替えない。位置・ズームはキャッシュ後に適用する。
     let key = (std::ptr::from_ref(asset) as usize, frame, anchor);
     if let Some(local) = cache.packets.get(&key) {
+        metrics.pose_cache_hits += 1;
         return paint_packets(commands, asset, layout, local, x, y);
     }
-    let local = if anchor {
-        native(asset.model.pose_config(frame, 0, 1))?
+    metrics.pose_cache_misses += 1;
+    let local = metrics.measure_pose(|| if anchor {
+        native(asset.model.pose_config(frame, 0, 1))
     } else {
-        native(asset.model.pose(frame, false, false, 1))?
-    };
+        native(asset.model.pose(frame, false, false, 1))
+    })?;
     paint_packets(commands, asset, layout, &local, x, y)?;
     let size = local.capacity() * size_of::<render::Packet>();
     if size <= LIMIT {
@@ -2017,6 +2040,7 @@ fn paint_clip(
     Ok(())
 }
 fn paint_warp(
+    metrics: &mut DrawMetrics,
     commands: &mut Vec<render::Command>,
     asset: &Clip,
     warp: &Clip,
@@ -2025,20 +2049,20 @@ fn paint_warp(
     origin: [i32; 2],
     unit: bool,
 ) -> Result<()> {
-    let shape = native(warp.model.warp_pose(frame))?;
-    if shape.alpha <= 0 {
-        return Ok(());
+    let packets = metrics.measure_pose(|| -> Result<_> {
+        let shape = native(warp.model.warp_pose(frame))?;
+        if shape.alpha <= 0 {
+            return Ok(None);
+        }
+        let base = native(asset.model.native_point(frame, 0))?;
+        let pivot = native(asset.model.native_point(frame, usize::from(unit)))?;
+        let raw = native(asset.model.pose(frame, false, false, 1))?;
+        native(render::warp_packets(&shape, [base[0], base[1], pivot[0], pivot[1]], origin, &raw)).map(Some)
+    })?;
+    if let Some(packets) = packets {
+        paint_packets(commands, asset, layout, &packets, 0., 0.)?;
     }
-    let base = native(asset.model.native_point(frame, 0))?;
-    let pivot = native(asset.model.native_point(frame, usize::from(unit)))?;
-    let raw = native(asset.model.pose(frame, false, false, 1))?;
-    let packets = native(render::warp_packets(
-        &shape,
-        [base[0], base[1], pivot[0], pivot[1]],
-        origin,
-        &raw,
-    ))?;
-    paint_packets(commands, asset, layout, &packets, 0., 0.)
+    Ok(())
 }
 fn paint_packets(
     commands: &mut Vec<render::Command>,

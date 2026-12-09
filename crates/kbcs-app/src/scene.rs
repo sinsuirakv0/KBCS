@@ -108,6 +108,31 @@ pub struct Frame<'a> {
     pub ruleset: u32,
     #[serde(rename = "computeMs")]
     pub compute_ms: f64,
+    #[serde(rename = "drawMetrics", skip_serializing_if = "Option::is_none")]
+    pub draw_metrics: Option<DrawMetrics>,
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DrawMetrics {
+    pub actor_commands: usize,
+    pub effect_commands: usize,
+    pub background_commands: usize,
+    pub hud_commands: usize,
+    pub culled_commands: usize,
+    pub pose_cache_hits: usize,
+    pub pose_cache_misses: usize,
+    pub pose_ms: f64,
+    pub command_ms: f64,
+}
+
+impl DrawMetrics {
+    pub(crate) fn measure_pose<T>(&mut self, evaluate: impl FnOnce() -> T) -> T {
+        let started = std::time::Instant::now();
+        let result = evaluate();
+        self.pose_ms += started.elapsed().as_secs_f64() * 1000.;
+        result
+    }
 }
 #[derive(Serialize, Deserialize)]
 struct EffectSetup {
@@ -424,13 +449,14 @@ impl Scene {
         if input.show_effects {
             self.prepare_effects(database, input)?;
         }
-        self.draw_with_castle_state(input, 0)
+        self.draw_with_castle_state(input, 0, &mut DrawMetrics::default())
     }
 
     pub(crate) fn draw_with_castle_state(
         &mut self,
         input: &Input,
         player_castle_state: i32,
+        metrics: &mut DrawMetrics,
     ) -> Result<Frame<'_>> {
         let started = std::time::Instant::now();
         ensure!(
@@ -508,6 +534,7 @@ impl Scene {
                 .position(|v| v.layer >= 2 && v.texture >= 2)
                 .unwrap_or(commands.len());
             let mut actor_commands = Self::model_commands(
+                metrics,
                 actor,
                 &layout,
                 input.frame,
@@ -521,6 +548,7 @@ impl Scene {
             )?;
             commands.splice(index..index, actor_commands.drain(..));
         }
+        metrics.background_commands = commands.len();
         if input.show_effects {
             let particles = self
                 .runtime
@@ -550,6 +578,7 @@ impl Scene {
                     .context("演出素材ID不正")?;
                 {
                     let mut packets = Self::model_commands(
+                        metrics,
                         asset,
                         &layout,
                         particle.frame as i32,
@@ -574,6 +603,7 @@ impl Scene {
                 }
             }
         }
+        metrics.effect_commands = commands.len() - metrics.background_commands;
         commands.sort_by_key(|v| v.layer);
         let animated = self.classic >= 0 || !self.assets.is_empty() || self.actor.is_some();
         Ok(Frame {
@@ -587,10 +617,12 @@ impl Scene {
             core: "C++",
             ruleset: kbcs_bridge::ruleset_version(),
             compute_ms: started.elapsed().as_secs_f64() * 1000.,
+            draw_metrics: None,
         })
     }
     #[allow(clippy::too_many_arguments)]
     fn model_commands(
+        metrics: &mut DrawMetrics,
         asset: &Asset,
         layout: &render::Layout,
         frame: i32,
@@ -606,9 +638,8 @@ impl Scene {
             return Ok(Vec::new());
         }
         // 姿勢は間隔配置の全個体で同じ。世界座標変換だけを元の順番で繰り返す。
-        let local = asset
-            .model
-            .pose_with_root(frame, repeat, anchor, 1, root)
+        let local = metrics
+            .measure_pose(|| asset.model.pose_with_root(frame, repeat, anchor, 1, root))
             .map_err(core)?
             .into_iter()
             .map(|packet| {

@@ -59,7 +59,7 @@ export function createBattleFrameClient({compress=true}={}){
    if(!response.ok){const value=await response.json();throw Error(value.error||'戦闘フレームを取得できません');}
    const buffer=await response.arrayBuffer(),received=performance.now(),value=await unpackBattleFrame(buffer),finished=performance.now();
    const wireBytes=Number(response.headers.get('Content-Length'))||buffer.byteLength;
-   const timing={apiMs:finished-started,serverMs:value.serverMs,encodeMs:value.encodeMs,decodeMs:finished-received,transferMs:Math.max(0,received-started-value.serverMs),payloadBytes:wireBytes,uncompressedBytes:value.uncompressedBytes,drawCommands:value.scene?.commands.length??0,frameFormat:String.fromCharCode(...new Uint8Array(buffer,0,4))};
+   const timing={apiMs:finished-started,serverMs:value.serverMs,encodeMs:value.encodeMs,decodeMs:finished-received,transferMs:Math.max(0,received-started-value.serverMs),payloadBytes:wireBytes,uncompressedBytes:value.uncompressedBytes,drawCommands:value.scene?.commands.length??0,drawMetrics:value.scene?.drawMetrics,frameFormat:String.fromCharCode(...new Uint8Array(buffer,0,4))};
    const gzipMs=response.headers.get('X-KBCS-Gzip-Ms');
    if(gzipMs!==null)Object.assign(timing,{headersMs:headersReceived-started,bodyMs:received-headersReceived,gzipMs:Number(gzipMs)});
    samples.record(timing.apiMs);

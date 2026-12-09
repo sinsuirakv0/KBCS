@@ -17,7 +17,9 @@ export function createBattleMonitor(root,read,{phone=false}={}){
   show('scene',(value.localWasm?'端末内フレーム ':'戦闘API ')+number(value.apiMs)+'ms / p95 '+number(value.apiP95Ms)+'ms',
    '直近'+value.apiSamples+'要求 / 最大 '+number(value.apiMaxMs)+'ms\n'+(value.localWasm?'WebAssembly ':'サーバー ')+number(value.serverMs)+'ms（シーン '+number(value.computeMs)+' / 変換 '+number(value.encodeMs)+'）\n'+
    (value.localWasm?'Worker受渡・待機 '+number(value.workerWaitMs)+'ms / 復元 '+number(value.decodeMs)+'ms':'受渡・待機 '+number(value.transferMs)+'ms / 復元 '+number(value.decodeMs)+'ms / '+number(value.payloadBytes/1024,0)+'KB'));
-  show('draw','WebGL '+number(value.drawMs)+'ms / HUD '+number(value.hudMs)+'ms','CPUからの描画提出時間。GPU実行時間は含めません');
+  const draw=value.drawMetrics;
+  const drawDetails=draw?'\n姿勢評価 '+number(draw.poseMs)+' ms / 命令生成 '+number(draw.commandMs)+' ms\n生成件数 キャラ本体 '+draw.actorCommands+' / エフェクト '+draw.effectCommands+' / 背景・城 '+draw.backgroundCommands+' / HUD '+draw.hudCommands+'\n画面外で省いた命令 '+draw.culledCommands:'';
+  show('draw','WebGL '+number(value.drawMs)+'ms / HUD '+number(value.hudMs)+'ms','CPUからの描画提出時間。GPU実行時間は含めません'+drawDetails);
   const usbTiming=Number.isFinite(value.headersMs)?'ヘッダー受信まで '+number(value.headersMs)+'ms / 本文受信・展開 '+number(value.bodyMs)+'ms\nUSB応答のgzip判定・圧縮 '+number(value.gzipMs)+'ms（ヘッダー受信までに含む）':undefined;
   show('transfer',value.localWasm?'Worker受渡・待機 '+number(value.workerWaitMs)+'ms':'転送 '+number(value.payloadBytes/1024,0)+'KB / 復元 '+number(value.decodeMs)+'ms',
    value.localWasm?'PCへの監視送信は非同期。保存の待ち時間 '+number(value.settlementMs)+'ms':usbTiming);

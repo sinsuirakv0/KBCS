@@ -717,11 +717,15 @@ impl Service {
             if visible_only
                 && let Some(scene) = &mut frame.scene
             {
+                let before = scene.commands.len();
                 crate::battle_wire::retain_visible_quads(
                     &mut scene.commands,
                     scene.layout.viewport_width,
                     &mut frame.preview,
                 );
+                if let Some(metrics) = &mut scene.draw_metrics {
+                    metrics.culled_commands += before - scene.commands.len();
+                }
             }
             if let Some(range) = frame.preview {
                 frame.runtime.as_mut().unwrap()["focusedDrawRange"] = json!(range);
