@@ -53,10 +53,14 @@ async function raster(canvas,result,direct,supplied,options={}){
   return true;
 }
 function drawStageCommands(active,commands,textureFor,projectPoint,clip=false){
-  let batchTexture=null,batch=[];
-  const flush=()=>{if(batch.length)active.drawPackets(batchTexture,batch);batch=[];};
+  const batch=[];
+  // 頂点をまとめて転送し、テクスチャや合成の切替は描画順のままレンダラーへ渡す。
+  const flush=()=>{if(batch.length){active.drawPackets(null,batch);batch.length=0;}};
   for(const command of commands){
-    let positions=command.points.subarray?command.points.subarray(0,command.count*2):command.points.slice(0,command.count*2);
+    let positions=command.points;
+    if(projectPoint||command.texture===-2||command.count!==4){
+      positions=positions.subarray?positions.subarray(0,command.count*2):positions.slice(0,command.count*2);
+    }
     if(projectPoint){
       positions=Array.from(positions,(value,index)=>projectPoint(value,index%2));
       if(clip){
@@ -64,14 +68,14 @@ function drawStageCommands(active,commands,textureFor,projectPoint,clip=false){
         if(xs.every(x=>x<0)||xs.every(x=>x>active.logicalWidth))continue;
       }
     }
-    if(command.texture===-2){flush();batchTexture=null;active.drawColorGeometry(positions,[...Array.from(command.colors.slice(0,3),v=>v/255),command.opacity],active.gl.TRIANGLE_FAN,command.blend);continue;}
+    if(command.texture===-2){flush();active.drawColorGeometry(positions,[...Array.from(command.colors.slice(0,3),v=>v/255),command.opacity],active.gl.TRIANGLE_FAN,command.blend);continue;}
     const texture=command.texture===-1?gradient(command.colors):textureFor(command.texture);if(!texture)continue;
     const width=texture.naturalWidth||texture.width,height=texture.naturalHeight||texture.height;
     const [x,y,rawWidth,rawHeight]=command.cut,w=command.texture===-1||rawWidth<0?width:rawWidth,h=command.texture===-1||rawHeight<0?height:rawHeight;
-    if(texture!==batchTexture||batch.length>=16000){flush();batchTexture=texture;}
+    if(batch.length>=16000)flush();
     const tint=command.texture>=0&&command.colors[3]===1?Array.from(command.colors.slice(0,3),v=>v/255):null;
-    const alpha=command.texture>=0&&command.colors[4]===1?motionAlpha(command.opacity):{opacity:command.opacity};
-    batch.push({tint,tintKey:tint?.join(),blendMode:command.blend,...alpha,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
+    const alpha=command.texture>=0&&command.colors[4]===1?motionAlpha(command.opacity):null;
+    batch.push({image:texture,tint,tintKey:tint?.join(),blendMode:command.blend,opacity:alpha?.opacity??command.opacity,rgbOpacity:alpha?.rgbOpacity,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
   }
   flush();
 }
