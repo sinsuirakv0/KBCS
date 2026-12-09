@@ -1,5 +1,6 @@
 import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
+import {readBattleSettings,saveBattleSettings} from './battle-settings.js';
 import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,dataDownloadLabel} from './updates.js';
 import {copyText} from './src/shared/browser/clipboard.js';
 const element=id=>document.getElementById(id),bytes=value=>value==null?'—':new Intl.NumberFormat('ja',{maximumFractionDigits:1}).format(value/1024**(value>=2**30?3:value>=2**20?2:1))+(value>=2**30?' GiB':value>=2**20?' MiB':' KiB');
@@ -16,7 +17,7 @@ function renderStats(container,values){
  }));
 }
 function selectSection(){
- listening=null;const next=location.hash.slice(1)||'appearance';section=['appearance','data','keyboard','system'].includes(next)?next:'appearance';
+ listening=null;const next=location.hash.slice(1)||'appearance';section=['appearance','data','battle','keyboard','system'].includes(next)?next:'appearance';
  for(const node of document.querySelectorAll('[data-settings-section]'))node.hidden=node.dataset.settingsSection!==section;
  for(const link of element('settings-navigation').querySelectorAll('a')){if(link.hash==='#'+section)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');}
  if(section==='data'){void refreshData().catch(showError);void loadFiles(folder).catch(showError);}
@@ -26,6 +27,18 @@ async function confirmAction(title,message){
  return new Promise(resolve=>{const dialog=document.createElement('dialog');dialog.className='update-dialog';const heading=document.createElement('h2'),text=document.createElement('p'),actions=document.createElement('div'),no=document.createElement('button'),yes=document.createElement('button');heading.textContent=title;text.textContent=message;no.textContent='キャンセル';yes.textContent='実行';actions.className='settings-actions';const finish=value=>{dialog.close();dialog.remove();resolve(value);};no.onclick=()=>finish(false);yes.onclick=()=>finish(true);dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});actions.append(no,yes);dialog.append(heading,text,actions);document.body.append(dialog);dialog.showModal();});
 }
 mountAppearance(element('appearance-settings'));
+const fastMotion=element('battle-fast-motion');
+fastMotion.checked=readBattleSettings().fastMotion;
+fastMotion.onchange=()=>{
+ const settings=readBattleSettings(),status=element('battle-settings-status');
+ try{
+  saveBattleSettings({...settings,fastMotion:fastMotion.checked});
+  status.textContent='保存しました。次の戦闘から適用します。';
+ }catch{
+  fastMotion.checked=settings.fastMotion;
+  status.textContent='設定を保存できませんでした。';
+ }
+};
 element('settings-display').onclick=()=>openSiteSettings('database');element('settings-transfer').onclick=()=>openSiteSettings('transfer');
 async function refreshStatus(){
  statusValue=await request('/api/status');busy=statusValue.busy;

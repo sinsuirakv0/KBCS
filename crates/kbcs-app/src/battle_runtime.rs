@@ -267,7 +267,7 @@ impl Session {
             combo_frame,
             show_health.then_some(&hud),
             &mut ranges,
-            request.viewport_only(),
+            request.motion_draw_mode(),
         )?;
         Ok(BattleFrame {
             battle,

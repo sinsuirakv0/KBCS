@@ -2,6 +2,7 @@ import {comboAvailable,partialCalculation,battlePrecisionReasons} from './effect
 import {battleFont} from './native-font.js';
 import {prepareBattleText} from './native-text.js';
 import {readBattleKeys,defaultBattleKeys,battleKeyAction,editableKeyTarget} from './keyboard.js';
+import {readBattleSettings} from './battle-settings.js';
 import {createSessionId} from './src/shared/browser/session-id.js';
 import {battleAspects,battleViewportWidth,phoneCanvasSize,phoneHudInsets,phoneHudPoint,battleCameraView,battlePlaybackRate,battleFpsLimits,battlePresentationClock,accumulateBattleTicks} from './battle-view.js';
 import {audioBlobUrl} from './src/shared/browser/audio-preview.js';
@@ -70,6 +71,7 @@ export async function prepareBattleScreen(database,snapshot,assets,signal,report
 
 export async function startBattleScreen(root,canvas,scene,snapshot,resources,onReturn,recording,signal,largeAtStart=false){
  const {phone}=resources;
+ const {fastMotion}=readBattleSettings();
  let screenWidth=960,camera=scene.layout,cameraVersion=0,drawnVersion=-1,drawnRows=0;
  const backgroundCanvas=root.querySelector('[data-battle-background]'),controls=document.getElementById('battle-controls'),session=createSessionId();
  const detailsRoot=document.getElementById('battle-details'),presentation=battlePresentationClock();
@@ -95,7 +97,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   cheats=[...cheatPanel.querySelectorAll('input:checked')].reduce((flags,input)=>flags|Number(input.dataset.cheat),0);++settingsVersion;accumulator=0;lastTime=0;
  }
  controls.addEventListener('change',changeSettings);
- const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0},frames=createBattleFrameClient({compress:!phone});
+ const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0,fastMotion},frames=createBattleFrameClient({compress:!phone&&fastMotion});
  const bandCanvas=document.createElement('canvas');
  const context=canvas.getContext('2d'),message=root.querySelector('[data-battle-message]'),menu=root.querySelector('[data-battle-menu]');
  const messageHome=message.parentElement;
@@ -214,7 +216,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(ticks||immediate)pointer.phase=0;control=0;
   const version=cameraVersion,sentSettings=settingsVersion,sentKeys=keySerial;
   const sceneInput=stageSceneInput(snapshot.stage,{center:camera.center,zoom:camera.zoom,showEnemy:true,showPlayer:true,showEffects:true,session});
-  const payload={session,input,cheats,skipCombos,compact:true,visibleOnly:!phone||undefined,inspection:inspector?.query(performance.now(),stepping||immediate),focusActor:details?.focus(),phoneStats:localBattle?undefined:phoneStats(),scene:{...sceneInput,viewportWidth:screenWidth,safeLeft:leftInset}};
+  const payload={session,input,cheats,skipCombos,compact:true,fastMotion:fastMotion?undefined:false,visibleOnly:fastMotion&&!phone||undefined,inspection:inspector?.query(performance.now(),stepping||immediate),focusActor:details?.focus(),phoneStats:localBattle?undefined:phoneStats(),scene:{...sceneInput,viewportWidth:screenWidth,safeLeft:leftInset}};
   const loaded=await (localBattle||frames).load(payload,requestController.signal),{value:next,timing:measured}=loaded;
   if(phone&&next.scene&&!next.scene.textures.length)next.scene.textures=phoneTextures;
   Object.assign(timing,measured);timing.coreMs=next.coreMs;
