@@ -213,6 +213,19 @@ unsafe extern "C" {
         angle: f64,
         output: *mut Command,
     ) -> u32;
+    fn kbcs_core_scene_pose_commands(
+        layout: *const Layout,
+        packets: *const Packet,
+        count: i32,
+        cuts: *const Cut,
+        cut_count: i32,
+        texture: i32,
+        origin: *const f64,
+        clip: i32,
+        output: *mut Command,
+        written: *mut i32,
+        culled: *mut i32,
+    ) -> u32;
 }
 pub fn paint<'a>(
     input: &PaintInput,
@@ -329,6 +342,80 @@ pub fn transform(
     let mut command = Command::default();
     let code = unsafe { kbcs_core_scene_transform(layout, input, x, y, angle, &mut command) };
     if code == 0 { Ok(command) } else { Err(code) }
+}
+
+pub fn append_pose_commands(
+    layout: &Layout,
+    packets: &[Packet],
+    cuts: &[Cut],
+    texture: i32,
+    origin: [f64; 2],
+    clip: bool,
+    output: &mut Vec<Command>,
+) -> Result<usize, u32> {
+    if packets.is_empty() {
+        return Ok(0);
+    }
+    let count = i32::try_from(packets.len()).map_err(|_| 1u32)?;
+    let cut_count = i32::try_from(cuts.len()).map_err(|_| 1u32)?;
+    output.reserve(packets.len());
+    let (mut written, mut culled) = (0, 0);
+    // C++は渡した空き容量の先頭にだけ書く。成功して初期化済みの件数を確認した後に長さを伸ばす。
+    let code = unsafe {
+        kbcs_core_scene_pose_commands(
+            layout,
+            packets.as_ptr(),
+            count,
+            cuts.as_ptr(),
+            cut_count,
+            texture,
+            origin.as_ptr(),
+            i32::from(clip),
+            output.spare_capacity_mut().as_mut_ptr().cast(),
+            &mut written,
+            &mut culled,
+        )
+    };
+    if code != 0 {
+        return Err(code);
+    }
+    if !(0..=count).contains(&written) || !(0..=count - written).contains(&culled) {
+        return Err(1);
+    }
+    unsafe { output.set_len(output.len() + written as usize) };
+    Ok(culled as usize)
+}
+
+#[test]
+fn pose_commands_keep_projected_bits_and_skip_only_quads_outside_the_view() {
+    let cuts = [Cut { x: 1, y: 2, width: 4, height: 6 }];
+    let layout = Layout { center: 480., zoom: 1., viewport_width: 960., ..Layout::default() };
+    let packet = |x, y| Packet {
+        blend: 1,
+        opacity: -0.25,
+        points: [x, y, x, y + 4, x + 4, y + 4, x + 4, y],
+        ..Packet::default()
+    };
+    let packets = [packet(3, 2), packet(-9, 2), packet(3, -9), packet(3, 642), packet(961, 2)];
+    let mut all = Vec::new();
+    assert_eq!(append_pose_commands(&layout, &packets, &cuts, 3, [0., 0.], false, &mut all), Ok(0));
+    for (packet, command) in packets.iter().zip(&all) {
+        let mut original = Command {
+            texture: 3, layer: 2, count: 4, blend: packet.blend, opacity: packet.opacity,
+            cut: [1, 2, 4, 6], colors: [0, 0, 0, 0, 1, 0], ..Command::default()
+        };
+        for (to, from) in original.points.iter_mut().zip(packet.points) {
+            *to = f64::from(from);
+        }
+        let expected = transform(&layout, &original, 0., 0., 0.).unwrap();
+        assert_eq!(command.points.map(f64::to_bits), expected.points.map(f64::to_bits));
+        assert_eq!(serde_json::to_value(command).unwrap(), serde_json::to_value(expected).unwrap());
+    }
+    let before = all.len();
+    assert_eq!(append_pose_commands(&layout, &packets, &cuts, 3, [0., 0.], true, &mut all), Ok(3));
+    assert_eq!(all.len(), before + 2);
+    assert_eq!(all[before].points, all[0].points);
+    assert_eq!(all[before + 1].points, all[4].points);
 }
 unsafe extern "C" {
     fn kbcs_core_pose_textures(

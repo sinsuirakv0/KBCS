@@ -87,6 +87,12 @@ pub struct Request {
     #[serde(default)]
     pub visible_only: bool,
 }
+
+impl Request {
+    pub(crate) fn viewport_only(&self) -> bool {
+        self.packed && self.visible_only && !self.debug
+    }
+}
 #[derive(Default)]
 pub struct ActorDrawRanges {
     pub focus: Option<(usize, usize)>,
@@ -1339,6 +1345,7 @@ impl Session {
         combo_frame: i32,
         health: Option<&battle::Hud>,
         ranges: &mut ActorDrawRanges,
+        viewport_only: bool,
     ) -> Result<crate::scene::Frame<'_>> {
         let started = std::time::Instant::now();
         let mut metrics = DrawMetrics::default();
@@ -1376,6 +1383,7 @@ impl Session {
         ))?);
         for value in order {
             let (side, slot) = (value.side, value.slot);
+            let clip_body = viewport_only && ranges.focus != Some((side, slot));
             let start = commands.len();
             let words = &value.actor.words;
             let model = self.data
@@ -1423,6 +1431,7 @@ impl Session {
                         words[2],
                         [words[3] / 10, words[4] / 10 + words[5] * 4],
                         side == 0,
+                        clip_body,
                     )?;
                 } else {
                     paint_clip(
@@ -1436,9 +1445,9 @@ impl Session {
                         } else {
                             words[2]
                         },
-                        f64::from(words[3] / 10),
-                        f64::from(words[4] / 10 + words[5] * 4),
+                        [f64::from(words[3] / 10), f64::from(words[4] / 10 + words[5] * 4)],
                         bone.is_none(),
+                        clip_body,
                     )
                     .with_context(|| {
                         format!(
@@ -1472,9 +1481,9 @@ impl Session {
                     entry,
                     &frame.layout,
                     words[2],
-                    f64::from(words[3] / 10 + point[0]),
-                    f64::from(words[4] / 10 + words[5] * 4),
+                    [f64::from(words[3] / 10 + point[0]), f64::from(words[4] / 10 + words[5] * 4)],
                     false,
+                    clip_body,
                 )?;
             }
             if action == 4
@@ -1487,9 +1496,9 @@ impl Session {
                     soul,
                     &frame.layout,
                     words[2],
-                    f64::from(words[3] / 10),
-                    f64::from(words[4] / 10 + words[5] * 4 - 97),
+                    [f64::from(words[3] / 10), f64::from(words[4] / 10 + words[5] * 4 - 97)],
                     false,
+                    clip_body,
                 )?;
             }
             let belonging = |v: &&battle::Visual| v.side == side as i32 && v.slot == slot as i32;
@@ -1548,9 +1557,9 @@ impl Session {
                     asset,
                     &frame.layout,
                     value.frame,
-                    f64::from(value.x + offset),
-                    f64::from(value.y),
+                    [f64::from(value.x + offset), f64::from(value.y)],
                     false,
+                    viewport_only,
                 )?;
             }
         }
@@ -1576,9 +1585,9 @@ impl Session {
                 asset,
                 &frame.layout,
                 value.frame,
-                f64::from(value.x),
-                f64::from(value.y),
+                [f64::from(value.x), f64::from(value.y)],
                 false,
+                viewport_only,
             )?;
         }
         if [1, 3, 9, 12].contains(&actors[0][0].words[9]) {
@@ -1592,12 +1601,13 @@ impl Session {
             if let Some(asset) = self.data.cannon_clips.get(&value.phase) {
                 let packets = metrics.measure_pose(|| native(asset.model.pose_scaled(value.frame, value.root)))?;
                 paint_packets(
+                    &mut metrics,
                     &mut commands,
                     asset,
                     &frame.layout,
                     &packets,
-                    f64::from(value.x),
-                    f64::from(value.y),
+                    [f64::from(value.x), f64::from(value.y)],
+                    viewport_only,
                 )?;
             }
         }
@@ -1613,9 +1623,9 @@ impl Session {
                 asset,
                 &frame.layout,
                 value.frame,
-                f64::from(value.x),
-                f64::from(value.y),
+                [f64::from(value.x), f64::from(value.y)],
                 false,
+                viewport_only,
             )?;
         }
         let at = frame
@@ -2006,16 +2016,16 @@ fn paint_clip(
     asset: &Clip,
     layout: &render::Layout,
     frame: i32,
-    x: f64,
-    y: f64,
+    origin: [f64; 2],
     anchor: bool,
+    clip: bool,
 ) -> Result<()> {
     const LIMIT: usize = 4 * 1024 * 1024;
     // モデルは戦闘開始後に入れ替えない。位置・ズームはキャッシュ後に適用する。
     let key = (std::ptr::from_ref(asset) as usize, frame, anchor);
     if let Some(local) = cache.packets.get(&key) {
         metrics.pose_cache_hits += 1;
-        return paint_packets(commands, asset, layout, local, x, y);
+        return paint_packets(metrics, commands, asset, layout, local, origin, clip);
     }
     metrics.pose_cache_misses += 1;
     let local = metrics.measure_pose(|| if anchor {
@@ -2023,7 +2033,7 @@ fn paint_clip(
     } else {
         native(asset.model.pose(frame, false, false, 1))
     })?;
-    paint_packets(commands, asset, layout, &local, x, y)?;
+    paint_packets(metrics, commands, asset, layout, &local, origin, clip)?;
     let size = local.capacity() * size_of::<render::Packet>();
     if size <= LIMIT {
         while cache.order.len() >= 1024 || cache.bytes + size > LIMIT {
@@ -2048,6 +2058,7 @@ fn paint_warp(
     frame: i32,
     origin: [i32; 2],
     unit: bool,
+    clip: bool,
 ) -> Result<()> {
     let packets = metrics.measure_pose(|| -> Result<_> {
         let shape = native(warp.model.warp_pose(frame))?;
@@ -2060,43 +2071,24 @@ fn paint_warp(
         native(render::warp_packets(&shape, [base[0], base[1], pivot[0], pivot[1]], origin, &raw)).map(Some)
     })?;
     if let Some(packets) = packets {
-        paint_packets(commands, asset, layout, &packets, 0., 0.)?;
+        paint_packets(metrics, commands, asset, layout, &packets, [0., 0.], clip)?;
     }
     Ok(())
 }
 fn paint_packets(
+    metrics: &mut DrawMetrics,
     commands: &mut Vec<render::Command>,
     asset: &Clip,
     layout: &render::Layout,
     packets: &[render::Packet],
-    x: f64,
-    y: f64,
+    origin: [f64; 2],
+    clip: bool,
 ) -> Result<()> {
-    for packet in packets {
-        if packet.opacity == 0.0 {
-            continue;
-        }
-        let cut = asset
-            .model
-            .cuts
-            .get(packet.cut as usize)
-            .context("画像の分割IDなし")?;
-        let mut command = render::Command {
-            texture: asset.texture,
-            layer: 2,
-            count: 4,
-            blend: packet.blend,
-            opacity: packet.opacity,
-            // テクスチャ描画へモーションの整数αを伝える。
-            colors: [0, 0, 0, 0, 1, 0],
-            cut: [cut.x, cut.y, cut.width, cut.height],
-            ..Default::default()
-        };
-        for (to, from) in command.points.iter_mut().zip(packet.points) {
-            *to = f64::from(from);
-        }
-        commands.push(native(render::transform(layout, &command, x, y, 0.))?);
-    }
+    let culled = native(render::append_pose_commands(
+        layout, packets, &asset.model.cuts, asset.texture, origin, clip, commands,
+    ))?;
+    metrics.early_culled_commands += culled;
+    metrics.culled_commands += culled;
     Ok(())
 }
 

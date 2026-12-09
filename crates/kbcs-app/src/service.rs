@@ -713,7 +713,7 @@ impl Service {
                     bytes: crate::battle::runtime::encode_mobile(frame, started)?,
                 });
             }
-            let visible_only = request.packed && request.visible_only && !request.debug;
+            let visible_only = request.viewport_only();
             if visible_only
                 && let Some(scene) = &mut frame.scene
             {

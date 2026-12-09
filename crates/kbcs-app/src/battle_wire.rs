@@ -55,7 +55,9 @@ pub fn retain_visible_quads(
             && command.texture >= 0
             && command.count == 4
             && ([0, 2, 4, 6].into_iter().all(|x| command.points[x] < -1.)
-                || [0, 2, 4, 6].into_iter().all(|x| command.points[x] > width + 1.));
+                || [0, 2, 4, 6].into_iter().all(|x| command.points[x] > width + 1.)
+                || [1, 3, 5, 7].into_iter().all(|y| command.points[y] < -1.)
+                || [1, 3, 5, 7].into_iter().all(|y| command.points[y] > 641.));
         removed_before += usize::from(remove && index < start);
         index += 1;
         !remove

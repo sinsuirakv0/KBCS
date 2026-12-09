@@ -120,6 +120,7 @@ pub struct DrawMetrics {
     pub background_commands: usize,
     pub hud_commands: usize,
     pub culled_commands: usize,
+    pub early_culled_commands: usize,
     pub pose_cache_hits: usize,
     pub pose_cache_misses: usize,
     pub pose_ms: f64,

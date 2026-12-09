@@ -447,16 +447,59 @@ extern "C" uint32_t kbcs_core_scene_layout(const KbcsSceneInput *in,KbcsSceneLay
   return kbcs_core_battle_scene_layout(in,0,out);
 }
 
+static bool project_scene_point(const KbcsSceneLayout &layout, double viewport, double x, double y,
+    double px, double py, double sn, double cs, double *out) {
+  out[0] = viewport*.5+(x+px*cs-py*sn-layout.center)*layout.zoom;
+  out[1] = layout.y_origin+(y+px*sn+py*cs-layout.y_origin+layout.y_offset)*layout.zoom;
+  return std::isfinite(out[0]) && std::isfinite(out[1]);
+}
+
 extern "C" uint32_t kbcs_core_scene_transform(const KbcsSceneLayout *layout,const KbcsDrawCommand *in,
     double x,double y,double angle,KbcsDrawCommand *out) {
   if(!layout||!in||!out||in->count<3||in->count>8||!std::isfinite(x)||!std::isfinite(y)||!std::isfinite(angle))return 1;
   auto result=*in;const double radians=angle*3.141592653589793/180,sn=std::sin(radians),cs=std::cos(radians);
-  for(int i=0;i<in->count;++i){const double px=in->points[i*2],py=in->points[i*2+1];
-    result.points[i*2]=(layout->viewport_width?layout->viewport_width:960)*.5+(x+px*cs-py*sn-layout->center)*layout->zoom;
-    result.points[i*2+1]=layout->y_origin+(y+px*sn+py*cs-layout->y_origin+layout->y_offset)*layout->zoom;
-    if(!std::isfinite(result.points[i*2])||!std::isfinite(result.points[i*2+1]))return 2;
+  const double viewport=layout->viewport_width?layout->viewport_width:960;
+  for(int i=0;i<in->count;++i){
+    if(!project_scene_point(*layout,viewport,x,y,in->points[i*2],in->points[i*2+1],sn,cs,result.points+i*2))return 2;
   }
   *out=result;return 0;
+}
+
+extern "C" uint32_t kbcs_core_scene_pose_commands(const KbcsSceneLayout *layout,
+    const KbcsPosePacket *packets, int32_t count, const KbcsRenderCut *cuts, int32_t cut_count,
+    int32_t texture, const double origin[2], int32_t clip, KbcsDrawCommand *out,
+    int32_t *written, int32_t *culled) {
+  if (!layout || !packets || !cuts || !origin || !out || !written || !culled ||
+      count < 0 || count > 4096 || cut_count < 0 || cut_count > 8192 ||
+      !std::isfinite(origin[0]) || !std::isfinite(origin[1])) return 1;
+  const double viewport = layout->viewport_width ? layout->viewport_width : 960;
+  int32_t emitted = 0, skipped = 0;
+  for (int i = 0; i < count; ++i) {
+    const auto &packet = packets[i];
+    if (packet.opacity == 0.) continue;
+    if (packet.cut < 0 || packet.cut >= cut_count) return 1;
+    double points[8];
+    for (int j = 0; j < 8; j += 2) {
+      if (!project_scene_point(*layout, viewport, origin[0], origin[1],
+          packet.points[j], packet.points[j + 1], 0., 1., points + j)) return 2;
+    }
+    if (clip && texture >= 0) {
+      // GPUでの丸めを考慮し、四角形が画面の同じ辺から1論理ピクセル以上外れる時だけ省く。
+      bool left = true, right = true, above = true, below = true;
+      for (int j = 0; j < 8; j += 2) {
+        left &= points[j] < -1.; right &= points[j] > viewport + 1.;
+        above &= points[j + 1] < -1.; below &= points[j + 1] > 641.;
+      }
+      if (left || right || above || below) { ++skipped; continue; }
+    }
+    const auto &cut = cuts[packet.cut];
+    auto &command = out[emitted++];
+    command = {texture, 2, 4, packet.blend, packet.opacity, {},
+        {cut.x, cut.y, cut.width, cut.height}, {0, 0, 0, 0, 1, 0}};
+    std::copy_n(points, 8, command.points);
+  }
+  *written = emitted; *culled = skipped;
+  return 0;
 }
 extern "C" uint32_t kbcs_core_scene_sprite(const KbcsSceneLayout *layout,const KbcsSpriteInput *in,KbcsDrawCommand *out) {
   if(!layout||!in||!out)return 1;

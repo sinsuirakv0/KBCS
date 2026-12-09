@@ -2,6 +2,8 @@
 
 `render.cpp` は原本を正規化したPODから姿勢・整数頂点・カメラ・背景・城の描画命令を作る。`scene_effects.cpp` は背景演出の独立した時計を所有する。GPU、SQLite、ファイル、GUI、戦闘判定には依存しない。
 
+戦闘の姿勢パケットは `render::append_pose_commands` から `kbcs_core_scene_pose_commands` に一括で渡す。`kbcs_core_scene_transform` と同じ `project_scene_point` による投影を使い、回転済みの姿勢にもう一度回転を適用しない。出力バッファはRustの `Vec` が所有し、C++は書き込み件数と画面外で省いた件数を返す。画面向けの要求では全頂点が左右または上下の同じ辺から1論理ピクセルを超えて外れた四角形だけを省く。個体詳細の対象にはこの省略を指定しない。
+
 ## 呼出関係
 
 Rust `render::Model::parse` がimgcut/mamodel/maanimを読み、`kbcs_core_pose` が補間、親子変換、スケール・不透明度、アンカー、反転、Z順を評価する。`kbcs_core_scene_layout/paint` が背景と城を配置し、`scene_transform/sprite/instance` が世界座標を画面頂点へ変換する。`weather_draw` は雨・雪・星等の形状を作る。ホストはテクスチャIDを対応付け、UIは頂点・UV・ブレンド命令をGPUへ送る。

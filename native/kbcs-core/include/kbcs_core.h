@@ -170,6 +170,8 @@ uint32_t kbcs_core_scene_paint(const KbcsPaintInput*,KbcsSceneLayout*,KbcsDrawCo
 uint32_t kbcs_core_battle_scene_paint(const KbcsPaintInput*,int32_t slot_slide,KbcsSceneLayout*,KbcsDrawCommand*,int32_t,int32_t*);
 uint32_t kbcs_core_live_scene_paint(const KbcsPaintInput*,int32_t slot_slide,int32_t player_castle_state,int32_t battle_frame,KbcsSceneLayout*,KbcsDrawCommand*,int32_t,int32_t*);
 uint32_t kbcs_core_scene_transform(const KbcsSceneLayout*,const KbcsDrawCommand*,double,double,double,KbcsDrawCommand*);
+// 出力には姿勢パケット数ぶんの領域が必要。画面外を省いた件数を別に返す。
+uint32_t kbcs_core_scene_pose_commands(const KbcsSceneLayout*,const KbcsPosePacket*,int32_t,const KbcsRenderCut*,int32_t,int32_t,const double origin[2],int32_t,KbcsDrawCommand*,int32_t*,int32_t*);
 typedef struct { double rect[4],angle,opacity; int32_t texture,layer,blend,cut[4]; } KbcsSpriteInput;
 uint32_t kbcs_core_scene_sprite(const KbcsSceneLayout*,const KbcsSpriteInput*,KbcsDrawCommand*);
 
