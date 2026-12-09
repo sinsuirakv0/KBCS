@@ -4,7 +4,7 @@ KBCS（Kenkou Battle Cats Simulator）は、『にゃんこ大戦争』日本版
 
 ## ダウンロード
 
-**[KBCSの配布ページを開く](https://github.com/sinsuirakv0/KBCS/releases/tag/kbcs-v0.1.69)** · [インストール手順](#インストール手順)
+**[KBCSの配布ページを開く](https://github.com/sinsuirakv0/KBCS/releases/tag/kbcs-v0.1.70)** · [インストール手順](#インストール手順)
 
 配布ページの **Assets** から、端末に合うZIPを選びます。
 
