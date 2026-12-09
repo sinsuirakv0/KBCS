@@ -1,14 +1,14 @@
-import {createSessionId} from './src/shared/browser/session-id.js';
 import {recordFrameArchive,saveFrameArchive,discardFrameArchive} from './battle-recording-frames.js';
+import {createVideoRecording,saveVideoRecording,discardVideoRecording} from './battle-recording-video.js';
 
-const frameMs=1000/30,byteLimit=256*1024*1024,chunkSize=512*1024,minCapture=16;
+const frameMs=1000/30,minCapture=16;
 const formats={
  webm:['video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'],
  mp4:['video/mp4;codecs=avc1,mp4a.40.2','video/mp4'],
 };
 const stopTracks=stream=>{for(const track of stream?.getTracks()||[])track.stop();};
 const clamp=(value,min,max)=>Math.min(max,Math.max(min,Math.round(value)));
-const megabytes=bytes=>(bytes/1048576).toFixed(1)+' MiB';
+const recordingSize=bytes=>bytes>=1_000_000_000?(bytes/1_000_000_000).toFixed(2)+' GB':(bytes/1048576).toFixed(1)+' MiB';
 
 export function captureRectangle(a,b,[width,height]){
  const x=clamp(Math.min(a[0],b[0]),0,width),y=clamp(Math.min(a[1],b[1]),0,height);
@@ -22,32 +22,6 @@ export function adjustCaptureRectangle([x,y,w,h],[dx,dy],[width,height],edge){
  const top=edge.includes('n')?clamp(y+dy,0,bottom-minCapture):y;
  return [left,top,(edge.includes('e')?clamp(right+dx,x+minCapture,width):right)-left,
   (edge.includes('s')?clamp(bottom+dy,y+minCapture,height):bottom)-top];
-}
-
-export async function saveBattleRecording({blob,name},onProgress,signal){
- const id=createSessionId();
- const path=(action,params={})=>'/api/battle-recording?'+new URLSearchParams({id,action,...params});
- async function request(action,body,headers,params){
-  const response=await fetch(path(action,params),{method:'POST',body,headers,signal});
-  const value=await response.json().catch(()=>null);
-  if(!response.ok||!value)throw Error(value?.error||'保存先から応答がありません（'+response.status+'）');
-  return value;
- }
- try{
-  await request('begin',JSON.stringify({name,bytes:blob.size}),{'Content-Type':'application/json'});
-  for(let offset=0;offset<blob.size;){
-   const end=Math.min(offset+chunkSize,blob.size);
-   const bytes=await blob.slice(offset,end).arrayBuffer();
-   const {written,path:target}=await request('append',bytes,{'Content-Type':'application/octet-stream'},{offset});
-   if(written!==end)throw Error('保存された容量が一致しません');
-   onProgress(written);
-   if(end===blob.size){if(!target)throw Error('保存先を確認できません');return target;}
-   offset=end;
-  }
- }catch(error){
-  void fetch(path('cancel'),{method:'POST',keepalive:true}).catch(()=>{});
-  throw error;
- }
 }
 
 export function recordingVideoSize(width,height){
@@ -134,10 +108,10 @@ export function createBattleRecording(){
  function renderResult(message=''){
   const pending=Boolean(clip&&!clip.path),preparing=Boolean(session);
   heading.textContent=preparing?'録画を仕上げています…':saving?'録画を保存しています':clip?.path?'録画を保存しました':'録画を終了しました';
-  resultNode('summary').textContent=pending?clip.name+'（'+megabytes(clip.bytes??clip.blob.size)+(clip.frames?' / '+clip.frames+'枚':'')+'）':clip?.path?'ダウンロードフォルダーに保存しました。':'';
+  resultNode('summary').textContent=pending?clip.name+'（'+recordingSize(clip.bytes)+(clip.frames?' / '+clip.frames+'枚':'')+'）':clip?.path?'ダウンロードフォルダーに保存しました。':'';
   progress.hidden=!preparing&&!saving&&!clip?.path;
-  if(preparing)progress.removeAttribute('value');
-  save.hidden=!pending;save.disabled=Boolean(saving);save.textContent=saving?'保存中…':clip?.id?'ZIPを保存':'動画を保存';
+  if(preparing||saving)progress.removeAttribute('value');
+  save.hidden=!pending;save.disabled=Boolean(saving);save.textContent=saving?'保存中…':clip?.frames?'ZIPを保存':'動画を保存';
   discard.hidden=!pending;discard.disabled=Boolean(saving);
   later.disabled=preparing||Boolean(saving);later.textContent=pending?'後で':'閉じる';
   saveStatus.textContent=message||(!saving&&pending?'ダウンロードフォルダーに保存できます。':'');
@@ -145,28 +119,17 @@ export function createBattleRecording(){
  }
  save.onclick=async()=>{
   if(!clip||clip.path||saving)return;
-  const current=clip,total=current.bytes??current.blob.size;
+  const current=clip;
   const controller=new AbortController();saving=controller;
-  let timeout;
-  function waitForWrite(){
-   clearTimeout(timeout);timeout=setTimeout(()=>controller.abort(Error('保存先の応答がタイムアウトしました')),30000);
-  }
-  progress.max=total;progress.value=0;
-  renderResult(current.id?'ZIPを確定しています…':'保存中 0%（0.0 / '+megabytes(total)+'）');
-  if(current.id)progress.removeAttribute('value');
-  waitForWrite();
+  renderResult(current.frames?'ZIPを保存しています…':'動画を保存しています…');
   try{
-   current.path=current.id?await saveFrameArchive(current.id):await saveBattleRecording(current,written=>{
-    progress.value=written;
-    saveStatus.textContent='保存中 '+Math.floor(written*100/total)+'%（'+megabytes(written)+' / '+megabytes(total)+'）';
-    waitForWrite();
-   },controller.signal);
-   progress.value=total;current.blob=null;saving=null;renderResult();refreshBar();later.focus();
+   current.path=current.frames?await saveFrameArchive(current.id):await saveVideoRecording(current.id,controller.signal);
+   progress.max=1;progress.value=1;saving=null;renderResult();refreshBar();later.focus();
   }catch(error){saving=null;renderResult('保存できませんでした。'+(controller.signal.reason||error).message);save.focus();}
-  finally{clearTimeout(timeout);}
  };
  later.onclick=()=>result.close();
- discard.onclick=()=>{if(clip.id)void discardFrameArchive(clip.id).catch(()=>{});clip=null;result.close();refreshBar();};
+ function discardClip({id,frames}){void (frames?discardFrameArchive(id):discardVideoRecording(id)).catch(()=>{});}
+ discard.onclick=()=>{discardClip(clip);clip=null;result.close();refreshBar();};
  result.addEventListener('cancel',event=>{if(later.disabled)event.preventDefault();});
  function releaseShare(){
   const feed=share;share=null;shareWait?.();shareWait=null;dimension=selection=drag=null;video.srcObject=null;stopTracks(feed);
@@ -275,7 +238,7 @@ export function createBattleRecording(){
   const fromOpening=armed;
   armed=false;
   if(!area){releaseShare();show('録画範囲を選び直してください');return;}
-  let stream,audio;
+  let stream,audio,upload;
   try{
    canvas=document.createElement('canvas');[canvas.width,canvas.height]=lossless?area:recordingVideoSize(...area);
    ctx=canvas.getContext('2d',{alpha:false});ctx.fillStyle='#000';ctx.fillRect(0,0,canvas.width,canvas.height);
@@ -296,22 +259,19 @@ export function createBattleRecording(){
    const track=stream.getVideoTracks()[0];
    if(sound.checked){audio=binding.audio();if(audio)stream.addTrack(audio.track);}
    const recorder=new MediaRecorder(stream,{mimeType,videoBitsPerSecond:recordingVideoBitrate(canvas.width,canvas.height,node('quality').value==='high'),...(audio?{audioBitsPerSecond:192_000}:{})});
-   const active={recorder,stream,audio,shared,requestFrame:manual?()=>track.requestFrame():null,chunks:[],bytes:0,message:''};session=active;
-   recorder.ondataavailable=event=>{
-    if(event.data.size){active.chunks.push(event.data);active.bytes+=event.data.size;}
-    if(active.bytes>=byteLimit&&recorder.state!=='inactive')finish('保存用メモリの上限に達しました');
-   };
+   upload=createVideoRecording(name,finish);
+   const active={recorder,upload,shared,requestFrame:manual?()=>track.requestFrame():null,message:''};session=active;
+   recorder.ondataavailable=event=>upload.append(event.data);
    recorder.onerror=()=>{active.message='録画を続けられませんでした';if(recorder.state!=='inactive')finish(active.message);};
    recorder.onstop=()=>{
-    stopTracks(active.stream);active.audio?.release();
-    const blob=active.chunks.length?new Blob(active.chunks,{type:recorder.mimeType||mimeType}):null;
-    active.chunks.length=0;completed(blob?{blob,name}:null);
+    stopTracks(stream);audio?.release();
+    void upload.finish().then(completed,error=>completed(null,error.message));
    };
    recorder.start(1000);lastSample=-Infinity;
    if(fromOpening&&!shared){ctx.fillRect(0,0,canvas.width,canvas.height);active.requestFrame?.();}
    if(shared)raf=requestAnimationFrame(copyShared);else binding.redraw();
    show(sound.checked&&!audio?'録画中（音声なし）':'録画中');
-  }catch(error){session=null;canvas=ctx=null;stopTracks(stream);audio?.release();releaseShare();show('録画を開始できません：'+error.message);}
+  }catch(error){upload?.cancel();session=null;canvas=ctx=null;stopTracks(stream);audio?.release();releaseShare();show('録画を開始できません：'+error.message);}
  }
  function finish(message=''){
   const active=session;if(!active||active.recorder.state==='inactive')return;
@@ -339,8 +299,9 @@ export function createBattleRecording(){
  });
  window.addEventListener('pagehide',()=>{
   leaving=true;saving?.abort();
-  if(session?.lossless){session.recorder.cancel();session=null;canvas=ctx=null;bar.hidden=true;refreshBar();}else finish();
-  if(clip?.id&&!clip.path){void discardFrameArchive(clip.id).catch(()=>{});clip=null;result.close();refreshBar();}
+  if(session?.lossless){session.recorder.cancel();session=null;canvas=ctx=null;bar.hidden=true;refreshBar();}
+  else if(session){session.upload.cancel();finish();}
+  if(clip&&!clip.path){discardClip(clip);clip=null;result.close();refreshBar();}
   releaseShare();
  });
  window.addEventListener('pageshow',()=>{leaving=false;});

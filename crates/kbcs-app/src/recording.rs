@@ -11,19 +11,19 @@ use std::{
 };
 
 pub(crate) const CHUNK_LIMIT: usize = 512 * 1024;
-const VIDEO_LIMIT: usize = 272 * 1024 * 1024;
+const VIDEO_LIMIT: u64 = 5_000_000_000;
 
 #[derive(Deserialize)]
 struct Recording {
     name: String,
-    bytes: usize,
+    bytes: Option<u64>,
 }
 
 struct Upload {
     recording: Recording,
     temporary: PathBuf,
     file: Option<File>,
-    written: usize,
+    written: u64,
     updated: Instant,
 }
 
@@ -66,7 +66,7 @@ impl Recordings {
             "begin" => {
                 ensure!(body.len() <= 1024, "録画の保存要求が不正です");
                 self.begin(id, serde_json::from_slice(body)?, &downloads_directory()?)?;
-                Ok(json!({"written":0}))
+                Ok(json!({"written":0,"limit":VIDEO_LIMIT}))
             }
             "append" => {
                 let offset = query
@@ -75,6 +75,14 @@ impl Recordings {
                     .parse()?;
                 self.append(id, offset, body)
             }
+            "finish" => {
+                let bytes = query
+                    .get("bytes")
+                    .context("録画容量がありません")?
+                    .parse()?;
+                self.finish(id, bytes)
+            }
+            "save" => self.save(id),
             "cancel" => {
                 self.0.lock().unwrap().remove(id.as_ref());
                 Ok(json!({"cancelled":true}))
@@ -95,11 +103,13 @@ impl Recordings {
                     .bytes()
                     .all(|v| v.is_ascii_alphanumeric() || matches!(v, b'-' | b'_'))
                 && matches!(extension, "webm" | "mp4")
-                && (8..=VIDEO_LIMIT).contains(&recording.bytes),
+                && recording
+                    .bytes
+                    .is_none_or(|bytes| (8..=VIDEO_LIMIT).contains(&bytes)),
             "録画のファイル名または容量が不正です"
         );
         let mut uploads = self.0.lock().unwrap();
-        uploads.retain(|_, upload| upload.updated.elapsed() < Duration::from_secs(300));
+        uploads.retain(|_, upload| upload.updated.elapsed() < Duration::from_secs(6 * 60 * 60));
         ensure!(
             !uploads.contains_key(id) && uploads.len() < 4,
             "録画の保存が混み合っています"
@@ -124,7 +134,7 @@ impl Recordings {
         Ok(())
     }
 
-    fn append(&self, id: &str, offset: usize, body: &[u8]) -> Result<Value> {
+    fn append(&self, id: &str, offset: u64, body: &[u8]) -> Result<Value> {
         let mut uploads = self.0.lock().unwrap();
         let upload = uploads
             .get_mut(id)
@@ -132,9 +142,10 @@ impl Recordings {
         ensure!(
             offset == upload.written
                 && (1..=CHUNK_LIMIT).contains(&body.len())
-                && body.len() <= upload.recording.bytes - offset,
+                && body.len() as u64 <= upload.recording.bytes.unwrap_or(VIDEO_LIMIT) - offset,
             "録画の分割データが不正です"
         );
+        let file = upload.file.as_mut().context("録画は確定済みです")?;
         if offset == 0 {
             let valid = if upload.recording.name.ends_with(".webm") {
                 body.starts_with(&[0x1a, 0x45, 0xdf, 0xa3])
@@ -143,13 +154,13 @@ impl Recordings {
             };
             ensure!(valid, "動画形式を確認できません");
         }
-        if let Err(error) = upload.file.as_mut().unwrap().write_all(body) {
+        if let Err(error) = file.write_all(body) {
             uploads.remove(id);
             return Err(error).context("録画を書き込めません");
         }
-        upload.written += body.len();
+        upload.written += body.len() as u64;
         upload.updated = Instant::now();
-        if upload.written < upload.recording.bytes {
+        if upload.recording.bytes != Some(upload.written) {
             return Ok(json!({"written":upload.written}));
         }
 
@@ -163,6 +174,35 @@ impl Recordings {
             .context("録画をディスクに保存できません")?;
         let path = publish(&upload.temporary, &upload.recording.name)?;
         Ok(json!({"written":upload.written,"path":path.to_string_lossy()}))
+    }
+
+    fn finish(&self, id: &str, bytes: u64) -> Result<Value> {
+        let mut uploads = self.0.lock().unwrap();
+        let upload = uploads.get_mut(id).context("録画が開始されていません")?;
+        ensure!(
+            upload.recording.bytes.is_none()
+                && (8..=VIDEO_LIMIT).contains(&bytes)
+                && upload.written == bytes,
+            "確定できる動画がありません"
+        );
+        upload
+            .file
+            .as_ref()
+            .context("録画は確定済みです")?
+            .sync_all()
+            .context("録画をディスクに保存できません")?;
+        drop(upload.file.take());
+        upload.updated = Instant::now();
+        Ok(json!({"bytes":bytes}))
+    }
+
+    fn save(&self, id: &str) -> Result<Value> {
+        let mut uploads = self.0.lock().unwrap();
+        let upload = uploads.get(id).context("録画が開始されていません")?;
+        ensure!(upload.file.is_none(), "録画の確定が完了していません");
+        let path = publish(&upload.temporary, &upload.recording.name)?;
+        uploads.remove(id);
+        Ok(json!({"path":path.to_string_lossy()}))
     }
 }
 
@@ -239,7 +279,7 @@ fn recording_is_published_after_the_last_chunk_without_replacing_previous_files(
             id,
             Recording {
                 name: name.into(),
-                bytes: 10,
+                bytes: Some(10),
             },
             &directory,
         )
@@ -262,7 +302,7 @@ fn recording_is_published_after_the_last_chunk_without_replacing_previous_files(
             id,
             Recording {
                 name: "KBCS-stage.mp4".into(),
-                bytes: mp4.len(),
+                bytes: Some(mp4.len() as u64),
             },
             &directory,
         )
@@ -271,6 +311,49 @@ fn recording_is_published_after_the_last_chunk_without_replacing_previous_files(
     let mp4_path = directory.join("KBCS-stage.mp4");
     assert_eq!(reply["path"], mp4_path.to_string_lossy().as_ref());
     assert_eq!(fs::read(&mp4_path).unwrap(), mp4);
+    store
+        .begin(
+            id,
+            Recording {
+                name: name.into(),
+                bytes: None,
+            },
+            &directory,
+        )
+        .unwrap();
+    assert!(store.save(id).is_err());
+    assert_eq!(store.append(id, 0, &header).unwrap(), json!({"written":8}));
+    assert!(store.finish(id, 9).is_err());
+    assert_eq!(store.finish(id, 8).unwrap(), json!({"bytes":8}));
+    assert!(store.append(id, 8, &[1]).is_err());
+    let streamed = directory.join("KBCS-stage-2.webm");
+    assert_eq!(
+        store.save(id).unwrap()["path"],
+        streamed.to_string_lossy().as_ref()
+    );
+    assert_eq!(fs::read(&streamed).unwrap(), header);
+
+    store
+        .begin(
+            id,
+            Recording {
+                name: name.into(),
+                bytes: None,
+            },
+            &directory,
+        )
+        .unwrap();
+    // 5 GBのテストデータは書かず、実際の分割処理に上限直前の位置を渡す。
+    store.0.lock().unwrap().get_mut(id).unwrap().written = VIDEO_LIMIT - 1;
+    assert!(store.append(id, VIDEO_LIMIT - 1, &[0, 1]).is_err());
+    assert_eq!(
+        store.append(id, VIDEO_LIMIT - 1, &[0]).unwrap(),
+        json!({"written":VIDEO_LIMIT})
+    );
+    assert!(store.append(id, VIDEO_LIMIT, &[1]).is_err());
+    store.0.lock().unwrap().remove(id);
+
+    fs::remove_file(streamed).unwrap();
     fs::remove_file(mp4_path).unwrap();
     fs::remove_file(target).unwrap();
     fs::remove_file(directory.join(name)).unwrap();

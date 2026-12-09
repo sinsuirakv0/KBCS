@@ -7,7 +7,7 @@ mainがGUI・CLI・previewを選ぶ。desktop::runはtaoでWindowを作り、wry
 - GET /api/source?id=: 選択キャラの原本CSV・SHA・出典。
 - GET /api/status / POST /api/import: 更新workerの状態と開始。
 
-録画の保存は `POST /api/battle-recording` → `recording::Recordings` が担当する。`begin`で容量とファイル名を登録し、I/Oワーカーで`append`の位置、形式、容量を検証しながらダウンロードフォルダー内の一時ファイルへ書く。最終チャンクで内容を同期し、同名を上書きせず保存する。`cancel`は未完了分を破棄する。UIに返す容量は書き込み済みの値で、保存先はファイルの確定後に返す。
+録画の保存は `POST /api/battle-recording` → `recording::Recordings` が担当する。動画は`begin`でファイル名を登録し、5 GBの上限を返す。I/Oワーカーで`append`の位置、形式、容量を検証しながらダウンロードフォルダー内の一時ファイルへ書く。`finish`は最終バイト数を照合して内容を同期し、`save`は既存の同名ファイルを避けて保存する。`cancel`で一時ファイルを破棄する。開始時に容量を指定する既存の呼び出しでは最終チャンク受領時に保存する。
 
 通常起動は専用プロトコルでポートを使わない。previewコマンドはループバックだけで待ち受け、同じ画面をサイドパネルで確認できる。画面の責務と再利用元は[uiの資料](../../../ui/docs/README.md)。戦闘ロジックをここへ追加しない。
 

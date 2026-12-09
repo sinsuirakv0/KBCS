@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {gzipSync} from 'node:zlib';
 import {accumulateBattleTicks,battlePresentationClock,phoneCanvasSize,phoneHudInsets} from '../battle-view.js';
-import {adjustCaptureRectangle,captureRectangle,recordingVideoSize,recordingVideoBitrate,saveBattleRecording} from '../battle-recording.js';
+import {adjustCaptureRectangle,captureRectangle,recordingVideoSize,recordingVideoBitrate} from '../battle-recording.js';
+import {createVideoRecording,saveVideoRecording} from '../battle-recording-video.js';
 import {observedActorChanges} from '../battle-details.js';
 import {decodeBattleFrame,unpackBattleFrame} from '../battle-frame.js';
 
@@ -67,25 +68,74 @@ test('録画の選択範囲は逆方向のドラッグと画面外の座標を�
  assert.deepEqual(adjustCaptureRectangle(selection,[200,90],size,'se'),[20,30,180,120]);
 });
 
-test('録画の進捗は書き込み応答を受け取ってから進み、失敗した保存を取り消す',async()=>{
+test('動画は録画中に順番に書き込み、確定後の保存を再試行できる',async()=>{
  const original=globalThis.fetch,chunk=512*1024,blob=new Blob([new Uint8Array(chunk+8)]),name='KBCS-stage.webm';
  const statuses=[],actions=[];
  try{
   globalThis.fetch=async(path,{body})=>{
    const query=new URL(path,'http://localhost').searchParams,action=query.get('action');actions.push(action);
-   if(action==='begin')return Response.json({written:0});
+   if(action==='begin')return Response.json({written:0,limit:5_000_000_000});
+   if(action==='finish')return Response.json({bytes:Number(query.get('bytes'))});
+   if(action==='save')return actions.filter(value=>value==='save').length===1
+    ?Response.json({error:'保存に失敗'},{status:400}):Response.json({path:'downloads/'+name});
    const written=Number(query.get('offset'))+body.byteLength;
-   return Response.json(written===blob.size?{written,path:'downloads/'+name}:{written});
+   statuses.push(written);
+   return Response.json({written});
   };
-  assert.equal(await saveBattleRecording({name,blob},value=>statuses.push(value)),'downloads/'+name);
+  const recording=createVideoRecording(name,()=>assert.fail('録画が途中で停止した'));
+  recording.append(blob);
+  await new Promise(setImmediate);
   assert.deepEqual(statuses,[chunk,chunk+8]);
   assert.deepEqual(actions,['begin','append','append']);
-  actions.length=0;
-  globalThis.fetch=async path=>{
-   const action=new URL(path,'http://localhost').searchParams.get('action');actions.push(action);
-   return action==='append'?Response.json({error:'保存に失敗'},{status:400}):Response.json({});
+  const clip=await recording.finish();
+  assert.equal(clip.bytes,blob.size);
+  await assert.rejects(saveVideoRecording(clip.id),/保存に失敗/);
+  assert.equal(await saveVideoRecording(clip.id),'downloads/'+name);
+  assert.deepEqual(actions,['begin','append','append','finish','save','save']);
+ }finally{globalThis.fetch=original;}
+});
+
+test('4 GiBを超える動画はオフセットを維持し、5 GB以内で最終データまで確定する',async()=>{
+ const original=globalThis.fetch,limit=5_000_000_000,part=16*1024**2;
+ const mockBlob=size=>({size,slice:(start,end)=>({arrayBuffer:async()=>({byteLength:end-start})})});
+ let written=0;
+ const stopped=[];
+ try{
+  globalThis.fetch=async(path,{body})=>{
+   const query=new URL(path,'http://localhost').searchParams,action=query.get('action');
+   if(action==='begin')return Response.json({limit});
+   if(action==='finish'){assert.equal(+query.get('bytes'),limit);return Response.json({bytes:written});}
+   assert.equal(action,'append');
+   assert.equal(+query.get('offset'),written);
+   written+=body.byteLength;
+   return Response.json({written});
   };
-  await assert.rejects(saveBattleRecording({name,blob},()=>assert.fail('失敗した書き込みを進捗に含めない')),/保存に失敗/);
+  const recording=createVideoRecording('KBCS-long.mp4',reason=>stopped.push(reason));
+  while(!stopped.length&&written<limit){
+   recording.append(mockBlob(part));
+   await new Promise(setImmediate);
+   assert.ok(written<=limit);
+  }
+  assert.ok(written>2**32);
+  recording.append(mockBlob(limit-written));
+  assert.equal((await recording.finish()).bytes,limit);
+  assert.equal(stopped.length,1);
+ }finally{globalThis.fetch=original;}
+});
+
+test('録画中の書き込みに失敗した場合は動画を確定せず取り消す',async()=>{
+ const original=globalThis.fetch,actions=[],stopped=[];
+ try{
+  globalThis.fetch=async path=>{
+   const action=new URL(path,'http://localhost').searchParams.get('action');
+   actions.push(action);
+   if(action==='begin')return Response.json({limit:5_000_000_000});
+   return action==='append'?Response.json({error:'書き込みに失敗'},{status:400}):Response.json({});
+  };
+  const recording=createVideoRecording('KBCS-stage.webm',reason=>stopped.push(reason));
+  recording.append(new Blob([new Uint8Array(8)]));
+  await assert.rejects(recording.finish(),/書き込みに失敗/);
+  assert.deepEqual(stopped,['書き込みに失敗']);
   assert.deepEqual(actions,['begin','append','cancel']);
  }finally{globalThis.fetch=original;}
 });
