@@ -3,6 +3,31 @@ use kbcs_bridge::render::Command;
 use std::io::Write;
 use std::time::Instant;
 
+#[cfg(not(target_os = "emscripten"))]
+pub fn retain_visible_quads(
+    commands: &mut Vec<Command>,
+    width: f64,
+    preview: &mut Option<[usize; 2]>,
+) {
+    let [start, end] = preview.unwrap_or_default();
+    let mut index = 0;
+    let mut removed_before = 0;
+    commands.retain(|command| {
+        // 個体詳細は同じ命令を別の位置へ投影する。画面端にはGPUの丸めに備えて余白を残す。
+        let remove = !(start..end).contains(&index)
+            && command.texture >= 0
+            && command.count == 4
+            && ([0, 2, 4, 6].into_iter().all(|x| command.points[x] < -1.)
+                || [0, 2, 4, 6].into_iter().all(|x| command.points[x] > width + 1.));
+        removed_before += usize::from(remove && index < start);
+        index += 1;
+        !remove
+    });
+    if let Some(range) = preview {
+        *range = [start - removed_before, end - removed_before];
+    }
+}
+
 // C ABIのメモリを送らず、明示したLE形式で全値をそのまま渡す。
 pub fn encode(
     metadata: &impl serde::Serialize,
@@ -13,12 +38,13 @@ pub fn encode(
     encode_frame(metadata, commands, started, compressed, false)
 }
 
-pub fn encode_mobile(
+pub fn encode_compact(
     metadata: &impl serde::Serialize,
     commands: &[Command],
     started: Instant,
+    compressed: bool,
 ) -> Result<Vec<u8>> {
-    encode_frame(metadata, commands, started, false, true)
+    encode_frame(metadata, commands, started, compressed, true)
 }
 
 fn encode_frame(
@@ -26,16 +52,16 @@ fn encode_frame(
     commands: &[Command],
     started: Instant,
     compressed: bool,
-    mobile: bool,
+    compact: bool,
 ) -> Result<Vec<u8>> {
     let encoding = Instant::now();
     let json = serde_json::to_vec(metadata)?;
     let json_len = u32::try_from(json.len()).context("戦闘ヘッダーが大きすぎます")?;
     let count = u32::try_from(commands.len()).context("描画命令が多すぎます")?;
     let offset = (32 + json.len() + 7) & !7;
-    let mut bytes = Vec::with_capacity(offset + commands.len() * if mobile { 128 } else { 192 });
-    bytes.extend_from_slice(if mobile { b"KBP1" } else { b"KBF1" });
-    for value in [json_len, count, if mobile { 0 } else { 192 }] {
+    let mut bytes = Vec::with_capacity(offset + commands.len() * if compact { 128 } else { 192 });
+    bytes.extend_from_slice(if compact { b"KBP1" } else { b"KBF1" });
+    for value in [json_len, count, if compact { 0 } else { 192 }] {
         bytes.extend_from_slice(&value.to_le_bytes());
     }
     bytes.resize(32, 0);
@@ -46,8 +72,8 @@ fn encode_frame(
             bytes.extend_from_slice(&value.to_le_bytes());
         }
         bytes.extend_from_slice(&command.opacity.to_le_bytes());
-        // USBでは命令が実際に使う頂点だけを送る。座標の精度・描画順は維持する。
-        let points = if mobile {
+        // 可変長レコードは使用する頂点だけを送る。座標の精度・描画順は維持する。
+        let points = if compact {
             usize::try_from(command.count)
                 .ok()
                 .filter(|count| *count <= 8)
@@ -81,6 +107,30 @@ pub fn gzip_if_smaller(bytes: &[u8]) -> Result<Option<Vec<u8>>> {
     encoder.write_all(bytes)?;
     let payload = encoder.finish()?;
     Ok((payload.len() < bytes.len()).then_some(payload))
+}
+
+#[cfg(all(test, not(target_os = "emscripten")))]
+#[test]
+fn viewport_keeps_intersecting_quads_and_remaps_the_focused_actor() {
+    let quad = |texture, left, right| Command {
+        texture,
+        count: 4,
+        points: [left, 0., left, 4., right, 4., right, 0., 0., 0., 0., 0., 0., 0., 0., 0.],
+        ..Default::default()
+    };
+    let mut commands = vec![
+        quad(0, -8., -2.),
+        quad(1, -8., 110.),
+        quad(2, 115., 120.),
+        quad(3, -8., -2.),
+        quad(4, 101., 105.),
+        quad(5, 102., 110.),
+        quad(-2, 125., 130.),
+    ];
+    let mut preview = Some([2, 4]);
+    retain_visible_quads(&mut commands, 100., &mut preview);
+    assert_eq!(preview, Some([1, 3]));
+    assert_eq!(commands.iter().map(|v| v.texture).collect::<Vec<_>>(), [1, 2, 3, 4, -2]);
 }
 
 #[test]
@@ -139,10 +189,11 @@ fn wire_preserves_offsets_and_float_bits() {
     assert_eq!(expanded, plain[32..]);
     let mut quad = repeated[0].clone();
     quad.count = 4;
-    let mobile = encode_mobile(
+    let mobile = encode_compact(
         &serde_json::json!({}),
         std::slice::from_ref(&quad),
         Instant::now(),
+        false,
     )
     .unwrap();
     let offset = 40;
@@ -150,13 +201,15 @@ fn wire_preserves_offsets_and_float_bits() {
     assert_eq!(mobile.len(), offset + 128);
     assert_eq!(&mobile[offset + 88..offset + 92], &(-7i32).to_le_bytes());
     let commands = vec![quad; 150];
-    let plain = encode_mobile(&serde_json::json!({}), &commands, Instant::now()).unwrap();
-    let packed = gzip_if_smaller(&plain).unwrap().unwrap();
+    let plain = encode_compact(&serde_json::json!({}), &commands, Instant::now(), false).unwrap();
+    let packed = encode_compact(&serde_json::json!({}), &commands, Instant::now(), true).unwrap();
+    assert_eq!(&packed[..4], b"KBG1");
+    assert_eq!(&packed[12..16], &[0; 4]);
     expanded.clear();
     std::io::Read::read_to_end(
-        &mut flate2::read::GzDecoder::new(&packed[..]),
+        &mut flate2::read::GzDecoder::new(&packed[32..]),
         &mut expanded,
     )
     .unwrap();
-    assert_eq!(expanded, plain);
+    assert_eq!(expanded, plain[32..]);
 }

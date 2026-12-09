@@ -25,6 +25,7 @@ impl Reply {
     fn battle(
         mut frame: BattleFrame<'_>,
         packed: Option<(std::time::Instant, bool)>,
+        compact: bool,
     ) -> Result<Self> {
         if let Some((started, compressed)) = packed {
             let commands = frame
@@ -32,10 +33,15 @@ impl Reply {
                 .as_mut()
                 .map(|scene| std::mem::take(&mut scene.commands))
                 .unwrap_or_default();
+            let bytes = if compact {
+                crate::battle_wire::encode_compact(&frame, &commands, started, compressed)?
+            } else {
+                crate::battle_wire::encode(&frame, &commands, started, compressed)?
+            };
             return Ok(Self {
                 status: 200,
                 mime: "application/x-kbcs-battle-frame",
-                bytes: crate::battle_wire::encode(&frame, &commands, started, compressed)?,
+                bytes,
             });
         }
         Self::serialized(&frame)
@@ -241,6 +247,7 @@ impl Service {
                     preview: None,
                 },
                 battle.packed,
+                false,
             ),
             None => Reply::serialized(&frame),
         });
@@ -706,10 +713,24 @@ impl Service {
                     bytes: crate::battle::runtime::encode_mobile(frame, started)?,
                 });
             }
+            let visible_only = request.packed && request.visible_only && !request.debug;
+            if visible_only
+                && let Some(scene) = &mut frame.scene
+            {
+                crate::battle_wire::retain_visible_quads(
+                    &mut scene.commands,
+                    scene.layout.viewport_width,
+                    &mut frame.preview,
+                );
+            }
             if let Some(range) = frame.preview {
                 frame.runtime.as_mut().unwrap()["focusedDrawRange"] = json!(range);
             }
-            return Reply::battle(frame, request.packed.then_some((started, request.compressed)));
+            return Reply::battle(
+                frame,
+                request.packed.then_some((started, request.compressed)),
+                visible_only,
+            );
         }
         if path == "/api/battle-screen" {
             ensure!(
@@ -762,6 +783,7 @@ impl Service {
                 request
                     .packed
                     .then_some((request_started, request.compressed)),
+                false,
             );
         }
         if path == "/api/battle-info" {

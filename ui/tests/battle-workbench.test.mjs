@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
+import {gzipSync} from 'node:zlib';
 import {accumulateBattleTicks,battlePresentationClock,phoneCanvasSize,phoneHudInsets} from '../battle-view.js';
 import {adjustCaptureRectangle,captureRectangle,recordingVideoSize,recordingVideoBitrate,saveBattleRecording} from '../battle-recording.js';
 import {observedActorChanges} from '../battle-details.js';
-import {decodeBattleFrame} from '../battle-frame.js';
+import {decodeBattleFrame,unpackBattleFrame} from '../battle-frame.js';
 
 test('スマホは物理解像度で描画し、余白の内側だけをHUDの安全幅にする',()=>{
  assert.deepEqual(phoneCanvasSize(1422,{width:960,height:432},2.5),[2400,1080]);
@@ -11,7 +12,7 @@ test('スマホは物理解像度で描画し、余白の内側だけをHUDの�
  assert.deepEqual(phoneHudInsets(1280,{width:800,height:460},12.5,0),[20,0]);
 });
 
-test('スマホのフレームは使用する頂点を倍精度のまま復元する',()=>{
+test('可変長フレームは圧縮の有無にかかわらず使用頂点を倍精度で復元する',async()=>{
  const metadata=new TextEncoder().encode('{"scene":{}}'),offset=Math.ceil((32+metadata.length)/8)*8;
  const body=new ArrayBuffer(offset+128),data=new DataView(body),bytes=new Uint8Array(body);
  bytes.set(new TextEncoder().encode('KBP1'));data.setUint32(4,metadata.length,true);data.setUint32(8,1,true);bytes.set(metadata,32);
@@ -20,6 +21,9 @@ test('スマホのフレームは使用する頂点を倍精度のまま復元�
  const [command]=decodeBattleFrame(body).scene.commands;
  assert.equal(command.points.length,8);assert.ok(Object.is(command.points[0],-0));assert.equal(command.points[1],1/3);assert.equal(command.cut[0],-7);
  assert.throws(()=>decodeBattleFrame(body.slice(0,-1)));
+ const gzip=gzipSync(bytes.subarray(32)),packed=new Uint8Array(32+gzip.length);
+ packed.set(bytes.subarray(0,32));packed.set(new TextEncoder().encode('KBG1'));packed.set(gzip,32);
+ assert.deepEqual((await unpackBattleFrame(packed.buffer)).scene.commands,[command]);
 });
 
 test('連続入力や上限変更で描画間隔を飛び越えない',()=>{

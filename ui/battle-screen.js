@@ -95,7 +95,8 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   cheats=[...cheatPanel.querySelectorAll('input:checked')].reduce((flags,input)=>flags|Number(input.dataset.cheat),0);++settingsVersion;accumulator=0;lastTime=0;
  }
  controls.addEventListener('change',changeSettings);
- const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0},frames=createBattleFrameClient({compress:!phone});
+ const native=typeof window.ipc?.postMessage==='function';
+ const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0},frames=createBattleFrameClient({compress:!phone&&!native});
  const bandCanvas=document.createElement('canvas');
  const context=canvas.getContext('2d'),message=root.querySelector('[data-battle-message]'),menu=root.querySelector('[data-battle-menu]');
  const messageHome=message.parentElement;
@@ -214,7 +215,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(ticks||immediate)pointer.phase=0;control=0;
   const version=cameraVersion,sentSettings=settingsVersion,sentKeys=keySerial;
   const sceneInput=stageSceneInput(snapshot.stage,{center:camera.center,zoom:camera.zoom,showEnemy:true,showPlayer:true,showEffects:true,session});
-  const payload={session,input,cheats,skipCombos,compact:true,inspection:inspector?.query(performance.now(),stepping||immediate),focusActor:details?.focus(),phoneStats:localBattle?undefined:phoneStats(),scene:{...sceneInput,viewportWidth:screenWidth,safeLeft:leftInset}};
+  const payload={session,input,cheats,skipCombos,compact:true,visibleOnly:!phone||undefined,inspection:inspector?.query(performance.now(),stepping||immediate),focusActor:details?.focus(),phoneStats:localBattle?undefined:phoneStats(),scene:{...sceneInput,viewportWidth:screenWidth,safeLeft:leftInset}};
   const loaded=await (localBattle||frames).load(payload,requestController.signal),{value:next,timing:measured}=loaded;
   if(phone&&next.scene&&!next.scene.textures.length)next.scene.textures=phoneTextures;
   Object.assign(timing,measured);timing.coreMs=next.coreMs;

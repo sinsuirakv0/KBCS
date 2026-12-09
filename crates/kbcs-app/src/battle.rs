@@ -83,6 +83,8 @@ pub struct Request {
     pub phone_stats: Option<Value>,
     #[serde(default)]
     pub compact: bool,
+    #[serde(default)]
+    pub visible_only: bool,
 }
 #[derive(Default)]
 pub struct ActorDrawRanges {

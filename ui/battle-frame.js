@@ -34,9 +34,10 @@ export async function unpackBattleFrame(buffer){
  if(buffer.byteLength<32)throw Error('戦闘フレームが途中で切れています');
  const header=new DataView(buffer);
  if(header.getUint32(0,true)!==0x3147424b)return decodeBattleFrame(buffer);
- if(header.getUint32(12,true)!==192)throw Error('戦闘フレームの形式が一致しません');
+ const size=header.getUint32(12,true);
+ if(size!==0&&size!==192)throw Error('戦闘フレームの形式が一致しません');
  const payload=await new Response(new Blob([new Uint8Array(buffer,32)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
- return parseBattleFrame(header,payload,0);
+ return parseBattleFrame(header,payload,0,size===0);
 }
 
 export function battleFrameSamples(){
@@ -57,7 +58,7 @@ export function createBattleFrameClient({compress=true}={}){
    if(!response.ok){const value=await response.json();throw Error(value.error||'戦闘フレームを取得できません');}
    const buffer=await response.arrayBuffer(),received=performance.now(),value=await unpackBattleFrame(buffer),finished=performance.now();
    const wireBytes=Number(response.headers.get('Content-Length'))||buffer.byteLength;
-   const timing={apiMs:finished-started,serverMs:value.serverMs,encodeMs:value.encodeMs,decodeMs:finished-received,transferMs:Math.max(0,received-started-value.serverMs),payloadBytes:wireBytes};
+   const timing={apiMs:finished-started,serverMs:value.serverMs,encodeMs:value.encodeMs,decodeMs:finished-received,transferMs:Math.max(0,received-started-value.serverMs),payloadBytes:wireBytes,drawCommands:value.scene?.commands.length??0,frameFormat:String.fromCharCode(...new Uint8Array(buffer,0,4))};
    const gzipMs=response.headers.get('X-KBCS-Gzip-Ms');
    if(gzipMs!==null)Object.assign(timing,{headersMs:headersReceived-started,bodyMs:received-headersReceived,gzipMs:Number(gzipMs)});
    samples.record(timing.apiMs);
