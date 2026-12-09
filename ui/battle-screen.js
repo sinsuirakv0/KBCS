@@ -95,8 +95,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   cheats=[...cheatPanel.querySelectorAll('input:checked')].reduce((flags,input)=>flags|Number(input.dataset.cheat),0);++settingsVersion;accumulator=0;lastTime=0;
  }
  controls.addEventListener('change',changeSettings);
- const native=typeof window.ipc?.postMessage==='function';
- const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0},frames=createBattleFrameClient({compress:!phone&&!native});
+ const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0},frames=createBattleFrameClient({compress:!phone});
  const bandCanvas=document.createElement('canvas');
  const context=canvas.getContext('2d'),message=root.querySelector('[data-battle-message]'),menu=root.querySelector('[data-battle-menu]');
  const messageHome=message.parentElement;

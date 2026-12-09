@@ -130,7 +130,12 @@ pub fn encode_mobile(mut frame: BattleFrame<'_>, started: Instant) -> Result<Vec
             std::mem::take(&mut scene.commands)
         })
         .unwrap_or_default();
-    crate::battle_wire::encode_compact(&frame, &commands, started, false)
+    crate::battle_wire::encode_compact(
+        &frame,
+        &commands,
+        started,
+        crate::battle_wire::FrameCompression::Raw,
+    )
 }
 impl Session {
     pub fn input(&mut self, request: KeyInput) -> Result<Value> {

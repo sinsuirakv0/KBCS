@@ -3,6 +3,43 @@ use kbcs_bridge::render::Command;
 use std::io::Write;
 use std::time::Instant;
 
+#[cfg(target_os = "windows")]
+const DESKTOP_GZIP_MIN_BYTES: usize = 2 * 1024 * 1024;
+
+#[derive(Clone, Copy)]
+pub enum FrameCompression {
+    Raw,
+    Http,
+    #[cfg(target_os = "windows")]
+    LargeDesktop,
+}
+
+impl FrameCompression {
+    fn gzip(self, frame: &[u8]) -> Result<Option<Vec<u8>>> {
+        let body = &frame[32..];
+        match self {
+            Self::Http if frame.len() > 8 * 1024 => gzip_if_smaller(body),
+            #[cfg(target_os = "windows")]
+            Self::LargeDesktop if frame.len() >= DESKTOP_GZIP_MIN_BYTES => {
+                let config = zlib_rs::DeflateConfig {
+                    level: 1,
+                    window_bits: 31, // gzipのヘッダーと32 KiBの辞書を使う。
+                    ..Default::default()
+                };
+                let mut compressed = vec![0; body.len() - 1];
+                let (payload, status) = zlib_rs::compress_slice(&mut compressed, body, config);
+                if status != zlib_rs::ReturnCode::Ok {
+                    return Ok(None);
+                }
+                let written = payload.len();
+                compressed.truncate(written);
+                Ok(Some(compressed))
+            }
+            _ => Ok(None),
+        }
+    }
+}
+
 #[cfg(not(target_os = "emscripten"))]
 pub fn retain_visible_quads(
     commands: &mut Vec<Command>,
@@ -33,25 +70,25 @@ pub fn encode(
     metadata: &impl serde::Serialize,
     commands: &[Command],
     started: Instant,
-    compressed: bool,
+    compression: FrameCompression,
 ) -> Result<Vec<u8>> {
-    encode_frame(metadata, commands, started, compressed, false)
+    encode_frame(metadata, commands, started, compression, false)
 }
 
 pub fn encode_compact(
     metadata: &impl serde::Serialize,
     commands: &[Command],
     started: Instant,
-    compressed: bool,
+    compression: FrameCompression,
 ) -> Result<Vec<u8>> {
-    encode_frame(metadata, commands, started, compressed, true)
+    encode_frame(metadata, commands, started, compression, true)
 }
 
 fn encode_frame(
     metadata: &impl serde::Serialize,
     commands: &[Command],
     started: Instant,
-    compressed: bool,
+    compression: FrameCompression,
     compact: bool,
 ) -> Result<Vec<u8>> {
     let encoding = Instant::now();
@@ -89,10 +126,7 @@ fn encode_frame(
             bytes.extend_from_slice(&value.to_le_bytes());
         }
     }
-    if compressed
-        && bytes.len() > 8 * 1024
-        && let Some(payload) = gzip_if_smaller(&bytes[32..])?
-    {
+    if let Some(payload) = compression.gzip(&bytes)? {
         bytes.truncate(32);
         bytes[..4].copy_from_slice(b"KBG1");
         bytes.extend_from_slice(&payload);
@@ -135,6 +169,7 @@ fn viewport_keeps_intersecting_quads_and_remaps_the_focused_actor() {
 
 #[test]
 fn wire_preserves_offsets_and_float_bits() {
+    use FrameCompression::{Http, Raw};
     let command = Command {
         texture: -2,
         count: 8,
@@ -148,7 +183,7 @@ fn wire_preserves_offsets_and_float_bits() {
         &serde_json::json!({"日本語":true}),
         std::slice::from_ref(&command),
         Instant::now(),
-        false,
+        Raw,
     )
     .unwrap();
     let length = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
@@ -176,8 +211,8 @@ fn wire_preserves_offsets_and_float_bits() {
         6
     );
     let repeated = vec![command; 100];
-    let plain = encode(&serde_json::json!({}), &repeated, Instant::now(), false).unwrap();
-    let packed = encode(&serde_json::json!({}), &repeated, Instant::now(), true).unwrap();
+    let plain = encode(&serde_json::json!({}), &repeated, Instant::now(), Raw).unwrap();
+    let packed = encode(&serde_json::json!({}), &repeated, Instant::now(), Http).unwrap();
     assert_eq!(&packed[..4], b"KBG1");
     assert!(packed.len() < plain.len());
     let mut expanded = Vec::new();
@@ -193,7 +228,7 @@ fn wire_preserves_offsets_and_float_bits() {
         &serde_json::json!({}),
         std::slice::from_ref(&quad),
         Instant::now(),
-        false,
+        Raw,
     )
     .unwrap();
     let offset = 40;
@@ -201,8 +236,8 @@ fn wire_preserves_offsets_and_float_bits() {
     assert_eq!(mobile.len(), offset + 128);
     assert_eq!(&mobile[offset + 88..offset + 92], &(-7i32).to_le_bytes());
     let commands = vec![quad; 150];
-    let plain = encode_compact(&serde_json::json!({}), &commands, Instant::now(), false).unwrap();
-    let packed = encode_compact(&serde_json::json!({}), &commands, Instant::now(), true).unwrap();
+    let plain = encode_compact(&serde_json::json!({}), &commands, Instant::now(), Raw).unwrap();
+    let packed = encode_compact(&serde_json::json!({}), &commands, Instant::now(), Http).unwrap();
     assert_eq!(&packed[..4], b"KBG1");
     assert_eq!(&packed[12..16], &[0; 4]);
     expanded.clear();
@@ -212,4 +247,17 @@ fn wire_preserves_offsets_and_float_bits() {
     )
     .unwrap();
     assert_eq!(expanded, plain[32..]);
+}
+
+#[cfg(target_os = "windows")]
+#[test]
+fn desktop_gzip_preserves_bytes_at_the_size_threshold() {
+    let bytes = vec![0; DESKTOP_GZIP_MIN_BYTES];
+    let compression = FrameCompression::LargeDesktop;
+    assert!(compression.gzip(&bytes[..bytes.len() - 1]).unwrap().is_none());
+    let payload = compression.gzip(&bytes).unwrap().unwrap();
+    let mut expanded = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&payload[..]), &mut expanded)
+        .unwrap();
+    assert_eq!(expanded, bytes[32..]);
 }

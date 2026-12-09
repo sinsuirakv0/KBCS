@@ -23,7 +23,9 @@ test('可変長フレームは圧縮の有無にかかわらず使用頂点を�
  assert.throws(()=>decodeBattleFrame(body.slice(0,-1)));
  const gzip=gzipSync(bytes.subarray(32)),packed=new Uint8Array(32+gzip.length);
  packed.set(bytes.subarray(0,32));packed.set(new TextEncoder().encode('KBG1'));packed.set(gzip,32);
- assert.deepEqual((await unpackBattleFrame(packed.buffer)).scene.commands,[command]);
+ const unpacked=await unpackBattleFrame(packed.buffer);
+ assert.deepEqual(unpacked.scene.commands,[command]);
+ assert.equal(unpacked.uncompressedBytes,body.byteLength);
 });
 
 test('連続入力や上限変更で描画間隔を飛び越えない',()=>{

@@ -1,4 +1,4 @@
-use crate::{battle::runtime::BattleFrame, cache::Cache};
+use crate::{battle::runtime::BattleFrame, battle_wire::FrameCompression, cache::Cache};
 use anyhow::{Context, Result, ensure};
 use include_dir::{Dir, include_dir};
 use kbcs_data::{import, store::Database};
@@ -24,19 +24,19 @@ pub struct Reply {
 impl Reply {
     fn battle(
         mut frame: BattleFrame<'_>,
-        packed: Option<(std::time::Instant, bool)>,
+        packed: Option<(std::time::Instant, FrameCompression)>,
         compact: bool,
     ) -> Result<Self> {
-        if let Some((started, compressed)) = packed {
+        if let Some((started, compression)) = packed {
             let commands = frame
                 .scene
                 .as_mut()
                 .map(|scene| std::mem::take(&mut scene.commands))
                 .unwrap_or_default();
             let bytes = if compact {
-                crate::battle_wire::encode_compact(&frame, &commands, started, compressed)?
+                crate::battle_wire::encode_compact(&frame, &commands, started, compression)?
             } else {
-                crate::battle_wire::encode(&frame, &commands, started, compressed)?
+                crate::battle_wire::encode(&frame, &commands, started, compression)?
             };
             return Ok(Self {
                 status: 200,
@@ -139,7 +139,7 @@ struct BattleRequest {
 struct BattleResult {
     frame: kbcs_bridge::battle_screen::Frame,
     core_ms: f64,
-    packed: Option<(std::time::Instant, bool)>,
+    packed: Option<(std::time::Instant, FrameCompression)>,
 }
 
 type Slot<T> = Arc<Mutex<Option<T>>>;
@@ -726,9 +726,15 @@ impl Service {
             if let Some(range) = frame.preview {
                 frame.runtime.as_mut().unwrap()["focusedDrawRange"] = json!(range);
             }
+            let compression = match (self.desktop, request.compressed, visible_only) {
+                #[cfg(target_os = "windows")]
+                (true, true, true) => FrameCompression::LargeDesktop,
+                (false, true, _) | (true, true, false) => FrameCompression::Http,
+                _ => FrameCompression::Raw,
+            };
             return Reply::battle(
                 frame,
-                request.packed.then_some((started, request.compressed)),
+                request.packed.then_some((started, compression)),
                 visible_only,
             );
         }
@@ -753,6 +759,12 @@ impl Service {
             let battle = kbcs_bridge::battle_screen::frame(&request.battle)
                 .map_err(|code| anyhow::anyhow!("戦闘画面の入力・計算エラー: {code}"))?;
             let core_ms = started.elapsed().as_secs_f64() * 1000.;
+            let compression = if request.compressed {
+                FrameCompression::Http
+            } else {
+                FrameCompression::Raw
+            };
+            let packed = request.packed.then_some((request_started, compression));
             if request.cached && battle.state.rows == request.battle.state.rows {
                 request.scene = None;
             }
@@ -766,9 +778,7 @@ impl Service {
                     Some(BattleResult {
                         frame: battle,
                         core_ms,
-                        packed: request
-                            .packed
-                            .then_some((request_started, request.compressed)),
+                        packed,
                     }),
                 );
             }
@@ -780,9 +790,7 @@ impl Service {
                     runtime: None,
                     preview: None,
                 },
-                request
-                    .packed
-                    .then_some((request_started, request.compressed)),
+                packed,
                 false,
             );
         }
