@@ -1453,9 +1453,11 @@ impl Session {
                         asset,
                         warp,
                         &frame.layout,
-                        words[2],
-                        [words[3] / 10, words[4] / 10 + words[5] * 4],
-                        side == 0,
+                        WarpPose {
+                            frame: words[2],
+                            origin: [words[3] / 10, words[4] / 10 + words[5] * 4],
+                            unit: side == 0,
+                        },
                         body_mode,
                     )?;
                 } else {
@@ -2074,15 +2076,19 @@ fn paint_clip(
     }
     Ok(())
 }
+struct WarpPose {
+    frame: i32,
+    origin: [i32; 2],
+    unit: bool,
+}
+
 fn paint_warp(
     metrics: &mut DrawMetrics,
     commands: &mut Vec<render::Command>,
     asset: &Clip,
     warp: &Clip,
     layout: &render::Layout,
-    frame: i32,
-    origin: [i32; 2],
-    unit: bool,
+    WarpPose { frame, origin, unit }: WarpPose,
     mode: MotionDrawMode,
 ) -> Result<()> {
     let packets = metrics.measure_pose(|| -> Result<_> {
