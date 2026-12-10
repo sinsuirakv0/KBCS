@@ -98,7 +98,7 @@ pub fn catalog(database: &Database, root: &Path) -> Result<Value> {
             let Some(set) = row.first().copied().flatten() else {
                 continue;
             };
-            for group in row[1..].chunks_exact(3) {
+            for group in row[1..].as_chunks::<3>().0 {
                 if let [Some(kind), Some(id), Some(rarity)] = group {
                     overrides.insert((set, *kind, *id), *rarity);
                 }
