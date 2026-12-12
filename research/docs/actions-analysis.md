@@ -38,7 +38,7 @@ workflowは `.github/workflows/native-analysis.yml`。
 | --- | --- | --- |
 | source_manifest | 空 | assetsの検証済み最新版。旧版を指定する場合は `research/inputs` 内の固定台帳 |
 | assets_commit | 空 | assetsの公開通知に含まれるコミットSHA。新しいJPデータセットに置き換わった通知は処理を終える |
-| expected_version | 空 | Playの検知通知に含まれる版。先にツールを準備し、同じ版の検証済みassetsを15分まで待つ |
+| expected_version | 空 | Playの検知通知に含まれる版。先にツールを準備し、同じ版の検証済みassetsを15分まで待つ。通常通知は `stage=all`、準備と解析入口の確認には `stage=analyze` も使える |
 | checkpoint | 空 | 処理済みの `native-analysis-*` Releaseタグ。指定時は保存済み解析から開始 |
 | stage | all | `analyze` は解析、`references` は関数資料の再生成、`backfill` は不足構造の補完、`match` は構造の確認と追跡公開 |
 | check_only | false | 台帳と公開状態だけを確認。解析、Release書込、Git公開を行わない |
@@ -54,6 +54,8 @@ KBCSはassetsの通知で受け取ったコミットから `current.json` と版
 新規版では保全済みのPrivate Releaseを取得し、アーカイブ、署名検証記録、base/ABI SplitのSHA-256、実APKのmanifestを照合する。検証済みABI Splitから抽出したSOのSHA-256を解析計画に固定する。同じ版でも原本アーカイブが変われば新規入力として扱う。v1の結果しか存在しない場合や、直前2版の構成・リビジョンが変わった場合は、公開済みcheckpointから追跡を実行する。
 
 通知が届かなかったときは `workflow_dispatch` を使う。`check_only=true` は状態の確認、入力台帳を空にした通常起動は最新版の処理を行う。`repository_dispatch: native-analysis-request` では `publish_reference=true` を指定すると完成資料をmainへ公開する。通知と手動起動は同じ直列キューを使う。[GitHub Actionsの同時実行とキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [全版の移行手順](../indexer/docs/native-reference.md#全公開版の移行と復旧)
+
+2026-12-13の確認では、16.0.4の再取得時にassetsの準備タグからKBCSが自動起動した。続く修正版の `stage=analyze` では、絞り込んだチェックアウトが4秒、固定ツールの導入が12秒。52件のテストを実行し、任意のGhidraフィクスチャ1件を除いて成功した。実際の公開台帳を確認し、状態は `references_pending` だった。保存済みcheckpointを使える入力で、新規版のデコンパイルはこの確認の対象外。[通知](https://github.com/sinsuirakv0/KBC-rakv0-assets/actions/runs/48992556619) · [準備の再確認](https://github.com/sinsuirakv0/KBCS/actions/runs/48992711187)
 
 同じ入力でも、ツール・スクリプト・JDK・メモリ設定・ラベルが変わると別の解析IDになる。台帳の誤りや未知の版を名前から補完して実行しない。
 
