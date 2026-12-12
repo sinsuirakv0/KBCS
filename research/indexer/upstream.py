@@ -3,6 +3,7 @@ import json
 import os
 import re
 import subprocess
+import time
 import urllib.request
 
 from indexer.apk import ASSETS, REPOSITORY, content, validate_split_source
@@ -15,13 +16,14 @@ ABI = 'arm64-v8a'
 LIBRARY = 'libnative-lib.so'
 TRACKING_POLICY = 'audited-interval-correspondence-v3'
 SIGNER = 'baf876d554213331c6fe5f6bbf9ae9af2f95c20e82b14bc232b0ac3a77680cb1'
+VERSION_PATTERN = r'[1-9]\d\.\d{1,2}\.\d{1,2}'
 
 
 def version_identity(current):
     name, code = current['versionName'], current['versionCode']
     if (current.get('status'), current.get('sourceRegion')) != ('verified', 'jp'):
         raise ValueError('Assets current is not a verified JP publication')
-    if not re.fullmatch(r'[1-9]\d\.\d{1,2}\.\d{1,2}', name) or type(code) is not int or code <= 0:
+    if not re.fullmatch(VERSION_PATTERN, name) or type(code) is not int or code <= 0:
         raise ValueError('Invalid assets version')
     if not re.fullmatch(rf'jp-{code}-[a-f0-9]{{16}}', current['datasetId']):
         raise ValueError('Invalid assets dataset identity')
@@ -59,27 +61,64 @@ def source_input(current, proof):
     return data
 
 
-def snapshot(assets_commit=None):
-    def read_public(url):
-        with urllib.request.urlopen(url, timeout=30) as response:
+def assets_metadata(commit, path):
+    if not re.fullmatch('[a-f0-9]{40}', commit):
+        raise ValueError('Invalid assets commit')
+    url = f'https://raw.githubusercontent.com/{ASSETS}/{commit}/metadata/jp/{path}'
+
+    def read():
+        with urllib.request.urlopen(url, timeout=15) as response:
             raw = response.read(2 * 1024**2 + 1)
         if len(raw) > 2 * 1024**2:
             raise ValueError('Assets metadata exceeds the size limit')
         return json.loads(raw.decode('utf-8-sig'))
 
-    latest = retry(lambda: read_public(f'https://api.github.com/repos/{ASSETS}/git/ref/heads/main'), 'Assets main')['object']['sha']
-    commit = assets_commit or latest
-    if not re.fullmatch('[a-f0-9]{40}', commit):
-        raise ValueError('Invalid assets commit')
-    root = f'https://raw.githubusercontent.com/{ASSETS}/{commit}/metadata/jp'
-    current = retry(lambda: read_public(f'{root}/current.json'), 'Assets current')
-    _, code = version_identity(current)
-    if commit != latest:
-        canonical = retry(lambda: read_public(f'https://raw.githubusercontent.com/{ASSETS}/{latest}/metadata/jp/current.json'), 'Latest assets current')
-        if (current['versionName'], current['datasetId']) != (canonical['versionName'], canonical['datasetId']):
-            print(f'Assets event {commit} was superseded by {latest}', flush=True)
+    return retry(read, f'Assets {path}')
+
+
+def assets_head():
+    return gh_json(f'repos/{ASSETS}/git/ref/heads/main')['object']['sha']
+
+
+def wait_for_version(expected, wait_seconds):
+    if not re.fullmatch(VERSION_PATTERN, expected):
+        raise ValueError('Invalid expected JP version')
+    deadline = time.monotonic() + wait_seconds
+    target = tuple(map(int, expected.split('.')))
+    while True:
+        commit = assets_head()
+        current = assets_metadata(commit, 'current.json')
+        version, _ = version_identity(current)
+        if version == expected:
+            return current, commit
+        if tuple(map(int, version.split('.'))) > target:
+            print(f'Expected assets {expected} was superseded by {version}', flush=True)
             return None, commit
-    proof = retry(lambda: read_public(f'{root}/versions/{code}.proof.json'), 'Assets proof')
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError(f'Waiting for assets {expected} timed out (current: {version})')
+        print(f'Waiting for verified assets {expected} (current: {version})', flush=True)
+        time.sleep(min(15, remaining))
+
+
+def snapshot(assets_commit=None, expected_version=None, *, wait_seconds=15 * 60):
+    if expected_version:
+        if assets_commit:
+            raise ValueError('Select a commit or an expected version')
+        current, commit = wait_for_version(expected_version, wait_seconds)
+        if current is None:
+            return None, commit
+    else:
+        latest = assets_head()
+        commit = assets_commit or latest
+        current = assets_metadata(commit, 'current.json')
+        if commit != latest:
+            canonical = assets_metadata(latest, 'current.json')
+            if (current['versionName'], current['datasetId']) != (canonical['versionName'], canonical['datasetId']):
+                print(f'Assets event {commit} was superseded by {latest}', flush=True)
+                return None, commit
+    _, code = version_identity(current)
+    proof = assets_metadata(commit, f'versions/{code}.proof.json')
     return source_input(current, proof), commit
 
 
@@ -170,9 +209,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--check-only', action='store_true')
     parser.add_argument('--assets-commit')
+    parser.add_argument('--expected-version')
     args = parser.parse_args()
     public_only()
-    data, commit = snapshot(args.assets_commit)
+    data, commit = snapshot(args.assets_commit, args.expected_version, wait_seconds=0 if args.check_only else 15 * 60)
     if data is None:
         return
     manifest = matching_publication(data, REPO, RESEARCH / 'inputs')

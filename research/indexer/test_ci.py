@@ -18,6 +18,30 @@ from indexer.store import connect, read_json, write_json
 
 
 class CiTests(unittest.TestCase):
+    def test_prepared_analysis_waits_for_the_expected_publication(self):
+        def current(code, version):
+            return {'status': 'verified', 'sourceRegion': 'jp', 'versionName': version,
+                    'versionCode': code, 'datasetId': f'jp-{code}-' + 'a' * 16}
+
+        old = current(1600030, '16.0.3')
+        target = current(1600040, '16.0.4')
+        before, after = 'a' * 40, 'b' * 40
+        proof = {'verified': True}
+        data = {'versionName': '16.0.4'}
+        with (patch.object(upstream, 'assets_head', side_effect=[before, after]),
+              patch.object(upstream, 'assets_metadata', side_effect=[old, target, proof]) as metadata,
+              patch.object(upstream, 'source_input', return_value=data) as source,
+              patch.object(upstream.time, 'sleep')):
+            self.assertEqual(upstream.snapshot(expected_version='16.0.4'), (data, after))
+            metadata.assert_called_with(after, 'versions/1600040.proof.json')
+            source.assert_called_once_with(target, proof)
+        with (patch.object(upstream, 'assets_head', return_value=after),
+              patch.object(upstream, 'assets_metadata', return_value=target) as metadata):
+            self.assertEqual(upstream.snapshot(expected_version='16.0.3'), (None, after))
+            with self.assertRaises(TimeoutError):
+                upstream.snapshot(expected_version='16.0.5', wait_seconds=0)
+            self.assertTrue(all(call.args[1] == 'current.json' for call in metadata.call_args_list))
+
     def test_assets_proof_requires_the_verified_source_and_splits(self):
         expected = ci.load_input(ci.RESEARCH / 'inputs/jp-1507040.json')
         identity = {key: expected[key] for key in ('packageName', 'versionName', 'versionCode')} | {'split': ''}

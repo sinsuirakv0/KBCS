@@ -1,4 +1,4 @@
-# GitHub Actions自動解析 v1
+﻿# GitHub Actions自動解析 v1
 
 ## 対象と現在の状態
 
@@ -38,13 +38,16 @@ workflowは `.github/workflows/native-analysis.yml`。
 | --- | --- | --- |
 | source_manifest | 空 | assetsの検証済み最新版。旧版を指定する場合は `research/inputs` 内の固定台帳 |
 | assets_commit | 空 | assetsの公開通知に含まれるコミットSHA。新しいJPデータセットに置き換わった通知は処理を終える |
+| expected_version | 空 | Playの検知通知に含まれる版。先にツールを準備し、同じ版の検証済みassetsを15分まで待つ |
 | checkpoint | 空 | 処理済みの `native-analysis-*` Releaseタグ。指定時は保存済み解析から開始 |
 | stage | all | `analyze` は解析、`references` は関数資料の再生成、`backfill` は不足構造の補完、`match` は構造の確認と追跡公開 |
 | check_only | false | 台帳と公開状態だけを確認。解析、Release書込、Git公開を行わない |
 | revision_label | ci-v1 | 同じ値で再開、変更すると別リビジョンを作成 |
 | publish_reference | true | 完成した資料でmain上の同じゲーム版・ABIを更新 |
 
-上流のPlay更新検知・APK取得・展開・検証が完了し、`metadata/jp/current.json` がassetsのmainへ公開された版を対象にする。assetsの `notify-native-analysis.yml` がコミットSHA付きでKBCSを起動し、受付応答で終了する。既存のZIP配布と通知は独立。即時起動にはassets側の `KBCS_ACTIONS_TOKEN` が必要で、権限はKBCSへの `Actions: write` に限定する。[GitHubのworkflow dispatch権限](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+Playの更新検知でassetsに `native-prepare-jp-<versionName>` タグを送り、`notify-native-analysis.yml` がKBCSを起動する。同じ版のタグは一度だけ作る。KBCSは解析コード、入力台帳、ツール設定だけをチェックアウトし、APK取得・assets生成と並行して分析ツールを準備する。`upstream.wait_for_version()` はassetsのmainを15秒間隔で確認し、対象版が公開されると、そのコミットに固定して署名検証記録を読む。対象版を追い越した場合は早期起動を終了する。待機枠は15分。
+
+assetsのmainへ新しいdatasetIdが公開されたときにも、同じ通知がコミットSHA付きでKBCSを起動する。パスフィルターを使わず、pushの前後の台帳を直接比較する。KBCSは同じ直列キューを使い、早期起動で処理済みの入力なら公開通知の実行を省略する。ZIP配布は独立。通知にはassetsの `KBCS_ACTIONS_TOKEN` が必要で、権限はKBCSへの `Actions: write` に限定する。[GitHubのworkflow dispatch権限](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
 
 KBCSはassetsの通知で受け取ったコミットから `current.json` と版別 `proof.json` を読む。確認時は原本・公開リビジョン・追跡ポリシーを照合し、公開済みの同一入力はGhidraのセットアップ前に終了する。関数資料まで済んだ入力は構造確認と追跡公開だけを再開する。
 
