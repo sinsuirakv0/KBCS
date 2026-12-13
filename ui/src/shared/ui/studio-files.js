@@ -62,23 +62,33 @@ export function createStudioStore(kind,storage){
     return value;
   }
   function checkRevision(id,previous){
+    if(previous===null){
+      // パックからの追加時は、読めない既存データも上書きしない。
+      if(local().getItem(key(id))!=null)throw Error('同じ保存IDが使われています。もう一度追加してください。');
+      return;
+    }
     if(previous!==undefined&&record(id).updatedAt!==previous)
       throw Error('別の画面で変更されています。「別名保存」で現在の編集を残してください。');
   }
   return {
-    list(){
+    list({includeData=false}={}){
       const entries=[],area=local();
       for(let i=0;i<area.length;i++){
         const item=area.key(i);if(!item?.startsWith(prefix))continue;
         const id=item.slice(prefix.length);
         try{
           const {data,updatedAt}=record(id);
-          entries.push({id,updatedAt,name:data.name,side:data.side});
+          entries.push({id,updatedAt,name:data.name,side:data.side,...(includeData?{data}:{})});
         }catch{ /* 他の正常なデータは開けるようにする。 */ }
       }
       return entries.sort((a,b)=>b.updatedAt-a.updatedAt||a.id.localeCompare(b.id));
     },
-    open:id=>record(id).data,
+    open(id,expected){
+      const entry=record(id);
+      if(expected!==undefined&&expected!==entry.updatedAt)
+        throw Error('保存データが変更されました。一覧を更新してから選び直してください。');
+      return entry.data;
+    },
     save(data,id=createSessionId(),previous){
       checkRevision(id,previous);
       const updatedAt=Math.max(Date.now(),(previous??0)+1);

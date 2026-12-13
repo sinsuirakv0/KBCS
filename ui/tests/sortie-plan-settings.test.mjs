@@ -30,7 +30,9 @@ test('出撃確認：履歴ではなく自分の補助を使い、照合中・�
     preview:{replaceChildren(){},querySelectorAll:()=>[summary,{parentElement:{}}],querySelector:()=>({parentElement:{}})}};
   const root={querySelector:selector=>nodes[selector.split('"')[1]]??={}};
   const setup=mountPlanSetup(root,{getSnapshot:snapshot,cheatOptions:panel});
+  assert.match(root.innerHTML,/data-plan="mode">通常出撃</);
   await nodes.file.onchange();
+  assert.equal(nodes.mode.textContent,'未確認');
   assert.equal(rows.get('記録中の補助'),'上限');
   assert.equal(rows.get('今回の補助'),'資金');
   assert.throws(()=>setup.apply(snapshot()),/確認/);
@@ -40,6 +42,7 @@ test('出撃確認：履歴ではなく自分の補助を使い、照合中・�
   assert.equal(rows.get('今回の補助'),'すべてオフ');
   assert.throws(()=>setup.apply(snapshot()),/確認/);
   await nodes.confirm.onclick();
+  assert.equal(nodes.mode.textContent,'テスト出撃');
   assert.throws(()=>setup.apply(snapshot(),{phone:true}),/スマホ/);
   assert.equal(setup.apply(snapshot()).seed,7);
   assert.equal(setup.apply(snapshot()).cheats,0);
@@ -48,6 +51,7 @@ test('出撃確認：履歴ではなく自分の補助を使い、照合中・�
   assert.throws(()=>setup.apply(snapshot()),/補助/);
   await nodes.confirm.onclick();
   setBattleCheats(panel,3);panel.dispatchEvent(new Event('change'));
+  assert.equal(nodes.mode.textContent,'未確認');
   assert.throws(()=>setup.apply(snapshot()),/確認/);
   const mobile={};
   const phone=mountPlanSetup(mobile,{isPhone:true});

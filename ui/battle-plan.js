@@ -45,7 +45,7 @@ function showPlan(preview, plan, filename, snapshot, cheatOptions) {
   const stageName = snapshot ? snapshot.stage.name || stage.mapKey : stage.name;
   const formationName = snapshot ? formationDisplayName(snapshot.formation) : formation.name;
   preview.innerHTML = `
-    <p class="battle-plan-note">プラン出撃は練習用です。報酬・クリア回数は保存されず、コンティニューはできません。</p>
+    <p class="battle-plan-note">テスト出撃では報酬・クリア回数は保存されず、コンティニューはできません。</p>
     <table class="data-sheet" aria-label="出撃プランの内容">
       <colgroup><col class="data-sheet-label"><col></colgroup><tbody></tbody>
     </table>
@@ -111,9 +111,9 @@ export function mountPlanSetup(root, {getSnapshot, isPhone, cheatOptions}) {
           <button type="button" data-plan="template">今の編成で雛形を保存</button>
           <button type="button" data-plan="clear" hidden>プランを解除</button>
         </div>
-        <p>PC戦闘用、1 MiB以下。命令は最大${number(battlePlanMaxEntries)}件、0～${number(battlePlanMaxFrame)}F。</p>
+        <p>PCでのテスト出撃用。1 MiB以下、命令は最大${number(battlePlanMaxEntries)}件、0～${number(battlePlanMaxFrame)}F。</p>
         <div data-plan="preview" hidden></div>
-        <button type="button" class="is-primary" data-plan="confirm" hidden>内容を確認して使う</button>
+        <button type="button" class="is-primary" data-plan="confirm" hidden>内容を確認してテスト出撃に設定</button>
         <p data-plan="status" role="status"></p>
       </div>
     </section>`;
@@ -123,7 +123,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone, cheatOptions}) {
   let confirmedCheats;
 
   function render(busy = false) {
-    node('mode').textContent = !requested ? '通常出撃' : confirmed ? '適用中' : '未確認';
+    node('mode').textContent = !requested ? '通常出撃' : confirmed ? 'テスト出撃' : '未確認';
     node('load').disabled = node('confirm').disabled = node('template').disabled = busy;
     node('clear').hidden = !requested;
     node('template').hidden = requested;
@@ -201,7 +201,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone, cheatOptions}) {
       showPlan(preview, plan, filename, snapshot, cheatOptions);
       confirmedCheats = snapshot.cheats;
       confirmed = true;
-      status(message, '解除するまで出撃時にもう一度照合します。' + scopeNote);
+      status(message, 'テスト出撃に設定しました。解除するまで出撃時にもう一度照合します。' + scopeNote);
     } catch (error) {
       if (current === revision) status(message, error.message, true);
     } finally { if (current === revision) render(); }

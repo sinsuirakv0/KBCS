@@ -20,12 +20,13 @@ export function initializeWorkspace(){
   navigation.querySelector('[data-page-forward]').addEventListener('click',()=>history.forward());
   navigation.querySelector('[data-page-reload]').addEventListener('click',()=>location.reload());
   const page=location.pathname.split('/').filter(Boolean).at(-1)||'home';
-  const studio=['character-studio','stage-studio'].includes(page);
+  const studioPages=['character-studio','stage-studio','studio-pack'];
+  const studio=studioPages.includes(page);
   const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
   shell.classList.add('workspace');
   const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780);
   const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
-  const titles={'character-studio':'キャラ作成','stage-studio':'ステージ作成','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
+  const titles={'character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
   const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'KBCS';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
@@ -72,14 +73,14 @@ export function initializeWorkspace(){
     left.panel.querySelector('h2').textContent='作成ツール';
     const links=create('nav','workspace-outline');
     links.setAttribute('aria-label','作成ツール');
-    for(const name of ['character-studio','stage-studio']){
+    for(const name of studioPages){
       const link=document.createElement('a');link.href='/pages/'+name+'/';link.textContent=titles[name];
       if(page===name)link.setAttribute('aria-current','page');
       links.append(link);
     }
     left.content.append(links);
     right.panel.querySelector('h2').textContent='保存について';
-    right.content.append(create('p','','データはこの端末に保存されます。別の端末に移すときやバックアップには、JSON書出を使ってください。'));
+    right.content.append(create('p','','作成したデータはこの端末に保存されます。1件ずつ移すにはJSON書出、複数の作品や敵とステージをまとめるには「作品パック」を使います。'));
     right.content.append(create('p','','元のゲームデータや編成は変更されません。'));
   }else if(page==='settings'){
     left.panel.querySelector('h2').textContent='設定';move('#settings-navigation',left.content);

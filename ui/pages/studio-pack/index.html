@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>作品パック | KBCS</title>
+  <link rel="icon" href="/images/kbc-logo.png">
+  <link rel="stylesheet" href="/src/shared/ui/site.css">
+  <link rel="stylesheet" href="/native.css">
+  <link rel="stylesheet" href="/src/shared/ui/studio.css">
+  <link rel="stylesheet" href="/studio-pack.css">
+  <script type="module" src="/src/app/main.js"></script>
+  <script type="module" src="/studio-pack.js"></script>
+</head>
+<body data-page="studio-pack">
+<div class="site-shell">
+  <a class="skip-link" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a>
+    <nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a></nav>
+    <button type="button" class="site-settings-trigger" data-site-settings>設定</button>
+  </header>
+  <main id="main" class="page-main studio-page">
+    <div class="pack">
+      <div class="studio-toolbar pack-heading">
+        <h1>作品パック</h1>
+        <button type="button" id="pack-load">.kbczip を読み込む</button>
+        <input id="pack-file" type="file" accept=".kbczip" aria-label="作品パックを選択" hidden>
+      </div>
+      <p id="pack-status" class="studio-status" role="status"></p>
+      <div class="studio-grid">
+        <section class="table-section" aria-labelledby="pack-catalog-title">
+          <h2 id="pack-catalog-title">端末に保存した作品 <span id="pack-hits"></span></h2>
+          <div class="table-section-body">
+            <div class="studio-toolbar pack-filters">
+              <label>種類
+                <select id="pack-type">
+                  <option value="">すべて</option>
+                  <option value="ally">味方</option>
+                  <option value="enemy">敵</option>
+                  <option value="stage">ステージ</option>
+                  <option value="selected">選択中</option>
+                </select>
+              </label>
+              <label>作品名 <input type="search" id="pack-query" maxlength="120"></label>
+            </div>
+            <div id="pack-list" class="studio-scroll">
+              <table class="data-sheet" aria-label="書き出す作品を選択">
+                <colgroup><col><col class="pack-type"><col class="pack-date"></colgroup>
+                <thead><tr><th scope="col">作品名</th><th scope="col">種類</th><th scope="col">保存日時</th></tr></thead>
+                <tbody id="pack-drafts"></tbody>
+              </table>
+            </div>
+            <p id="pack-empty" hidden>まだ作品がありません。<a href="/pages/character-studio/">キャラ作成</a>か<a href="/pages/stage-studio/">ステージ作成</a>で保存してください。</p>
+            <div id="pack-no-match" class="studio-toolbar" hidden>
+              <span>該当する作品がありません。</span><button type="button" id="pack-reset">絞り込みを解除</button>
+            </div>
+            <div class="studio-toolbar pack-totals">
+              <strong id="pack-count" role="status">選択中 0件</strong>
+              <button type="button" id="pack-clear" disabled>選択を解除</button>
+            </div>
+          </div>
+        </section>
+        <section class="table-section" aria-labelledby="pack-content-title">
+          <h2 id="pack-content-title">書き出す内容</h2>
+          <div class="table-section-body">
+            <p id="pack-hint">パックに入れる作品にチェックを付けてください。</p>
+            <div id="pack-preview"></div>
+            <div id="pack-dependency" hidden>
+              <strong>追加が必要な自作の敵</strong>
+              <ul id="pack-missing"></ul>
+              <button type="button" id="pack-add">必要な敵を選択</button>
+            </div>
+            <p id="pack-error" class="studio-status" data-error="true" role="status"></p>
+            <div class="studio-toolbar pack-totals">
+              <span><b id="pack-name"></b> <span id="pack-size"></span></span>
+              <button type="button" class="is-primary" id="pack-export" disabled>.kbczip を書き出す</button>
+            </div>
+            <p class="studio-note" id="pack-limit"></p>
+          </div>
+        </section>
+      </div>
+      <p class="studio-note">素材テキストは作品に含まれます。キャラ作成で開いたPNGは保存されないため、同梱する自作画像をここで選び直してください。選択を外すと画像も外れます。公式の敵は参照情報のみです。</p>
+      <dialog id="pack-import" aria-labelledby="pack-import-title">
+        <h2 id="pack-import-title">作品パックの読み込み</h2>
+        <p id="pack-source"></p>
+        <div id="pack-incoming"></div>
+        <p>既存の作品は上書きせず、自作の敵との対応を保って追加します。<span id="pack-image-hint">PNGは作品と一緒に端末へ保存されません。必要な画像は追加前に「PNGを保存」で個別に保存してください。</span></p>
+        <p id="pack-import-error" class="studio-status" data-error="true" role="alert"></p>
+        <div class="studio-toolbar pack-totals">
+          <button type="button" id="pack-cancel" autofocus>キャンセル</button>
+          <button type="button" class="is-primary" id="pack-save">新しい作品として追加</button>
+        </div>
+      </dialog>
+      <template id="pack-table">
+        <div class="studio-scroll pack-files">
+          <table class="data-sheet" aria-label="パック内のファイル">
+            <colgroup><col><col></colgroup>
+            <thead><tr><th scope="col">作品名</th><th scope="col">格納ファイル</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <p class="studio-note" data-pack-summary></p>
+        <details>
+          <summary></summary>
+          <label hidden>表示範囲 <select></select></label>
+          <div class="studio-scroll pack-references">
+            <table class="data-sheet" aria-label="ステージで参照する敵">
+              <colgroup><col><col><col class="pack-lines"></colgroup>
+              <thead><tr><th scope="col">ステージ</th><th scope="col">敵名・参照先</th><th scope="col">行数</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </details>
+      </template>
+    </div>
+  </main>
+</div>
+</body>
+</html>
