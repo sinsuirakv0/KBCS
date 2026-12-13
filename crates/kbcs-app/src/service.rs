@@ -140,6 +140,43 @@ struct HostBattle {
     payment: Option<(u32, crate::battle::runtime::SettlementReply)>,
 }
 
+// 予約の省略と空配列は別物。空の予約でも検証用の戦闘として扱う。
+fn battle_orders(
+    snapshot: &Value,
+    phone_surface: bool,
+) -> Result<Option<Vec<kbcs_bridge::battle::DeployOrder>>> {
+    let Some(raw) = snapshot.get("battleOrders") else {
+        return Ok(None);
+    };
+    ensure!(!phone_surface, "出撃予約はPCでのみ利用できます");
+    let entries = raw.as_array().context("出撃予約は配列で指定してください")?;
+    ensure!(entries.len() <= 4096, "出撃予約は4096件までです");
+    ensure!(
+        entries.iter().all(Value::is_object),
+        "出撃予約にはframeとslotを指定してください"
+    );
+    let orders: Vec<kbcs_bridge::battle::DeployOrder> =
+        serde::Deserialize::deserialize(raw).context("出撃予約の形式が不正です")?;
+    let slots = &snapshot["formation"]["slots"];
+    let mut previous = 0;
+    // 同じフレームの予約は入力順を保つ。並べ替えや重複除去は行わない。
+    for (index, order) in orders.iter().enumerate() {
+        ensure!(
+            (previous..=1_000_000).contains(&order.frame),
+            "出撃予約{}件目：フレームは0〜1000000の昇順で指定してください",
+            index + 1
+        );
+        ensure!(
+            (0..10).contains(&order.slot)
+                && slots.get(order.slot as usize).is_some_and(Value::is_object),
+            "出撃予約{}件目：キャラのいる編成枠（0〜9）を指定してください",
+            index + 1
+        );
+        previous = order.frame;
+    }
+    Ok(Some(orders))
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PhonePreparation<'a> {
@@ -279,6 +316,15 @@ impl Service {
             *cached = None;
         }
         reply
+    }
+
+    fn battle_slot(&self, id: &str) -> Result<BattleSlot> {
+        self.battles
+            .lock()
+            .map_err(|_| anyhow::anyhow!("戦闘ロック失敗"))?
+            .get(id)
+            .cloned()
+            .context("戦闘が終了しています")
     }
 
     fn route(&self, method: &str, path: &str, body: &[u8]) -> Result<Reply> {
@@ -617,6 +663,7 @@ impl Service {
                 "戦闘開始入力が不正です"
             );
             let request: crate::battle::Start = serde_json::from_slice(body)?;
+            let orders = battle_orders(&request.snapshot, self.phone_surface)?;
             let id = request.scene.session.clone();
             let phone_start = self
                 .phone_surface
@@ -626,7 +673,8 @@ impl Service {
                 &self.root,
                 &self.region,
                 request,
-                self.persist_rewards,
+                // 予約戦闘の報酬・クリア数はメモリ内に限り、所持数に反映しない。
+                self.persist_rewards && orders.is_none(),
             )?;
             let textures = prepared.scene.textures().to_vec();
             let title = prepared.data.title.clone();
@@ -649,7 +697,15 @@ impl Service {
             } else {
                 None
             };
-            let session = (!local).then(|| prepared.start()).transpose()?;
+            let mut session = (!local).then(|| prepared.start()).transpose()?;
+            if let Some(orders) = orders {
+                session
+                    .as_mut()
+                    .context("出撃予約はPCでのみ利用できます")?
+                    .core
+                    .set_deploy_orders(&orders)
+                    .map_err(|code| anyhow::anyhow!("出撃予約を登録できませんでした: {code}"))?;
+            }
             let mut battles = self
                 .battles
                 .lock()
@@ -672,19 +728,32 @@ impl Service {
                 json!({"session":id,"runtime":stats,"textures":textures,"title":title,"inspectionAssets":inspection_assets,"activeComboIds":active_combos}),
             ));
         }
+        if path == "/api/battle-session/plan" {
+            ensure!(!self.phone_surface, "出撃履歴はPCでのみ利用できます");
+            ensure!(method == "GET" && body.is_empty(), "出撃履歴はGETで取得してください");
+            let mut ids = url.query_pairs().filter(|(key, _)| key == "session");
+            let id = ids.next().context("戦闘IDなし")?.1;
+            ensure!(!id.is_empty() && id.len() <= 128 && ids.next().is_none(), "戦闘ID不正");
+            let battle = self.battle_slot(&id)?;
+            let history = {
+                let host = battle
+                    .lock()
+                    .map_err(|_| anyhow::anyhow!("戦闘更新ロック失敗"))?;
+                let session = host.session.as_ref().context("戦闘が終了しています")?;
+                session
+                    .core
+                    .deploy_history()
+                    .map_err(|code| anyhow::anyhow!("出撃履歴を読み込めませんでした: {code}"))?
+            };
+            return Reply::serialized(&history);
+        }
         if path == "/api/battle-session/input" {
             ensure!(
                 method == "POST" && body.len() <= 1024,
                 "戦闘キー入力が不正です"
             );
             let request: crate::battle::runtime::KeyInput = serde_json::from_slice(body)?;
-            let session = self
-                .battles
-                .lock()
-                .map_err(|_| anyhow::anyhow!("戦闘ロック失敗"))?
-                .get(&request.session)
-                .cloned()
-                .context("戦闘が終了しています")?;
+            let session = self.battle_slot(&request.session)?;
             let mut session = session
                 .lock()
                 .map_err(|_| anyhow::anyhow!("戦闘更新ロック失敗"))?;
@@ -702,13 +771,7 @@ impl Service {
                 .phone_surface
                 .then(|| self.phone.battle.query(&request.session))
                 .flatten();
-            let session = self
-                .battles
-                .lock()
-                .map_err(|_| anyhow::anyhow!("戦闘ロック失敗"))?
-                .get(&request.session)
-                .cloned()
-                .context("戦闘が終了しています")?;
+            let session = self.battle_slot(&request.session)?;
             let mut session = session
                 .lock()
                 .map_err(|_| anyhow::anyhow!("戦闘更新ロック失敗"))?;
@@ -1739,5 +1802,114 @@ fn native_calculation_service_contract() {
     // ルートとPODの両方で未知項目を拒否し、DBを開かず検査できる。
     for body in [br#"{"unknown":[]}"#.as_slice(), br#"{"enemyStats":[{"base":0,"rowPercent":100,"crownPercent":100,"crystalMax":0,"crystalTreasure":0,"castleAttack":0,"unknown":1}]}"#] {
         assert_eq!(service.handle("POST", "/api/calculate", body).status, 400);
+    }
+}
+
+#[cfg(test)]
+mod deployment_tests {
+    use super::*;
+    use kbcs_bridge::battle_screen::{Config, State};
+
+    fn snapshot(orders: Value) -> Value {
+        let mut slots = vec![Value::Null; 10];
+        slots[0] = json!({"unitId":0});
+        slots[9] = json!({"unitId":1});
+        json!({"formation":{"slots":slots},"battleOrders":orders})
+    }
+
+    #[test]
+    fn orders_keep_same_frame_sequence_and_distinguish_empty_from_missing() {
+        assert!(battle_orders(&json!({}), false).unwrap().is_none());
+        assert!(battle_orders(&json!({}), true).unwrap().is_none());
+        assert!(
+            battle_orders(&snapshot(json!([])), false)
+                .unwrap()
+                .unwrap()
+                .is_empty()
+        );
+        assert!(battle_orders(&snapshot(json!([])), true).is_err());
+        let value = snapshot(json!([
+            {"slot":9,"frame":0},{"slot":0,"frame":0},{"slot":0,"frame":1000000}
+        ]));
+        let orders = battle_orders(&value, false).unwrap().unwrap();
+        assert_eq!(
+            orders.iter().map(|o| (o.frame, o.slot)).collect::<Vec<_>>(),
+            [(0, 9), (0, 0), (1_000_000, 0)]
+        );
+        let max = snapshot(json!(vec![json!({"slot":0,"frame":0}); 4096]));
+        assert_eq!(battle_orders(&max, false).unwrap().unwrap().len(), 4096);
+    }
+
+    #[test]
+    fn orders_reject_malformed_data_invalid_frames_and_absent_slots() {
+        for input in [
+            Value::Null,
+            json!({}),
+            json!([[0, 0]]),
+            json!([{"frame":0,"slot":0,"extra":0}]),
+            json!([{"frame":-1,"slot":0}]),
+            json!([{"frame":1000001,"slot":9}]),
+            json!([{"frame":0.5,"slot":0}]),
+            json!([{"frame":0,"slot":"9"}]),
+            json!([{"frame":1,"slot":0},{"frame":0,"slot":9}]),
+            json!([{"frame":0,"slot":-1}]),
+            json!([{"frame":0,"slot":10}]),
+            json!([{"frame":0,"slot":1}]),
+            json!(vec![json!({"slot":0,"frame":0}); 4097]),
+        ] {
+            assert!(battle_orders(&snapshot(input), false).is_err());
+        }
+        let no_team = json!({"battleOrders":[{"slot":0,"frame":0}]});
+        assert!(battle_orders(&no_team, false).is_err());
+    }
+
+    #[test]
+    fn plan_routes_reject_phone_and_unknown_sessions_before_start() {
+        let service = Service::new(
+            PathBuf::from("unused-plan-test"),
+            "jp".into(),
+            String::new(),
+        );
+        let phone = service.phone_service();
+        let plan = "/api/battle-session/plan?session=test";
+        for (target, method, path, expected) in [
+            (&phone, "GET", plan, "PC"),
+            (&service, "POST", plan, "GET"),
+            (&service, "GET", "/api/battle-session/plan", "戦闘ID"),
+            (
+                &service,
+                "GET",
+                "/api/battle-session/plan?session=",
+                "戦闘ID",
+            ),
+            (
+                &service,
+                "GET",
+                "/api/battle-session/plan?session=x&session=y",
+                "戦闘ID",
+            ),
+            (&service, "GET", plan, "終了"),
+        ] {
+            let reply = target.handle(method, path, &[]);
+            assert_eq!(reply.status, 400);
+            assert!(String::from_utf8_lossy(&reply.bytes).contains(expected));
+        }
+        let start = |orders| {
+            serde_json::to_vec(&json!({
+                "snapshot":snapshot(orders), "config":Config::default(), "state":State::default(),
+                "scene":{"session":"test","background":0,"width":4800,"castleSet":0}
+            }))
+            .unwrap()
+        };
+        for (target, value, expected) in [
+            (&phone, json!([]), "PC"),
+            (&service, json!([{"frame":0,"slot":1}]), "編成枠"),
+        ] {
+            let reply = target.handle("POST", "/api/battle-session?local=1", &start(value));
+            assert_eq!(reply.status, 400);
+            let message = String::from_utf8_lossy(&reply.bytes);
+            assert!(message.contains(expected), "{message}");
+            assert!(target.battles.lock().unwrap().is_empty());
+        }
     }
 }
