@@ -685,6 +685,52 @@ fn integrated_layout_uses_raw_names_without_git() -> Result<()> {
 }
 
 #[test]
+fn studio_reads_only_installed_motion_for_the_selected_snapshot() -> Result<()> {
+    use kbcs_data::motions::studio::Request;
+    let temporary = integrated_fixture()?;
+    let root = temporary.0.join("data");
+    let manual = temporary.0.join("integrated");
+    import::import(manual.to_str().unwrap(), &root, "jp", |_| {})?;
+    let db = Database::open(&root, "jp")?;
+    let metadata = db.metadata()?;
+    let input = json!({"kind":"unit","id":0,"form":0,"motion":"static","file":"png",
+        "region":"jp","version":metadata["version"],"buildId":metadata["build_id"],"revision":metadata["revision"]});
+    let read = |value: Value| -> Result<Option<Vec<u8>>> {
+        serde_json::from_value::<Request>(value)?.read(&db, &root, "jp")
+    };
+    let pixel = include_bytes!("fixtures/pixel.png");
+    assert_eq!(read(input.clone())?.as_deref(), Some(pixel.as_slice()));
+    let mut model = input.clone();
+    model["file"] = json!("mamodel");
+    assert!(read(model)?.unwrap().starts_with(b"[modelanim:model]"));
+    for (key, value) in [
+        ("revision", json!("other")),
+        ("buildId", json!("other")),
+        ("form", json!(4)),
+        ("kind", json!("effect")),
+        ("id", json!(-1)),
+        ("file", json!("../image")),
+        ("file", json!("maanim")),
+        ("motion", json!("99")),
+        ("path", json!("user/data")),
+    ] {
+        let mut wrong = input.clone();
+        wrong[key] = value;
+        assert!(read(wrong).is_err(), "{key}");
+    }
+    let image = manual.join("Number/000_f.png");
+    fs::write(&image, b"corrupt")?;
+    assert!(read(input.clone()).is_err());
+    fs::remove_file(&image)?;
+    assert!(read(input.clone())?.is_none());
+    let cache = root.join("assets/objects").join(hash(pixel));
+    fs::create_dir_all(cache.parent().unwrap())?;
+    fs::write(&cache, pixel)?;
+    assert_eq!(read(input)?.as_deref(), Some(pixel.as_slice()));
+    Ok(())
+}
+
+#[test]
 fn same_tag_never_masks_manual_originals() -> Result<()> {
     use kbcs_data::{maintenance, source::asset};
     let temporary = integrated_fixture()?;

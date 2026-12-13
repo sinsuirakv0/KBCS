@@ -1278,6 +1278,20 @@ impl Service {
             });
             return Ok(Reply::json(json!({"accepted":true})));
         }
+        if path == "/api/studio-motion" {
+            ensure!(
+                method == "POST" && !self.phone_surface && body.len() <= 1024,
+                "素材の読込要求が不正です"
+            );
+            let input: kbcs_data::motions::studio::Request = serde_json::from_slice(body)?;
+            let database = Database::open(&self.root, &self.region)?;
+            let bytes = input.read(&database, &self.root, &self.region)?;
+            return Ok(Reply {
+                status: if bytes.is_some() { 200 } else { 404 },
+                mime: if input.is_image() { "image/png" } else { "text/plain; charset=utf-8" },
+                bytes: bytes.unwrap_or_default(),
+            });
+        }
         if path == "/api/motion-timeline" {
             ensure!(method == "POST", "POSTが必要です");
             let input: kbcs_bridge::motion::TimelineInput = serde_json::from_slice(body)?;

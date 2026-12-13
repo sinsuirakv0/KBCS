@@ -1,3 +1,5 @@
+pub mod studio;
+
 use crate::{
     import::read_asset,
     source::{Dataset, Source},
