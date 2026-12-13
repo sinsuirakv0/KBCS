@@ -67,8 +67,7 @@ element('data-verify').onclick=()=>{manual=true;return request('/api/data/verify
 element('data-rebuild').onclick=async()=>{try{
  if(!await confirmAction('DBを作り直します','保存済みの原本から、新しいDBを生成して切り替えます。編成・持ち物は保持します。'))return;
  manual=true;await refreshStatus();const metadata=statusValue.metadata;if(!metadata)throw Error('先にデータ取得・更新を実行してください');
- const managed=metadata.release_tag&&metadata.origin?.replaceAll('\\','/').endsWith('/assets/releases/'+metadata.release_tag);
- const source=managed?statusValue.assetDir+'/releases/'+metadata.release_tag:metadata.origin;
+ const source=statusValue.rebuildSource;if(!source)throw Error('原本の取得元を確認できません。手動取り込み元を確認してください。');
  await request('/api/import',{source,rebuild:true});await refreshStatus();
  }catch(error){showError(error);}};
 const repair=document.createElement('button');repair.id='data-repair';repair.textContent='原本を再取得・修復';repair.onclick=async()=>{if(await confirmAction('原本を再取得します','配布版の全ZIPを再ダウンロードし、原本とDBを作り直します。通信量が大きくなります。手動取り込みのデータを使用中の場合も、配布版に切り替わります。')){manual=false;downloadUpdate('repair').catch(showError);}};element('data-rebuild').after(repair);

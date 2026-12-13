@@ -2,6 +2,8 @@
 
 GUI/preview起動→Service::start_updates→updates::Manager::start_polling。起動時はデータと本体を確認し、以降は約1分（65秒）間隔で本体の配布情報を取得する。定期確認はホストのワーカーで行う。CLIのService::newだけではネットワーク処理を始めない。公式DBが開けない初回はデータの自動取得を始める。既存DBはversion_codeとrelease_tag/release_publishedを比較する。設定の再確認でも同じ状態を使う。
 
+手動取込のDBがある場合、原本フォルダが見つからなくても初回の自動取得を開始しない。整合性検査の `managedRelease` で修復手順を案内し、設定の再生成操作は `GET /api/status` の `rebuildSource` を用いる。取得元を確定できない時は標準取得先へ切り替えず、エラーを表示する。
+
 UIはページへ移動したときに最新の更新状態を読み込む。戦闘準備から出撃した時点で通知を閉じ、戦闘が終わって準備へ戻ったときに再確認する。定期確認で新しい本体が見つかっても、開いているページには通知を追加しない。応答済みの版は同じプロセス内で通知を繰り返さない。本体と初回のデータ更新候補が揃った場合は本体を先に案内する。「いいえ」以降は設定のデータ管理から本体を取得できる。
 
 API: GET /api/updates（確認/進捗/導入済み版）、POST /check、/startup、/download {kind:data|app}、/apply。先頭はすべて/api/updates。旧/api/importの標準GitHub URLも統合リリースへ接続し、明示したローカルGit原本の手動取り込みを維持する。処理はバックグラウンド。DB snapshotを切り替え、snapshot名を含む既存キャッシュキーを利用する。

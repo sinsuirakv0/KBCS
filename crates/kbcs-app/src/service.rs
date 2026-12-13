@@ -85,14 +85,7 @@ fn verification_message(value: &Value) -> &'static str {
     if value["ok"] == true {
         return "検査が完了しました";
     }
-    let metadata = &value["metadata"];
-    // 手動取り込みの原本は配布版に切り替えず、元の取得先から復旧する。
-    if let (Some(tag), Some(origin)) = (
-        metadata["release_tag"].as_str(),
-        metadata["origin"].as_str(),
-    ) && !tag.is_empty()
-        && std::path::Path::new(origin).ends_with(std::path::Path::new("assets/releases").join(tag))
-    {
+    if value["managedRelease"] == true {
         "不足・破損を検出しました。「原本を再取得・修復」で配布版を再取得し、修復後にもう一度検査してください。"
     } else {
         "不足・破損を検出しました。手動取り込み元の原本を確認・復元し、「原本からDBを作り直す」で再生成後、もう一度検査してください。"
@@ -105,13 +98,11 @@ fn verification_guidance_distinguishes_managed_and_manual_sources() {
         verification_message(&json!({"ok":true})),
         "検査が完了しました"
     );
-    let mut result = json!({"ok":false, "issues":[{"reason":"サイズ・SHA不一致"}],
-        "metadata":{"origin":"data/assets/releases/jp-test","release_tag":"jp-test"}});
-    assert!(verification_message(&result).contains("原本を再取得・修復"));
-    result["metadata"]["origin"] = json!("manual/jp-test");
-    assert!(verification_message(&result).contains("手動取り込み元"));
-    result["metadata"] = json!({"origin":"manual/git"});
-    assert!(verification_message(&result).contains("原本からDBを作り直す"));
+    let managed = json!({"ok":false, "managedRelease":true});
+    assert!(verification_message(&managed).contains("原本を再取得・修復"));
+    let manual = json!({"ok":false, "managedRelease":false});
+    assert!(verification_message(&manual).contains("手動取り込み元"));
+    assert!(verification_message(&manual).contains("原本からDBを作り直す"));
 }
 
 #[derive(Clone)]
@@ -1269,12 +1260,16 @@ impl Service {
             let metadata = Database::open(&self.root, &self.region)
                 .and_then(|db| db.metadata())
                 .ok();
+            let rebuild_source = metadata
+                .as_ref()
+                .and_then(|values| kbcs_data::source::snapshot_origin(&self.root, values).ok())
+                .map(|(location, _)| location);
             let progress = self
                 .progress
                 .lock()
                 .map_err(|_| anyhow::anyhow!("進捗ロック失敗"))?;
             return Ok(Reply::json(
-                json!({"verification":progress.verification,"busy":self.busy.load(Ordering::SeqCst),"message":progress.message,"error":progress.error,"metadata":metadata,"source":self.source,"updateSource":kbcs_data::DEFAULT_SOURCE,"dataDir":self.root,"assetDir":self.root.join("assets")}),
+                json!({"verification":progress.verification,"busy":self.busy.load(Ordering::SeqCst),"message":progress.message,"error":progress.error,"metadata":metadata,"rebuildSource":rebuild_source,"source":self.source,"updateSource":kbcs_data::DEFAULT_SOURCE,"dataDir":self.root,"assetDir":self.root.join("assets")}),
             ));
         }
         if let Some(id) = path.strip_prefix("/api/stage-audio/") {

@@ -319,20 +319,24 @@ fn data_missing(
     let Some(metadata) = metadata else {
         return true;
     };
-    let Some(tag) = metadata.get("release_tag") else {
-        return false;
-    };
-    let managed = kbcs_data::source::safe_path(tag).is_ok()
-        && !tag.contains('/')
-        && root
-            .join("assets/releases")
-            .join(tag)
-            .join("release.json")
-            .is_file();
-    let original = metadata
-        .get("origin")
-        .is_some_and(|origin| Path::new(origin).join("release.json").is_file());
-    !managed && !original
+    // 手動原本の欠損は初回起動ではない。自動取得で別の原本へ切り替えない。
+    matches!(
+        kbcs_data::source::snapshot_origin(root, metadata),
+        Ok((path, true)) if !Path::new(&path).join("release.json").is_file()
+    )
+}
+
+#[test]
+fn missing_manual_release_does_not_trigger_first_run_download() {
+    let root = std::env::temp_dir().join(format!("kbcs-missing-{}", std::process::id()));
+    let mut metadata = std::collections::BTreeMap::from([
+        ("origin".into(), "manual/jp-test".into()),
+        ("release_tag".into(), "jp-test".into()),
+    ]);
+    assert!(data_missing(&root, None));
+    assert!(!data_missing(&root, Some(&metadata)));
+    metadata.insert("origin".into(), r"C:\moved\assets\releases\jp-test".into());
+    assert!(data_missing(&root, Some(&metadata)));
 }
 
 #[cfg(not(target_os = "macos"))]

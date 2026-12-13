@@ -205,16 +205,8 @@ pub fn verify(root: &Path, region: &str, progress: impl Fn(String)) -> Result<Va
     let db = Database::open(root, region)?;
     store::validate(&db.connection)?;
     let metadata = db.metadata()?;
-    let origin = metadata
-        .get("release_tag")
-        .map(|tag| root.join("assets/releases").join(tag))
-        .filter(|v| v.is_dir())
-        .or_else(|| {
-            metadata
-                .get("origin")
-                .filter(|v| !v.starts_with("https://"))
-                .map(PathBuf::from)
-        });
+    let (location, managed) = source::snapshot_origin(root, &metadata)?;
+    let origin = (!location.starts_with("https://")).then(|| PathBuf::from(location));
     let mut query=db.connection.prepare("SELECT a.path,a.original_path,a.sha256,a.size,s.bytes FROM asset_reference a LEFT JOIN source_file s ON s.path=a.path ORDER BY a.path")?;
     let mut rows = query.query([])?;
     let mut checked = 0usize;
@@ -251,7 +243,7 @@ pub fn verify(root: &Path, region: &str, progress: impl Fn(String)) -> Result<Va
         }
     }
     Ok(
-        json!({"checked":checked,"failures":failures,"issues":issues,"ok":failures==0,"metadata":metadata}),
+        json!({"checked":checked,"failures":failures,"issues":issues,"ok":failures==0,"managedRelease":managed,"metadata":metadata}),
     )
 }
 

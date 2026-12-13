@@ -9,6 +9,8 @@ schema8を維持し変換器を14へ更新。旧変換器のsnapshotは更新確
 - import::rebuildは新しい名前で生成し、成功後にcurrentを切り替える。次の通常importは同じidentityの現在DBを再利用できる。編成/持ち物は別DB。
 - maintenance::summary/browse/inspect/delete/verifyは設定とCLIで共用。保存先の内側だけを操作し、使用中のDB/原本・user領域を削除から保護する。検査はsource_file→ローカル原本→SHAキャッシュを調べ、上限200件の問題一覧と全問題件数を返す。通常起動で全画像のSHAを繰り返さない。
 
+取得元の判定は `source::snapshot_origin` を素材取得・整合性検査・DB再生成で共用する。タグだけで配布版と判定しない。タグ付きで保存元が `assets/releases/<tag>` 配下の標準配置または旧URLなら、移設先の配布版を優先する。それ以外は手動指定の原本を使い、同じタグの配布版で破損を隠さない。版・manifestが同一でも、統合原本の選択先が変われば別のsnapshotを生成する。同じ取得元での再実行は既存DBを再利用する。
+
 ## 持ち物画像の根拠
 
 JP15.7.2 ARM64（SO SHA6122e248…）の009a311c→006f53b8はGatyaitembuy.csvの列11を構造体+0x38へ保存。006f3104は内部行番号が275未満なら、imgID=−1は内部行番号、それ以外はimgIDを返す。0061c4e8はその値でgatyaitemD_%02d_f.pngを選ぶ。

@@ -576,14 +576,16 @@ fn raw_columns_and_paths_do_not_silently_change() -> Result<()> {
     Ok(())
 }
 
-#[test]
-fn integrated_layout_uses_raw_names_without_git() -> Result<()> {
+fn integrated_fixture() -> Result<Fixture> {
     use kbcs_data::{
         releases,
         source::{Descriptor, Source},
     };
-    let temporary =
-        Fixture(std::env::temp_dir().join(format!("kbcs-integrated-{}", std::process::id())));
+    let temporary = Fixture(std::env::temp_dir().join(format!(
+        "kbcs-integrated-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+    )));
     let legacy = temporary.0.join("legacy");
     fs::create_dir_all(&legacy)?;
     git(&legacy, &["init", "-q"]);
@@ -653,7 +655,15 @@ fn integrated_layout_uses_raw_names_without_git() -> Result<()> {
             files,
         })?,
     )?;
+    Ok(temporary)
+}
+
+#[test]
+fn integrated_layout_uses_raw_names_without_git() -> Result<()> {
+    let temporary = integrated_fixture()?;
     let root = temporary.0.join("data");
+    let integrated = temporary.0.join("integrated");
+    let explanation = "res/Unit_Explanation1_ja.csv";
     import::import(integrated.to_str().unwrap(), &root, "jp", |_| {})?;
     let database = Database::open(&root, "jp")?;
     let form = database.form("jp", 0, 2)?;
@@ -665,5 +675,74 @@ fn integrated_layout_uses_raw_names_without_git() -> Result<()> {
     write(&integrated, explanation, b"corrupt")?;
     assert!(import::import(integrated.to_str().unwrap(), &root, "jp", |_| {}).is_err());
     assert_eq!(before, fs::read(root.join("current.json"))?);
+    Ok(())
+}
+
+#[test]
+fn same_tag_never_masks_manual_originals() -> Result<()> {
+    use kbcs_data::{maintenance, source::asset};
+    let temporary = integrated_fixture()?;
+    let root = temporary.0.join("data");
+    let manual = temporary.0.join("integrated");
+    let managed = root.join("assets/releases/integrated-jp-fixture");
+    let image = "Number/000_f.png";
+    let pixel = include_bytes!("fixtures/pixel.png");
+    import::import(manual.to_str().unwrap(), &root, "jp", |_| {})?;
+    let db = Database::open(&root, "jp")?;
+    write(&managed, image, b"wrong")?;
+    assert_eq!(asset(&db, &root, image)?, pixel);
+    let report = maintenance::verify(&root, "jp", |_| {})?;
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["managedRelease"], false);
+    write(&managed, image, pixel)?;
+    write(&manual, image, b"corrupt")?;
+    assert!(asset(&db, &root, image).is_err());
+    assert_eq!(maintenance::verify(&root, "jp", |_| {})?["ok"], false);
+    Ok(())
+}
+
+#[test]
+fn same_tag_import_respects_the_selected_folder() -> Result<()> {
+    let temporary = integrated_fixture()?;
+    let root = temporary.0.join("data");
+    let manual = temporary.0.join("integrated");
+    let managed = root.join("assets/releases/integrated-jp-fixture");
+    let files = kbcs_data::releases::installed(&manual)?.files;
+    for name in files.keys().map(String::as_str).chain(["release.json"]) {
+        write(&managed, name, &fs::read(manual.join(name))?)?;
+    }
+    for directory in [&managed, &manual, &managed] {
+        let path = directory.to_str().unwrap();
+        let report = import::import(path, &root, "jp", |_| {})?;
+        let metadata = Database::open(&root, "jp")?.metadata()?;
+        assert_eq!(Path::new(&metadata["origin"]), directory.canonicalize()?);
+        let (resolved, is_managed) = kbcs_data::source::snapshot_origin(&root, &metadata)?;
+        assert_eq!(
+            Path::new(&resolved).canonicalize()?,
+            directory.canonicalize()?
+        );
+        assert_eq!(is_managed, directory == &managed);
+        assert_eq!(
+            report.database,
+            import::import(path, &root, "jp", |_| {})?.database
+        );
+    }
+    // 保存先の移設後も、以前の絶対パスではなく移設先の配布版を開く。
+    let moved = temporary.0.join("moved");
+    fs::rename(&root, &moved)?;
+    let db = Database::open(&moved, "jp")?;
+    let (location, managed) = kbcs_data::source::snapshot_origin(&moved, &db.metadata()?)?;
+    assert!(managed);
+    assert_eq!(
+        Path::new(&location),
+        moved.join("assets/releases/integrated-jp-fixture")
+    );
+    assert_eq!(
+        kbcs_data::source::asset(&db, &moved, "Number/000_f.png")?,
+        include_bytes!("fixtures/pixel.png")
+    );
+    let report = kbcs_data::maintenance::verify(&moved, "jp", |_| {})?;
+    assert_eq!(report["ok"], true);
+    assert_eq!(report["managedRelease"], true);
     Ok(())
 }

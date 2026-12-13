@@ -119,6 +119,34 @@ enum Location {
     Remote(String),
 }
 
+// 取得元と配布版管理の有無を返す。同じタグの手動原本は配布版で置き換えない。
+pub fn snapshot_origin(root: &Path, metadata: &BTreeMap<String, String>) -> Result<(String, bool)> {
+    let origin = metadata.get("origin").context("原本の取得元なし")?;
+    ensure!(!origin.is_empty(), "原本の取得元なし");
+    let Some(tag) = metadata.get("release_tag") else {
+        return Ok((origin.clone(), false));
+    };
+    safe_path(tag)?;
+    ensure!(!tag.contains('/'), "不正なリリース識別子");
+    let suffix = Path::new("assets/releases").join(tag);
+    // 旧DBの取得元URLと、別OSから移設した配布版のパスにも対応する。
+    if !origin.starts_with("https://") && !Path::new(&origin.replace('\\', "/")).ends_with(&suffix)
+    {
+        return Ok((origin.clone(), false));
+    }
+    let current = root.join(suffix);
+    if !current.is_dir() && (origin.starts_with("https://") || Path::new(origin).is_dir()) {
+        return Ok((origin.clone(), true));
+    }
+    Ok((
+        current
+            .to_str()
+            .context("原本保存先の文字コード不正")?
+            .to_owned(),
+        true,
+    ))
+}
+
 // DBに索引だけ保存した画像も、取り込み時のcommit/SHAへ固定して取得する。
 pub fn asset(database: &crate::store::Database, root: &Path, logical: &str) -> Result<Vec<u8>> {
     safe_path(logical)?;
@@ -141,41 +169,26 @@ pub fn asset(database: &crate::store::Database, root: &Path, logical: &str) -> R
         )
         .with_context(|| format!("画像の索引なし: {logical}"))?;
     let metadata = database.metadata()?;
-    let origin = metadata.get("origin").context("原本の取得元なし")?;
+    let (origin, _) = snapshot_origin(root, &metadata)?;
     let revision = metadata.get("revision").context("原本commitなし")?;
     ensure!(
         revision.len() == 40 && revision.bytes().all(|b| b.is_ascii_hexdigit()),
         "不正な原本commit"
     );
-    let managed = metadata
-        .get("release_tag")
-        .map(|tag| -> Result<PathBuf> {
-            safe_path(tag)?;
-            ensure!(!tag.contains('/'), "不正なリリース識別子");
-            Ok(root.join("assets/releases").join(tag))
-        })
-        .transpose()?;
     // 移設・欠損時だけ固定SHAのキャッシュへ戻る。存在する原本の破損は隠さない。
     safe_path(&descriptor.path)?;
     ensure!(
         descriptor.sha256.len() == 64 && descriptor.sha256.bytes().all(|v| v.is_ascii_hexdigit()),
         "不正な原本SHA-256"
     );
-    let local = managed
-        .as_ref()
-        .map(|dir| dir.join(&descriptor.path))
-        .or_else(|| {
-            (!origin.starts_with("https://")).then(|| Path::new(origin).join(&descriptor.path))
-        });
-    if local.is_some_and(|path| !path.exists())
+    if !origin.starts_with("https://")
+        && !Path::new(&origin).join(&descriptor.path).exists()
         && let Ok(bytes) = std::fs::read(root.join("assets/objects").join(&descriptor.sha256))
         && verify(&bytes, &descriptor).is_ok()
     {
         return Ok(bytes);
     }
-    let location = if let Some(directory) = managed.filter(|directory| directory.is_dir()) {
-        Location::Local(directory.canonicalize()?)
-    } else if let Some(repository) = origin.strip_prefix("https://github.com/") {
+    let location = if let Some(repository) = origin.strip_prefix("https://github.com/") {
         let parts: Vec<_> = repository.trim_end_matches('/').split('/').collect();
         ensure!(
             parts.len() == 2
@@ -189,7 +202,7 @@ pub fn asset(database: &crate::store::Database, root: &Path, logical: &str) -> R
             parts.join("/")
         ))
     } else {
-        Location::Local(Path::new(origin).canonicalize()?)
+        Location::Local(Path::new(&origin).canonicalize()?)
     };
     let source = Source {
         location,
@@ -198,7 +211,7 @@ pub fn asset(database: &crate::store::Database, root: &Path, logical: &str) -> R
             .build()
             .into(),
         revision: revision.clone(),
-        origin: origin.clone(),
+        origin,
         cache: Some(root.join("assets")),
         previous: None,
         prefetched: None,

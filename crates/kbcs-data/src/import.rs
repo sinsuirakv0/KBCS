@@ -177,11 +177,9 @@ fn run_import(
         .as_bytes(),
     );
     let prefix = format!("{region}-{identity}");
-    let filename = if rebuild {
-        format!(
-            "{prefix}-{}.sqlite",
-            SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
-        )
+    let unique = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    let mut filename = if rebuild {
+        format!("{prefix}-{unique}.sqlite")
     } else {
         store::catalog(root)?
             .regions
@@ -192,8 +190,16 @@ fn run_import(
             .cloned()
             .unwrap_or_else(|| format!("{prefix}.sqlite"))
     };
+    // 同じ版の原本を切り替えた場合も、以前の取込先を指すDBを再利用しない。
+    let previous_path = root.join("official").join(&filename);
+    if !rebuild && dataset.release.is_some() && previous_path.exists() {
+        let metadata = Database::open_path(&previous_path)?.metadata()?;
+        let (previous, _) = crate::source::snapshot_origin(root, &metadata)?;
+        if Path::new(&previous).canonicalize().ok().as_deref() != Some(Path::new(&source.origin)) {
+            filename = format!("{prefix}-{unique}.sqlite");
+        }
+    }
     let final_path = root.join("official").join(&filename);
-    let unique = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let temporary = root
         .join("official")
         .join(format!("pending-{}-{unique}.sqlite", std::process::id()));
