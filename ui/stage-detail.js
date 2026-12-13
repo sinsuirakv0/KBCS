@@ -8,7 +8,7 @@ import {mountStageSheets} from './src/features/stages/display-sheet.js';
 import {activeDisplayPreset} from './src/shared/ui/display-settings.js';
 import {escapeHtml} from './src/shared/game/database-view.js';
 import {readGameSettings} from './src/shared/browser/game-settings.js';
-import {readPageParams,writePageParams} from './native-state.js';
+import {readPageParams,writeStageDetailParams} from './native-state.js';
 import {fieldVisible,mountSheetSkeleton} from './src/shared/ui/data-sheet.js';
 
 const element=id=>document.getElementById(id),params=readPageParams('stage-detail');
@@ -85,7 +85,8 @@ detailDialog.querySelector('form').addEventListener('submit',event=>{
 function saveState(){
   const state=new URLSearchParams({crown:String(crown),stage:selected,time:settings.seconds?'seconds':'frames',
     enemyStats:String(element('stage-enemy-stats').checked),clears:String(xpSettings.clears),combo:String(xpSettings.combo),okame:String(Boolean(xpSettings.okame))});
-  writePageParams('stage-detail',state);
+  const pattern=selected&&stages.find(stage=>String(stage.index)===selected)?.patternSource;
+  writeStageDetailParams(state,pattern);
 }
 function render(){
   const {map,database}=data,visible=selected===''?stages:stages.filter(stage=>String(stage.index)===selected);

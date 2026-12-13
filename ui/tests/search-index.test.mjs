@@ -3,7 +3,7 @@ import test from 'node:test';
 import settingsCatalog from '../settings-catalog.js';
 import {createUnitSearchState} from '../src/features/units/search-controls.js';
 import {resolveUnitSearchRows,searchUnitPage} from '../native-unit-search.js';
-import {readPageParams,writePageParams} from '../native-state.js';
+import {readPageParams,writePageParams,writeStageDetailParams} from '../native-state.js';
 import {resolveStageRoute,selectStageMaps,selectStageRows,stageDetailUrl,stageSearchUrl} from '../src/features/stages/model.js';
 
 test('キャラ検索は表示ページを計算し、数値条件とCSVは全候補を処理する',async()=>{
@@ -51,7 +51,7 @@ test('検索のマップ全体・指定冠が前回の個別ステージより�
   const previous=Object.getOwnPropertyDescriptors(globalThis);
   try{
     globalThis.sessionStorage={setItem:(key,value)=>cache.set(key,value),getItem:key=>cache.get(key)};
-    globalThis.history={replaceState(){}};
+    globalThis.history={replaceState(_state,_title,url){globalThis.location=new URL(url,location);}};
     const read=(target,crown)=>{
       globalThis.location=new URL(stageSearchUrl(map,target,crown),'https://kbc.invalid');
       return readPageParams('stage-detail');
@@ -66,6 +66,24 @@ test('検索のマップ全体・指定冠が前回の個別ステージより�
     assert.equal(read(null,2).get('crown'),'2');
     assert.equal(resolveStageRoute(database,read(stage,1)).selected,stage.id);
     assert.equal(read(stage,1).get('crown'),'1');
+    assert.equal(stageDetailUrl(stage),'/pages/stage-detail/?map=N017&stage=5');
+    assert.equal(stageDetailUrl(stage,1),'/pages/stage-detail/?map=N017&crown=1&stage=5');
+    read(null,1);
+    writeStageDetailParams(new URLSearchParams('stage=5&crown=4&time=frames'));
+    const restored=readPageParams('stage-detail');
+    assert.equal(resolveStageRoute(database,restored).selected,stage.id);
+    assert.equal(restored.get('crown'),'4');
+    assert.equal(restored.get('time'),'frames');
+    globalThis.location=new URL(stageDetailUrl(stage,1)+'&pattern=old#stage-sheet-N017-5',location);
+    assert.equal(readPageParams('stage-detail').get('crown'),'1');
+    writeStageDetailParams(new URLSearchParams('stage=5&crown=2'),'new');
+    assert.equal(readPageParams('stage-detail').get('pattern'),'new');
+    assert.equal(location.hash,'#stage-sheet-N017-5');
+    writeStageDetailParams(new URLSearchParams('stage=&crown=1'));
+    const reset=readPageParams('stage-detail');
+    assert.equal(reset.get('stage'),'all');
+    assert.equal(reset.has('pattern'),false);
+    assert.equal(location.hash,'');
     assert.equal(stageSearchUrl(map,null,1,true),'/pages/stage-sortie/?map=N017');
     assert.equal(stageSearchUrl(map,stage,2,true),'/pages/stage-sortie/?map=N017&crown=2&stage=5');
   }finally{

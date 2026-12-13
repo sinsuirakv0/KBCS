@@ -8,6 +8,22 @@ export function writePageParams(page,params,search=location.search){
   try{sessionStorage.setItem(key,value);}catch{}
 }
 
+// 遷移時に明示された面・冠だけを現在値に合わせ、再読み込みで元の条件へ巻き戻さない。
+export function writeStageDetailParams(params,pattern){
+  writePageParams('stage-detail',params);
+  const route=new URLSearchParams(location.search),previous=route.toString();
+  const stage=params.get('stage')||'all',changed=route.has('stage')&&route.get('stage')!==stage;
+  if(changed)route.set('stage',stage);
+  if(route.has('crown'))route.set('crown',params.get('crown'));
+  if(route.has('pattern')){
+    if(pattern)route.set('pattern',pattern);
+    else route.delete('pattern');
+  }
+  if(route.toString()===previous)return;
+  const hash=changed&&location.hash.startsWith('#stage-sheet-')?'':location.hash;
+  history.replaceState(history.state,'',location.pathname+'?'+route+hash);
+}
+
 export function readPageParams(page){
   const route=new URLSearchParams(location.search);
   const key=stateKey(page,route);
