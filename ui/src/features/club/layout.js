@@ -16,21 +16,6 @@ export function frameGeometry(view,crop={width:110,height:85}){
   };
 }
 
-export function ninePatch(outer,inner,width,height){
-  const left=inner.x-outer.x,top=inner.y-outer.y;
-  const right=outer.width-left-inner.width,bottom=outer.height-top-inner.height;
-  if(Math.min(left,right,top,bottom,width-left-right,height-top-bottom)<0)throw Error('カードの枠の定義が不正です。');
-  const sx=[outer.x,inner.x,inner.x+inner.width,outer.x+outer.width];
-  const sy=[outer.y,inner.y,inner.y+inner.height,outer.y+outer.height];
-  const dx=[0,left,width-right,width],dy=[0,top,height-bottom,height];
-  const pieces=[];
-  for(let y=0;y<3;y++)for(let x=0;x<3;x++){
-    if(dx[x+1]===dx[x]||dy[y+1]===dy[y])continue;
-    pieces.push([sx[x],sy[y],sx[x+1]-sx[x],sy[y+1]-sy[y],dx[x],dy[y],dx[x+1]-dx[x],dy[y+1]-dy[y]]);
-  }
-  return pieces;
-}
-
 // 0046b290。桁ごとの幅を合計し、桁間は末尾の後に足さない。桁位置はfloatのまま渡す。
 export function digitRun(cuts,base,value,x,y,spacing,flags=2,length=0){
   const text=(flags&16)?String(value).padStart(length,'0').slice(-length):String(value);

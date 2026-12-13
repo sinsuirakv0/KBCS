@@ -8,7 +8,7 @@ import {loadUnitDatabase} from './src/shared/game/units.js';
 import {createFormationMember,resolveFormationMember,formationDisplayName,formationAdvancedUnlocked} from './formation-model.js';
 import {chooseEquipment,equipmentKind,equipmentKinds,equipmentRows,setEquipment} from './formation-equipment.js';
 import {isUnsupported,talentMaximum,unsupportedTalentHtml} from './effect-support.js';
-import {createFormationView,fitFormationName} from './formation-view.js';
+import {createFormationView,fitFormationName,prepareFormationPanels} from './formation-view.js';
 import {formationStageContext,stageDeployment,battleFormation} from './battle-support.js';
 import {escapeHtml as escape} from './src/shared/game/database-view.js';
 import {readSimulationProfile} from './simulation-store.js';
@@ -187,7 +187,11 @@ function finishTrayDrag(event){
 try{
   selected=Math.max(0,Math.min(9,Number(new URLSearchParams(location.search).get('slot'))||0));
   [database,manifest]=await Promise.all([loadUnitDatabase(),request('/images/native-formation/manifest.json')]);
-  await Promise.all(Object.entries(manifest.atlases).map(async([name,atlas])=>{const image=new Image();image.src='/images/native-formation/'+name+'.png';await image.decode();atlas.width=image.naturalWidth;atlas.height=image.naturalHeight;}));
+  await Promise.all(Object.entries(manifest.atlases).map(async([name,atlas])=>{
+    if(name==='img029_ja')return prepareFormationPanels(manifest);
+    const image=new Image();image.src='/images/native-formation/'+name+'.png';
+    await image.decode();atlas.width=image.naturalWidth;atlas.height=image.naturalHeight;
+  }));
   for(const unit of database.units)units.set(unit.id,unit);
   const requested=new URLSearchParams(location.search).get('id');
   paintFormation=createFormationView(database,manifest);

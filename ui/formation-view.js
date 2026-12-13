@@ -1,4 +1,5 @@
 import {formationLayout} from './formation-layout.js';
+import {ninePatch,panelSurface} from './nine-patch.js';
 import {resolveFormationMember} from './formation-model.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 
@@ -10,6 +11,27 @@ export function blockedBadgeSvg(manifest,x=0,y=0){
   const rect=manifest.atlases.img029_ja.rects[139];
   return '<svg x="'+(x+113-rect[2])+'" y="'+(y+61)+'" width="'+rect[2]+'" height="'+rect[3]+'" viewBox="'+rect.join(' ')+'"><image href="/images/native-formation/img029_ja.png"/></svg>';
 }
+const panelCuts=[[9,25,110,85],[101,102,271,27],[120,121,147,27]];
+const asCut=([x,y,width,height])=>({x,y,width,height});
+const panelUrls=new WeakMap();
+
+// 編成と出撃準備の初期化で1回だけ。再配置・ドラッグ中にPNGを作り直さない。
+export async function prepareFormationPanels(manifest){
+  const atlas=manifest.atlases.img029_ja;
+  if(panelUrls.has(atlas))return manifest;
+  const image=new Image();
+  image.src='/images/native-formation/img029_ja.png';
+  await image.decode();
+  atlas.width=image.naturalWidth;atlas.height=image.naturalHeight;
+  const urls=new Map();
+  for(const [outer,inner,w,h] of panelCuts){
+    const surface=panelSurface(image,asCut(atlas.rects[outer]),asCut(atlas.rects[inner]),w,h);
+    urls.set(outer,surface.toDataURL('image/png'));
+  }
+  panelUrls.set(atlas,urls);
+  return manifest;
+}
+
 // 00a82394/00a8b028。同じ描画を編集・出撃準備へ使い、保存状態には触れない。
 export function createFormationView(database,manifest){
  const units=new Map(database.units.map(unit=>[unit.id,unit])),escape=esc;
@@ -21,10 +43,11 @@ function spriteRect(atlas,rect,x,y,width,height,extra=''){
 const sprite=(atlas,cut,...args)=>spriteRect(atlas,manifest.atlases[atlas].rects[cut],...args);
 // 00446784と同じ中央伸縮。四隅と縁は原本の画素幅を保つ。
 function panel(outer,inner,x,y,width,height){
-  const a=manifest.atlases.img029_ja.rects[outer],b=manifest.atlases.img029_ja.rects[inner];
-  const sw=[b[0]-a[0],b[2],a[0]+a[2]-b[0]-b[2]],sh=[b[1]-a[1],b[3],a[1]+a[3]-b[1]-b[3]],dw=[sw[0],width-sw[0]-sw[2],sw[2]],dh=[sh[0],height-sh[0]-sh[2],sh[2]];
-  let result='',sy=a[1],dy=y;
-  for(let row=0;row<3;row++){let sx=a[0],dx=x;for(let column=0;column<3;column++){result+=spriteRect('img029_ja',[sx,sy,sw[column],sh[row]],dx,dy,dw[column],dh[row]);sx+=sw[column];dx+=dw[column];}sy+=sh[row];dy+=dh[row];}return result;
+  const atlas=manifest.atlases.img029_ja,url=panelUrls.get(atlas)?.get(outer);
+  if(url)return '<image x="'+x+'" y="'+y+'" width="'+width+'" height="'+height+'" href="'+url+'"/>';
+  // DOMのない呼び出し元でも同じ切り出し順でSVGを組み立てられる。
+  return ninePatch(asCut(atlas.rects[outer]),asCut(atlas.rects[inner]),width,height)
+    .map(([sx,sy,sw,sh,dx,dy,w,h])=>spriteRect('img029_ja',[sx,sy,sw,sh],x+dx,y+dy,w,h)).join('');
 }
 function digits(text,atlas,first,x,y,height,gap=0){
   let result='';for(const character of String(text)){const cut=first===12?(Number(character)===0?21:11+Number(character)):first+Number(character),rect=manifest.atlases[atlas].rects[cut],width=rect[2]*height/rect[3];result+=sprite(atlas,cut,x,y,width,height);x+=width+gap;}return result;

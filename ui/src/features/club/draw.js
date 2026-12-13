@@ -1,7 +1,8 @@
 import {verifyCut} from './assets.js';
 import {sideStrips} from './viewport.js';
 import {canvasSize,displayExpiry} from './model.js';
-import {CARD,cardCommands,digitRun,frameGeometry,ninePatch} from './layout.js';
+import {CARD,cardCommands,digitRun,frameGeometry} from './layout.js';
+import {panelSurface} from '../../../nine-patch.js';
 
 const tints=new WeakMap();
 function tinted(sheet,color){
@@ -28,9 +29,7 @@ function sprite(ctx,sheet,index,x,y,width,height,color){
 function panel(ctx,sheet,outer,inner,x,y,width,height){
   const frame=verifyCut(sheet.image,sheet.cuts[outer]);
   const center=verifyCut(sheet.image,sheet.cuts[inner]);
-  ctx.save();ctx.translate(x,y);
-  for(const patch of ninePatch(frame,center,width,height))ctx.drawImage(sheet.image,...patch);
-  ctx.restore();
+  ctx.drawImage(panelSurface(sheet.image,frame,center,width,height),x,y);
 }
 
 function photo(ctx,layer,box,radius=0){

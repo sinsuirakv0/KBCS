@@ -5,7 +5,7 @@ import {loadUnitDatabase} from './src/shared/game/units.js';
 import {escapeHtml as esc,formatNumber} from './src/shared/game/database-view.js';
 import {resolveStageRoute,applicableLimits} from './src/features/stages/model.js';
 import {createBattleRecording} from './battle-recording.js';
-import {createFormationView,fitFormationName} from './formation-view.js';
+import {createFormationView,fitFormationName,prepareFormationPanels} from './formation-view.js';
 import {createFormationReorder} from './formation-reorder.js';
 import {readSortiePreferences,sortieItemsHtml,toggleSortieItem,sortieLaunchHtml,sortieFixedMoney,sortieEnemyLinksHtml} from './sortie-view.js';
 import {battleCheatNames,readBattleCheats,setBattleCheats} from './battle-cheats.js';
@@ -293,7 +293,7 @@ async function load(){
         sidebarDatabase=stageDisplayDatabase(detail,index);refreshStageDetails();
       }).catch(error=>{showSidebarMessage(error.message);node('details').setAttribute('aria-busy','false');});
     });
-    const formationData=Promise.all([loadUnitDatabase(),readBattleJson('/images/native-formation/manifest.json'),loadBattleArtwork(),readFormation(saved.formation)]);
+    const formationData=Promise.all([loadUnitDatabase(),readBattleJson('/images/native-formation/manifest.json').then(prepareFormationPanels),loadBattleArtwork(),readFormation(saved.formation)]);
     const [display,resources]=await Promise.allSettled([stageRequest,formationData]);
     if(display.status==='rejected')throw display.reason;
     if(resources.status==='rejected')throw resources.reason;
