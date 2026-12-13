@@ -115,8 +115,19 @@ export function placeNewFields(fields,override){
 }
 
 export function activeDisplayPreset(store){return store.presets.find(preset=>preset.id===store.activePresetId);}
+export const displayJsonLimit=256*1024;
+const fitsDisplayJson=text=>new TextEncoder().encode(text).length<=displayJsonLimit;
+const sizeError=()=>Error('表示設定JSONは256 KiB以下にしてください。');
+export function writeDisplayJson(value){
+  // インデントで読み込み上限を超える場合は、保存時と同じ形式にする。
+  const pretty=JSON.stringify(value,null,2)+'\n';
+  if(fitsDisplayJson(pretty))return pretty;
+  const compact=JSON.stringify(value);
+  if(!fitsDisplayJson(compact))throw sizeError();
+  return compact;
+}
 export function readDisplayJson(text){
-  if(typeof text!=='string'||new TextEncoder().encode(text).length>256*1024)throw Error('表示設定JSONは256 KiB以下にしてください。');
+  if(typeof text!=='string'||!fitsDisplayJson(text))throw sizeError();
   return JSON.parse(text.replace(/^\uFEFF/,''),(key,value)=>{
     if(forbidden.has(key))throw Error('許可されていないキーがあります。');
     return value;

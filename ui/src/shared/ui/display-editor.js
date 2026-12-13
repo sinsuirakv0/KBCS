@@ -1,6 +1,6 @@
 import {escapeHtml as esc} from '../game/database-view.js';
 import {createSessionId} from '../browser/session-id.js';
-import {activeDisplayPreset,displayOptions,readDisplayJson,standardPreset} from './display-settings.js';
+import {activeDisplayPreset,displayJsonLimit,displayOptions,readDisplayJson,standardPreset,writeDisplayJson} from './display-settings.js';
 
 const editKeys=['label','visibility','order','width','description','align','emphasis','formatter'];
 const labels={label:'表示名',visibility:'表示条件',order:'表示順',width:'幅',description:'説明',align:'揃え',emphasis:'強調',formatter:'単位・整形'};
@@ -9,7 +9,7 @@ const clone=value=>structuredClone(value);
 const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const option=(value,text,selected)=>'<option value="'+esc(value)+'"'+(value===selected?' selected':'')+'>'+esc(text)+'</option>';
 function download(name,value){
-  const url=URL.createObjectURL(new Blob([JSON.stringify(value,null,2)+'\n'],{type:'application/json'}));
+  const url=URL.createObjectURL(new Blob([writeDisplayJson(value)],{type:'application/json'}));
   const link=document.createElement('a');link.href=url;link.download=name;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 
@@ -115,7 +115,7 @@ export function mountDisplayEditor(root,configuration,{groupLabels={},onPreview=
   }
   async function importData(){
     const kind=node('transfer').value,file=node('file').files[0];
-    if(file?.size>256*1024)throw Error('表示設定JSONは256 KiB以下にしてください。');
+    if(file?.size>displayJsonLimit)throw Error('表示設定JSONは256 KiB以下にしてください。');
     const input=readDisplayJson(file?await file.text():node('json').value);
     const warnings=[];
     if(kind==='standard'){

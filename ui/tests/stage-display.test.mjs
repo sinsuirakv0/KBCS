@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import {displayConfiguration,readDisplayJson} from '../src/shared/ui/display-settings.js';
+import {displayConfiguration,displayJsonLimit,readDisplayJson,writeDisplayJson} from '../src/shared/ui/display-settings.js';
 import {sheetRows,columnTable,displayValue,displayState} from '../src/shared/ui/data-sheet.js';
 import {namedColumns,optionAnnotationIndex,rawInteger} from '../src/features/stages/display-raw.js';
 import {dropChances} from '../src/features/stages/drop-chances.js';
@@ -61,6 +61,22 @@ test('個人差分を移行し、追加項目は標準の位置と表示条件�
   assert.throws(()=>readDisplayJson('{"__proto__":{"polluted":true}}'));
   assert.throws(()=>config.parseStore({schemaVersion:2,database:'fixture',presets:[],activePresetId:'standard'}));
   assert.throws(()=>config.parsePreset({...preset,overrides:{a:{formatter:'raw'}}}));
+});
+
+test('表示設定は整形で上限を超えても再読込でき、圧縮後の超過を拒否する',()=>{
+  const standard=readDisplayJson(readFileSync(new URL('../src/features/stages/display-defaults.json',import.meta.url),'utf8'));
+  const fields=Object.keys(standard.fields).map(id=>({id,group:id.split('.')[0],formatters:['native','seconds','frames']}));
+  const configuration=displayConfiguration('stages',fields,standard);
+  const overrides=Object.fromEntries(fields.map(({id})=>[id,{description:'変更後の説明文'}]));
+  const presets=Array.from({length:40},(_,i)=>({id:'p'+i,name:'段階'+i,overrides}));
+  const store=configuration.parseStore({schemaVersion:1,database:'stages',presets,activePresetId:'p0'}).value;
+  assert.throws(()=>readDisplayJson(JSON.stringify(store,null,2)),/256 KiB/);
+  const exported=writeDisplayJson(store);
+  assert.deepEqual(configuration.parseStore(readDisplayJson(exported)).value,store);
+  assert.equal(writeDisplayJson({n:1}),JSON.stringify({n:1},null,2)+'\n');
+  const exact={value:'x'.repeat(displayJsonLimit-Buffer.byteLength(JSON.stringify({value:''})))};
+  assert.equal(Buffer.byteLength(writeDisplayJson(exact)),displayJsonLimit);
+  assert.throws(()=>writeDisplayJson({value:exact.value+'a'}),/256 KiB/);
 });
 
 test('条件つきの敵列は1行でも有効なら列全体を描画する',()=>{
