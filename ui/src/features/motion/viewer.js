@@ -57,15 +57,16 @@ async function loadCharacter(){
     const [value]=await Promise.all([loadManifest(path),loadChoices(state.kind)]);if(version!==loading)return;
     updateChoices();updateForms();
     const files=new Map(value.files.map(file=>[file.path,file]));
-    const projects=await Promise.all([project(value.body,files),value.soul?project(value.soul,files):null]);
+    const [body,soul]=await Promise.all([project(value.body,files),value.soul?project(value.soul,files):null]);
     if(version!==loading)return;
-    manifest=value;resources=new Map(projects.filter(Boolean).map(p=>[p.key,p]));
-    state.frame=0;state.selected=0;state.resource='body';state.hidden.clear();state.solo=false;
-    const body=resources.get('body');state.selected=body.model.parts.find(part=>part.id>=0&&part.imageIndex>=0)?.index??0;if(!body.motions[state.motion])state.motion=body.motions['02']?'02':Object.keys(body.motions)[0];
-    const soul=resources.get('soul'),soulFrames=soul?Math.max(0,...Object.values(soul.motions).map(nativeDuration)):0;
+    const soulFrames=soul?Math.max(0,...Object.values(soul.motions).map(nativeDuration)):0;
     const specialFrames=value.character.deathMotion?nativeDuration(body.motions._soul):0;
-    state.timeline=state.kind==='effect'?[]:(await api('/api/motion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({soulFrames,specialFrames})})).frames;
+    const timeline=state.kind==='effect'?[]:(await api('/api/motion-timeline',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({soulFrames,specialFrames})})).frames;
     if(version!==loading)return;
+    // 遅れて届いた別キャラの時間軸と混ざらないよう、素材と同時に反映する。
+    manifest=value;resources=new Map([body,soul].filter(Boolean).map(p=>[p.key,p]));state.timeline=timeline;
+    state.frame=0;state.resource='body';state.hidden.clear();state.solo=false;
+    state.selected=body.model.parts.find(part=>part.id>=0&&part.imageIndex>=0)?.index??0;if(!body.motions[state.motion])state.motion=body.motions['02']?'02':Object.keys(body.motions)[0];
     if(state.kind==='effect')updateEffectSequence();
     el('title').textContent=value.character.name;document.title=value.character.name+' モーション | KBCS';
     el('resource').innerHTML=[...resources.values()].map(p=>'<option value="'+p.key+'">'+(p.key==='body'?(state.kind==='effect'?'素材':'本体'):'共通の魂')+' / '+p.stem+'</option>').join('');
@@ -171,23 +172,25 @@ async function draw(){
 }
 async function fit(){
   const version=loading,fitRequest=++fitVersion,facing=currentFacing();
-  const p=state.motion==='soul'?resources.get('soul'):resources.get('body');if(!p)return;
-  const key=p.motions[state.motion]?state.motion:Object.keys(p.motions)[0];
-  let packets;
+  const p=resources.get('body');if(!p)return;
+  let packets,offsetX=0,offsetY=0;
   try{
-    packets=await nativePackets(p,key,state.frame,facing);
     if(state.motion==='effect-sequence'&&effectSequence){
       const samples=[];for(let frame=0;frame<effectSequence.duration;frame++)for(const instance of effectSequence.instances(frame)){const values=await nativePackets(p,p.animations[instance.motion].key,instance.frame,facing);samples.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?0:instance.x))})));}packets=samples;
-    }
-    if(state.motion==='sequence'){
+    }else if(state.motion==='sequence'){
       packets=[];for(const frame of [0,11,23]){const step=state.timeline[frame],values=await nativePackets(p,'03',frame,facing);packets.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?step.y:step.x))})));}
       const soul=resources.get('soul');if(soul){const values=await nativePackets(soul,'soul',0,facing);packets.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?-97:138))})));}
+    }else{
+      // 単体表示も描画と同じ配置を使う。共通の魂は地面から離れている。
+      const [instance]=frameInstances();if(!instance)return;
+      packets=await nativePackets(instance.p,instance.key,instance.frame,facing);
+      offsetX=instance.x;offsetY=instance.y;
     }
-  }catch(error){if(version===loading)report(error.message,true);return;}
+  }catch(error){if(version===loading&&fitRequest===fitVersion)report(error.message,true);return;}
   if(version!==loading||fitRequest!==fitVersion)return;const points=packets.flatMap(p=>p.positions);if(!points.length)return;
   let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;for(let i=0;i<points.length;i+=2){minX=Math.min(minX,points[i]);maxX=Math.max(maxX,points[i]);minY=Math.min(minY,points[i+1]);maxY=Math.max(maxY,points[i+1]);}
   state.zoom=Math.max(.1,Math.min(5,el('stage').clientWidth*.65/Math.max(1,maxX-minX),el('stage').clientHeight*.65/Math.max(1,maxY-minY)));
-  state.panX=-(minX+maxX)*state.zoom/2;state.panY=el('stage').clientHeight*(-.18)-(minY+maxY)*state.zoom/2;
+  state.panX=-((minX+maxX)/2+offsetX)*state.zoom;state.panY=el('stage').clientHeight*(-.18)-((minY+maxY)/2+offsetY)*state.zoom;
   el('zoom').value=Math.round(state.zoom*100);el('zoom-label').textContent=Math.round(state.zoom*100)+'%';draw();
 }
 function toggleVisibility(index,visible){for(const id of partIndices(index)){const key=state.resource+':'+id;if(visible)state.hidden.delete(key);else state.hidden.add(key);}renderParts();draw();}

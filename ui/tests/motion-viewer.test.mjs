@@ -20,7 +20,10 @@ test('停止中の選択と全体表示は現在の向き・描画リストを�
     return elements.get(id);
   }
   const el=name=>element('motion-'+name);
-  let screen=[];
+  let screen=[],nextTimeline;
+  const timeline=length=>Array.from({length},(_,at)=>({
+    phase:at<24?0:1,frame:at<24?at:at-24,x:0,y:0,
+  }));
   t.mock.method(NativeWebGLRenderer.prototype,'beginFrame',()=>{screen=[];});
   t.mock.method(NativeWebGLRenderer.prototype,'drawPackets',(_image,packets)=>screen.push(...packets));
   const gl=new Proxy({getShaderParameter:()=>true,getProgramParameter:()=>true},{get:(target,key)=>target[key]??noop});
@@ -35,13 +38,17 @@ test('停止中の選択と全体表示は現在の向き・描画リストを�
       const sample=cases.find(row=>row.stem===(Number(data.id)===42?'042_s':'000_f'));
       let value;
       if(url.startsWith('/api/motion-choices'))value={entries:[]};
-      else if(url==='/api/motion-timeline')value={frames:[]};
+      else if(url==='/api/motion-timeline'){
+        const delayed=nextTimeline;nextTimeline=undefined;
+        value={frames:delayed?await delayed:timeline(25)};
+      }
       else if(url==='/api/motion-pose'){
         const pose=sample.vectors.find(row=>row.frame===0&&!row.loop&&row.facing===data.facing);
         value={frames:Object.fromEntries(data.frames.map(frame=>[frame,pose.packets]))};
       }else value={
         character:{name:sample.stem},files:Object.entries(sample.input).map(([path,text])=>({path,text,size:text.length})),
-        body:{key:'body',stem:sample.stem,image:'body.png',model:'model',cut:'cut',animations:[{key:'02',path:'animation'}]},
+        body:{key:'body',stem:sample.stem,image:'body.png',model:'model',cut:'cut',animations:[{key:'02',path:'animation'},{key:'03',path:'animation'}]},
+        soul:{key:'soul',stem:'test',image:'soul.png',model:'model',cut:'cut',animations:[{key:'soul',path:'animation'}]},
       };
       return {ok:true,json:async()=>value};
     }
@@ -83,4 +90,32 @@ test('停止中の選択と全体表示は現在の向き・描画リストを�
   await rendered();
   assert.ok(!screen.some(packet=>packet.partIndex===1));
   assert.match(details.innerHTML,/非描画/);
+
+  await t.test('キャラ切替後に前のタイムラインが遅れて届いても再生尺を変えない',async()=>{
+    const late=Promise.withResolvers();
+    nextTimeline=late.promise;
+    el('character').value='42';el('character').onchange();
+    await rendered();
+    el('character').value='0';el('character').onchange();
+    await rendered();
+    late.resolve(timeline(35));
+    await rendered();
+    el('clip').value='sequence';el('clip').onchange();
+    await rendered();
+    assert.equal(el('length').textContent,'/ 24F');
+  });
+
+  await t.test('共通の魂の全体表示は地面からの変位を含めて通常と同じ位置に合わせる',async()=>{
+    // 両方に同じ姿勢を渡して、配置に由来するずれだけを検査する。
+    const fitCenter=async key=>{
+      el('clip').value=key;el('clip').onchange();
+      await el('fit').onclick();
+      await rendered();
+      const ys=screen.flatMap(packet=>packet.positions.filter((_,i)=>i%2));
+      assert.ok(ys.length&&Math.min(...ys)>=0&&Math.max(...ys)<=640);
+      return (Math.max(...ys)+Math.min(...ys))/2;
+    };
+    const body=await fitCenter('02'),soul=await fitCenter('soul');
+    assert.ok(Math.abs(body-soul)<1e-6,`本体Y: ${body}, 魂Y: ${soul}`);
+  });
 });
