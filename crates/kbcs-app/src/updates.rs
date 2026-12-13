@@ -32,6 +32,7 @@ struct State {
     app_error: Option<String>,
     job: String,
     message: String,
+    progress: Option<releases::Progress>,
     error: Option<String>,
     app_directory: Option<PathBuf>,
     app_restart_pending: bool,
@@ -44,6 +45,16 @@ pub struct Manager {
     state: Mutex<State>,
     pub busy: AtomicBool,
     startup_claimed: AtomicBool,
+}
+
+impl releases::Reporter for Manager {
+    fn report(&self, message: Option<String>, progress: Option<releases::Progress>) {
+        let mut state = self.state.lock().unwrap();
+        if let Some(message) = message {
+            state.message = message;
+        }
+        state.progress = progress;
+    }
 }
 
 impl Manager {
@@ -174,7 +185,7 @@ impl Manager {
             "data":data,"app":app,"currentVersion":env!("CARGO_PKG_VERSION"),"desktop":desktop,
             "dataError":state.data_error,"appError":state.app_error,
             "githubRetryAt":releases::github_retry_at(),
-            "job":state.job,"message":state.message,"error":state.error})
+            "job":state.job,"message":state.message,"progress":state.progress,"error":state.error})
     }
 
     pub fn claim_startup(&self) -> bool {
@@ -207,6 +218,7 @@ impl Manager {
             let mut state = self.state.lock().unwrap();
             state.job = kind.into();
             state.message = "配布情報の確認".into();
+            state.progress = None;
             state.error = None;
         }
         let manager = self.clone();
@@ -214,6 +226,7 @@ impl Manager {
         std::thread::spawn(move || {
             let result = manager.perform(&kind);
             let mut state = manager.state.lock().unwrap();
+            state.progress = None;
             if let Err(error) = result {
                 state.error = Some(format!("{error:#}"));
             }
@@ -224,9 +237,6 @@ impl Manager {
 
     fn perform(&self, kind: &str) -> Result<()> {
         fs::create_dir_all(&self.root)?;
-        let progress = |message| {
-            self.state.lock().unwrap().message = message;
-        };
         if kind == "data" || kind == "repair" {
             let cached = self.state.lock().unwrap().data.clone();
             let checked_now = cached.is_none();
@@ -234,17 +244,11 @@ impl Manager {
                 Some(data) => data,
                 None => releases::latest_data(&self.region)?,
             };
-            let directory = if kind == "repair" {
-                releases::repair_data(&data, &self.root, &progress)?
-            } else {
-                releases::install_data(&data, &self.root, &progress)?
-            };
+            let repair = kind == "repair";
+            let directory = releases::install_data_with_progress(&data, &self.root, self, repair)?;
             let location = directory.to_str().context("保存先の文字コード不正")?;
-            let report = if kind == "repair" {
-                import::rebuild(location, &self.root, &self.region, progress)
-            } else {
-                import::import(location, &self.root, &self.region, progress)
-            }?;
+            let report =
+                import::import_with_progress(location, &self.root, &self.region, self, repair)?;
             let mut state = self.state.lock().unwrap();
             state.data = Some(data);
             if checked_now {
@@ -265,7 +269,7 @@ impl Manager {
                 releases::app_version(&app.tag_name).is_some_and(|v| v > semver_current()),
                 "KBCSは最新です"
             );
-            let directory = prepare_app(&app, &self.root, &progress)?;
+            let directory = prepare_app(&app, &self.root, self)?;
             let mut state = self.state.lock().unwrap();
             state.app = Some(app);
             state.app_directory = Some(directory);
@@ -332,6 +336,52 @@ fn data_missing(
 }
 
 #[test]
+fn status_reports_real_file_progress_without_replacing_the_message() -> Result<()> {
+    use releases::Reporter;
+    use std::io::Write;
+
+    struct Probe<'a>(&'a Manager, std::cell::RefCell<Vec<Value>>);
+    impl Reporter for Probe<'_> {
+        fn report(&self, message: Option<String>, progress: Option<releases::Progress>) {
+            self.0.report(message, progress);
+            self.1.borrow_mut().push(self.0.status(false));
+        }
+    }
+
+    let root = std::env::temp_dir().join(format!("kbcs-update-progress-{}", std::process::id()));
+    fs::create_dir_all(&root)?;
+    let result = (|| -> Result<()> {
+        let manager = Manager::new(root.clone(), "jp".into());
+        assert_eq!(manager.status(false).get("progress"), Some(&Value::Null));
+        manager.busy.store(true, Ordering::SeqCst);
+        manager.message("ZIP 2/9: Data.zip".into());
+        assert!(manager.status(false)["progress"].is_null());
+        let path = root.join("fixture.zip");
+        let mut zip = zip::ZipWriter::new(fs::File::create(&path)?);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored);
+        for name in ["Data/one", "Data/two"] {
+            zip.start_file(name, options)?;
+            zip.write_all(b"1")?;
+        }
+        zip.finish()?;
+        let events = Probe(&manager, Default::default());
+        releases::extract_with_progress(&path, &root.join("data"), Some("Data"), 2, 128, &events)?;
+        let log = events.1.take();
+        assert_eq!(
+            log[1]["progress"],
+            json!({"phase":"extract","completed":1,"total":2,"unit":"files","name":"Data"})
+        );
+        assert_eq!(log[1]["message"], "ZIP 2/9: Data.zip");
+        assert_eq!(log[1]["busy"], true);
+        assert!(log.last().unwrap()["progress"].is_null());
+        Ok(())
+    })();
+    fs::remove_dir_all(root)?;
+    result
+}
+
+#[test]
 fn missing_manual_release_does_not_trigger_first_run_download() {
     let root = std::env::temp_dir().join(format!("kbcs-missing-{}", std::process::id()));
     let mut metadata = std::collections::BTreeMap::from([
@@ -345,16 +395,24 @@ fn missing_manual_release_does_not_trigger_first_run_download() {
 }
 
 #[cfg(not(target_os = "macos"))]
-fn prepare_app(app: &Release, root: &Path, progress: &impl Fn(String)) -> Result<PathBuf> {
+fn prepare_app(app: &Release, root: &Path, progress: &impl releases::Reporter) -> Result<PathBuf> {
     let _lock = releases::lock(&root.join("download.lock"))?;
     let asset = releases::app_asset(app)?;
-    let archive = releases::download(asset, &root.join("updates/downloads"), progress)?;
+    let archive =
+        releases::download_with_progress(asset, &root.join("updates/downloads"), progress)?;
     let directory = root.join("updates").join(&app.tag_name);
     if directory.exists() {
         fs::remove_dir_all(&directory)?;
     }
     fs::create_dir_all(&directory)?;
-    let files = releases::extract(&archive, &directory, None, 512 * 1024 * 1024, 128, progress)?;
+    let files = releases::extract_with_progress(
+        &archive,
+        &directory,
+        None,
+        512 * 1024 * 1024,
+        128,
+        progress,
+    )?;
     let exe = files
         .keys()
         .find(|path| path.rsplit('/').next() == Some("kbcs.exe"))

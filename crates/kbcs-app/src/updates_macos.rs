@@ -50,9 +50,13 @@ fn verify_bundle(bundle: &Path) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn prepare(app: &Release, root: &Path, progress: &impl Fn(String)) -> Result<PathBuf> {
+pub(super) fn prepare(
+    app: &Release,
+    root: &Path,
+    progress: &impl releases::Reporter,
+) -> Result<PathBuf> {
     let _lock = releases::lock(&root.join("download.lock"))?;
-    let archive = releases::download(
+    let archive = releases::download_with_progress(
         releases::app_asset(app)?,
         &root.join("updates/downloads"),
         progress,
@@ -63,7 +67,7 @@ pub(super) fn prepare(app: &Release, root: &Path, progress: &impl Fn(String)) ->
     }
     fs::create_dir_all(&directory)?;
     // .appの外に検証索引を置き、署名済みバンドルを変更しない。
-    let files = releases::extract(
+    let files = releases::extract_with_progress(
         &archive,
         &directory,
         Some("KBCS.app"),
