@@ -96,7 +96,7 @@ pub(crate) fn import(
     source: &Source,
     dataset: &Dataset,
     connection: &rusqlite::Connection,
-    progress: &(impl Fn(String) + Sync),
+    progress: &(impl crate::releases::Reporter + Sync),
 ) -> Result<()> {
     if !dataset.files.contains_key("Data/bg.csv") {
         return Ok(());
@@ -131,7 +131,7 @@ pub(crate) fn import(
         .filter(|p| p.ends_with(".json"))
         .cloned()
         .collect();
-    source.prefetch(dataset, &definitions, progress)?;
+    source.prefetch_with_progress(dataset, &definitions, progress)?;
     for path in definitions {
         let value = definition(&read_asset(source, dataset, connection, &path)?)?;
         for segment in value["data"].as_array().into_iter().flatten() {
@@ -166,11 +166,11 @@ pub(crate) fn import(
             }
         })
         .collect::<rusqlite::Result<Vec<_>>>()?;
-    source.prefetch(dataset, &pending, progress)?;
+    source.prefetch_with_progress(dataset, &pending, progress)?;
     for path in &pending {
         read_asset(source, dataset, connection, path)?;
     }
-    progress(format!("ステージ背景・城: {}原本を追加", pending.len()));
+    progress.message(format!("ステージ背景・城: {}原本を追加", pending.len()));
     Ok(())
 }
 pub fn cuts(database: &Database, path: &str) -> Result<Vec<[i32; 4]>> {

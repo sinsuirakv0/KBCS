@@ -15,7 +15,7 @@ pub(crate) fn import(
     source: &Source,
     dataset: &Dataset,
     connection: &Connection,
-    progress: &(impl Fn(String) + Sync),
+    progress: &(impl crate::releases::Reporter + Sync),
 ) -> Result<()> {
     let mut statement =
         connection.prepare("SELECT motion_path FROM form UNION SELECT motion_path FROM enemy")?;
@@ -62,7 +62,7 @@ pub(crate) fn import(
             }
         }
     }
-    source.prefetch(
+    source.prefetch_with_progress(
         dataset,
         &downloads.into_iter().collect::<Vec<_>>(),
         progress,
@@ -82,10 +82,10 @@ pub(crate) fn import(
         }
         count += 1;
         if count % 2000 == 0 {
-            progress(format!("モーション素材: {count}"));
+            progress.message(format!("モーション素材: {count}"));
         }
     }
-    progress(format!("モーション素材: {count}定義と参照画像"));
+    progress.message(format!("モーション素材: {count}定義と参照画像"));
     Ok(())
 }
 

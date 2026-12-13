@@ -13,8 +13,11 @@ use std::{
 
 mod delta;
 mod github;
+pub(crate) mod progress;
 use github::list;
 pub use github::github_retry_at;
+use progress::{Meter, Phase};
+pub use progress::{Progress, Reporter};
 
 pub const DATA_REPOSITORY: &str = "sinsuirakv0/KBC-rakv0-assets";
 pub const APP_REPOSITORY: &str = "sinsuirakv0/KBCS";
@@ -351,6 +354,14 @@ fn file_hash(path: &Path) -> Result<(u64, String)> {
 }
 
 pub fn download(asset: &Asset, directory: &Path, progress: &impl Fn(String)) -> Result<PathBuf> {
+    download_with_progress(asset, directory, progress)
+}
+
+pub fn download_with_progress(
+    asset: &Asset,
+    directory: &Path,
+    progress: &impl Reporter,
+) -> Result<PathBuf> {
     download_with_agent(
         asset,
         directory,
@@ -383,19 +394,20 @@ fn retryable(error: &ureq::Error) -> bool {
 fn download_with_agent(
     asset: &Asset,
     directory: &Path,
-    progress: &impl Fn(String),
+    progress: &impl Reporter,
     agent: &ureq::Agent,
 ) -> Result<PathBuf> {
     let sha = digest(asset)?;
     fs::create_dir_all(directory)?;
     let path = directory.join(format!("{sha}.zip"));
     if file_hash(&path).is_ok_and(|(size, value)| size == asset.size && value == sha) {
-        progress(format!("取得済み: {}", asset.name));
+        progress.message(format!("取得済み: {}", asset.name));
         return Ok(path);
     }
     let temporary = path.with_extension("part");
     for attempt in 1..=3 {
         let result = (|| -> Result<()> {
+            let meter = Meter::start(progress, Phase::Download(&asset.name), asset.size);
             let mut response = github::asset(agent, &asset.browser_download_url)?;
             let mut reader = response.body_mut().as_reader();
             let mut file = File::create(&temporary)?;
@@ -421,15 +433,21 @@ fn download_with_agent(
                 file.write_all(&buffer[..length])?;
                 hasher.update(&buffer[..length]);
                 if reported.elapsed() >= Duration::from_millis(250) {
-                    progress(format!(
-                        "ダウンロード: {} / {:.1} / {:.1} MB",
-                        asset.name,
-                        received as f64 / 1048576.,
-                        asset.size as f64 / 1048576.
-                    ));
+                    meter.record(
+                        received,
+                        Some(format!(
+                            "ダウンロード: {} / {:.1} / {:.1} MB",
+                            asset.name,
+                            received as f64 / 1048576.,
+                            asset.size as f64 / 1048576.
+                        )),
+                    );
                     reported = std::time::Instant::now();
+                } else if received == length as u64 || received == asset.size {
+                    meter.record(received, None);
                 }
             }
+            drop(meter);
             ensure!(
                 received == asset.size && format!("{:x}", hasher.finalize()) == sha,
                 "ダウンロードのサイズ・SHA-256不一致: {}",
@@ -452,7 +470,7 @@ fn download_with_agent(
                         )
                     });
                 }
-                progress(format!(
+                progress.message(format!(
                     "通信を再試行します（{}/3回）: {} / {error}",
                     attempt + 1,
                     asset.name
@@ -495,10 +513,34 @@ pub fn extract(
     max_files: usize,
     progress: &impl Fn(String),
 ) -> Result<BTreeMap<String, Descriptor>> {
+    extract_with_progress(path, target, folder, max_bytes, max_files, progress)
+}
+
+pub fn extract_with_progress(
+    path: &Path,
+    target: &Path,
+    folder: Option<&str>,
+    max_bytes: u64,
+    max_files: usize,
+    progress: &impl Reporter,
+) -> Result<BTreeMap<String, Descriptor>> {
     let mut zip = zip::ZipArchive::new(File::open(path)?)?;
     ensure!(
         zip.len() <= max_files.saturating_mul(2).max(64),
         "ZIPの項目数が多すぎます"
+    );
+    // zip.len() はディレクトリを含み、max_files は本体ZIPでは単なる上限。
+    // 展開と同じ is_dir 判定を中央索引だけで行い、読めなければ総数を示さない。
+    let count = (0..zip.len())
+        .try_fold(0usize, |n, index| {
+            Some(n + usize::from(!zip.by_index_data(index).ok()?.is_dir()))
+        })
+        .filter(|n| *n <= max_files)
+        .unwrap_or(0);
+    let meter = Meter::start(
+        progress,
+        Phase::Extract(folder.unwrap_or("KBCS")),
+        count as u64,
     );
     let mut files = BTreeMap::new();
     let mut names = BTreeSet::new();
@@ -572,11 +614,16 @@ pub fn extract(
             },
         );
         if files.len() % 1000 == 0 {
-            progress(format!(
-                "展開: {} / {}ファイル",
-                folder.unwrap_or("KBCS"),
-                files.len()
-            ));
+            meter.record(
+                files.len() as u64,
+                Some(format!(
+                    "展開: {} / {}ファイル",
+                    folder.unwrap_or("KBCS"),
+                    files.len()
+                )),
+            );
+        } else if files.len() <= 100 || files.len().is_multiple_of(100) || files.len() == count {
+            meter.record(files.len() as u64, None);
         }
     }
     Ok(files)
@@ -587,19 +634,19 @@ pub fn install_data(
     root: &Path,
     progress: &(impl Fn(String) + Sync),
 ) -> Result<PathBuf> {
-    install_data_mode(data, root, progress, false)
+    install_data_with_progress(data, root, progress, false)
 }
 pub fn repair_data(
     data: &DataRelease,
     root: &Path,
     progress: &(impl Fn(String) + Sync),
 ) -> Result<PathBuf> {
-    install_data_mode(data, root, progress, true)
+    install_data_with_progress(data, root, progress, true)
 }
-fn install_data_mode(
+pub fn install_data_with_progress(
     data: &DataRelease,
     root: &Path,
-    progress: &(impl Fn(String) + Sync),
+    progress: &(impl Reporter + Sync),
     force: bool,
 ) -> Result<PathBuf> {
     validate_manifest(
@@ -624,7 +671,7 @@ fn install_data_mode(
         if complete {
             return Ok(destination);
         }
-        progress("不足・破損した原本を再取得します".into());
+        progress.message("不足・破損した原本を再取得します".into());
     }
     let unpacked = data
         .manifest
@@ -654,7 +701,7 @@ fn install_data_mode(
     }
     fs::create_dir(&pending)?;
     let reusable = (!force)
-        .then(|| delta::Base::open(&directory, &data.manifest, progress))
+        .then(|| delta::Base::open(&directory, &data.manifest, &|text| progress.message(text)))
         .flatten();
     let downloads = root.join("updates/downloads");
     let result = (|| -> Result<()> {
@@ -667,7 +714,7 @@ fn install_data_mode(
                 files.extend(reconstructed);
                 continue;
             }
-            progress(format!(
+            progress.message(format!(
                 "ZIP {}/{}: {}",
                 position + 1,
                 data.manifest.archives.len(),
@@ -729,10 +776,10 @@ fn install_archive(
     folder: &str,
     pending: &Path,
     downloads: &Path,
-    progress: &impl Fn(String),
+    progress: &impl Reporter,
 ) -> Result<BTreeMap<String, Descriptor>> {
-    let path = download(archive_asset(release, archive)?, downloads, progress)?;
-    let extracted = extract(
+    let path = download_with_progress(archive_asset(release, archive)?, downloads, progress)?;
+    let extracted = extract_with_progress(
         &path,
         pending,
         Some(folder),
@@ -847,6 +894,32 @@ mod tests {
         );
     }
 
+    #[derive(Default)]
+    struct Events(std::cell::RefCell<Vec<(Option<String>, serde_json::Value)>>);
+
+    impl Reporter for Events {
+        fn report(&self, message: Option<String>, progress: Option<Progress>) {
+            self.0
+                .borrow_mut()
+                .push((message, serde_json::json!(progress)));
+        }
+    }
+
+    #[test]
+    fn progress_rejects_missing_or_unsafe_totals_and_overruns() {
+        let events = Events::default();
+        for total in [0, 1 << 53, u64::MAX] {
+            Meter::start(&events, Phase::Source, total).record(1, None);
+        }
+        assert!(events.0.take().iter().all(|(_, p)| p.is_null()));
+        let phase = Meter::start(&events, Phase::Unit, 1);
+        phase.record(2, Some("未確定".into()));
+        assert_eq!(
+            events.0.borrow()[1],
+            (Some("未確定".into()), serde_json::Value::Null)
+        );
+    }
+
     fn serve_body(bytes: Vec<u8>) -> Result<(String, std::thread::JoinHandle<()>)> {
         let size = bytes.len();
         serve_responses(size, vec![(bytes, Duration::ZERO)])
@@ -926,20 +999,28 @@ mod tests {
                 browser_download_url: url,
                 digest: Some(format!("sha256:{}", hash(&bytes))),
             };
-            let retries = std::cell::Cell::new(0);
-            let path = download_with_agent(
-                &asset,
-                &root,
-                &|message| {
-                    if message.starts_with("通信を再試行") {
-                        retries.set(retries.get() + 1);
-                    }
-                },
-                &agent(Duration::from_secs(5)),
-            )?;
+            let events = Events::default();
+            let path = download_with_agent(&asset, &root, &events, &agent(Duration::from_secs(5)))?;
             worker.join().unwrap();
             assert_eq!(fs::read(&path)?, bytes);
-            assert_eq!(retries.get(), 1);
+            let log = events.0.take();
+            let retry = log
+                .iter()
+                .enumerate()
+                .filter(|(_, (m, _))| m.as_ref().is_some_and(|m| m.starts_with("通信を再試行")))
+                .map(|(index, _)| index)
+                .collect::<Vec<_>>();
+            assert_eq!(retry.len(), 1);
+            let retry = retry[0];
+            assert!(log[retry - 1].1.is_null() && log[retry].1.is_null());
+            assert_eq!(
+                log[0].1,
+                serde_json::json!({"phase":"download","completed":0,
+                "total":65536,"unit":"bytes","name":"slow.zip"})
+            );
+            assert_eq!(log[retry + 1].1, log[0].1);
+            assert_eq!(log[log.len() - 2].1["completed"], bytes.len());
+            assert!(log.last().unwrap().1.is_null());
             fs::remove_file(&path)?;
 
             let (url, worker) = serve_responses(bytes.len(), vec![(vec![42], Duration::ZERO); 3])?;
@@ -947,10 +1028,11 @@ mod tests {
                 browser_download_url: url,
                 ..asset
             };
-            let error = download_with_agent(&asset, &root, &|_| {}, &agent(Duration::from_secs(5)))
+            let error = download_with_agent(&asset, &root, &events, &agent(Duration::from_secs(5)))
                 .unwrap_err();
             worker.join().unwrap();
             assert!(error.to_string().contains("3/3回"));
+            assert!(events.0.borrow().last().unwrap().1.is_null());
             assert!(!path.exists());
             assert!(!path.with_extension("part").exists());
             Ok(())
@@ -977,7 +1059,15 @@ mod tests {
             worker.join().unwrap();
             assert_eq!(fs::read(&path)?, bytes);
             asset.browser_download_url = "http://127.0.0.1:1/offline".into();
-            assert_eq!(download(&asset, &root, &|_| {})?, path);
+            let cache = Events::default();
+            assert_eq!(download_with_progress(&asset, &root, &cache)?, path);
+            assert_eq!(
+                cache.0.take(),
+                vec![(
+                    Some("取得済み: fixture.zip".into()),
+                    serde_json::Value::Null
+                )]
+            );
             let (url, worker) = serve_body(vec![7; bytes.len()])?;
             asset.browser_download_url = url;
             fs::write(&path, b"corrupt cache")?;
@@ -1034,6 +1124,7 @@ mod tests {
         let result = (|| -> Result<()> {
             let path = root.join("fixture.zip");
             let mut writer = zip::ZipWriter::new(File::create(&path)?);
+            writer.add_directory("Data/", zip::write::SimpleFileOptions::default())?;
             writer.start_file(
                 "Data/value.csv",
                 zip::write::SimpleFileOptions::default().unix_permissions(0o755),
@@ -1042,6 +1133,21 @@ mod tests {
             writer.finish()?;
             let files = extract(&path, &root.join("good"), Some("Data"), 5, 1, &|_| {})?;
             assert_eq!(files["Data/value.csv"].sha256, hash(b"1,2,3"));
+            // ディレクトリ込み2項目、許可上限128、実際のファイルは1つ。
+            let events = Events::default();
+            extract_with_progress(&path, &root.join("measured"), None, 5, 128, &events)?;
+            let log = events.0.take();
+            assert_eq!(
+                log[0].1,
+                serde_json::json!({"phase":"extract","unit":"files",
+                "completed":0,"total":1,"name":"KBCS"})
+            );
+            assert_eq!(log[1].1["completed"], 1);
+            assert!(log.last().unwrap().1.is_null());
+            assert!(
+                extract_with_progress(&path, &root.join("partial"), None, 4, 128, &events).is_err()
+            );
+            assert!(events.0.borrow().last().unwrap().1.is_null());
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;

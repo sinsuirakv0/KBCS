@@ -22,7 +22,7 @@ pub(crate) fn import(
     source: &Source,
     dataset: &Dataset,
     connection: &Connection,
-    progress: &(impl Fn(String) + Sync),
+    progress: &(impl crate::releases::Reporter + Sync),
 ) -> Result<()> {
     // 定義は全て保存。対応が未確認の画像へ勝手に結合しない。
     let stored: BTreeSet<String> = connection
@@ -38,7 +38,7 @@ pub(crate) fn import(
         })
         .cloned()
         .collect();
-    source.prefetch(dataset, &pending, progress)?;
+    source.prefetch_with_progress(dataset, &pending, progress)?;
     for path in &pending {
         read_asset(source, dataset, connection, path)?;
     }
@@ -47,7 +47,7 @@ pub(crate) fn import(
         .iter()
         .filter_map(|e| e["image"].as_str().map(str::to_owned))
         .collect();
-    source.prefetch(
+    source.prefetch_with_progress(
         dataset,
         &images.iter().cloned().collect::<Vec<_>>(),
         progress,
@@ -61,7 +61,7 @@ pub(crate) fn import(
     if dataset.files.contains_key("Data/param.tsv") {
         read_asset(source, dataset, connection, "Data/param.tsv")?;
     }
-    progress(format!(
+    progress.message(format!(
         "その他モーション: {}モデル / {}画像",
         entries.len(),
         images.len()

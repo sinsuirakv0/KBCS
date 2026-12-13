@@ -665,6 +665,84 @@ fn integrated_fixture() -> Result<Fixture> {
 }
 
 #[test]
+fn managed_update_counts_checked_files_and_finished_units_per_batch() -> Result<()> {
+    use kbcs_data::{releases, source::Descriptor};
+
+    #[derive(Default)]
+    struct Events(std::sync::Mutex<Vec<(Option<String>, Value)>>);
+
+    impl releases::Reporter for Events {
+        fn report(&self, message: Option<String>, progress: Option<releases::Progress>) {
+            self.0.lock().unwrap().push((message, json!(progress)));
+        }
+    }
+
+    let temporary = integrated_fixture()?;
+    let root = temporary.0.join("data");
+    let managed = root.join("assets/releases/integrated-jp-fixture");
+    fs::create_dir_all(managed.parent().unwrap())?;
+    fs::rename(temporary.0.join("integrated"), &managed)?;
+    let mut installed = releases::installed(&managed)?;
+    // 8並列で複数回の進捗通知を通す。原本の選別前の総件数は使わない。
+    for id in 0..205 {
+        let path = format!("Data/check{id}.txt");
+        let bytes = path.as_bytes();
+        write(&managed, &path, bytes)?;
+        installed.files.insert(
+            path.clone(),
+            Descriptor {
+                size: bytes.len() as u64,
+                sha256: hash(bytes),
+                path,
+                source_kind: "integrated".into(),
+            },
+        );
+    }
+    write(&managed, "release.json", &serde_json::to_vec(&installed)?)?;
+    let events = Events::default();
+    let run = |repair| {
+        import::import_with_progress(managed.to_str().unwrap(), &root, "jp", &events, repair)
+    };
+    let report = run(false)?;
+    let log = events.0.lock().unwrap().drain(..).collect::<Vec<_>>();
+    assert!(log.last().unwrap().1.is_null());
+    let mut largest = 0;
+    let mut units = 0;
+    for batch in log.split(|(_, p)| p.is_null()).filter(|b| !b.is_empty()) {
+        let start = &batch[0].1;
+        let total = start["total"].as_u64().unwrap();
+        assert_eq!(start["completed"], 0);
+        assert_eq!(batch.last().unwrap().1["completed"], total);
+        assert!(
+            batch
+                .windows(2)
+                .all(|pair| pair[0].1["completed"].as_u64().unwrap()
+                    < pair[1].1["completed"].as_u64().unwrap())
+        );
+        if start["phase"] == "source" {
+            assert_eq!(start["unit"], "files");
+            largest = largest.max(total);
+        } else {
+            assert_eq!(start["phase"], "unit");
+            assert_eq!(start["unit"], "units");
+            units += total;
+        }
+    }
+    assert!(largest >= 205);
+    assert_eq!(units, report.units as u64);
+    assert!(
+        log.iter()
+            .any(|(m, _)| m.as_deref() == Some("キャラ取り込み: 1/1"))
+    );
+    run(false)?;
+    assert!(events.0.lock().unwrap().drain(..).all(|(_, p)| p.is_null()));
+    write(&managed, "Data/check0.txt", b"broken")?;
+    assert!(run(true).is_err());
+    assert!(events.0.lock().unwrap().last().unwrap().1.is_null());
+    Ok(())
+}
+
+#[test]
 fn integrated_layout_uses_raw_names_without_git() -> Result<()> {
     let temporary = integrated_fixture()?;
     let root = temporary.0.join("data");

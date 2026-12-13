@@ -1,6 +1,10 @@
 use crate::{
     IMPORTER_VERSION,
     model::{Attack, Form, Property, animation_length, numeric_rows, required},
+    releases::{
+        Reporter,
+        progress::{Meter, Phase},
+    },
     source::{Dataset, Source, hash},
     store::{self, Database},
 };
@@ -134,7 +138,7 @@ pub fn import(
     region: &str,
     progress: impl Fn(String) + Sync,
 ) -> Result<ImportReport> {
-    run_import(location, root, region, progress, false)
+    import_with_progress(location, root, region, &progress, false)
 }
 
 pub fn rebuild(
@@ -143,13 +147,14 @@ pub fn rebuild(
     region: &str,
     progress: impl Fn(String) + Sync,
 ) -> Result<ImportReport> {
-    run_import(location, root, region, progress, true)
+    import_with_progress(location, root, region, &progress, true)
 }
-fn run_import(
+
+pub fn import_with_progress(
     location: &str,
     root: &Path,
     region: &str,
-    progress: impl Fn(String) + Sync,
+    progress: &(impl Reporter + Sync),
     rebuild: bool,
 ) -> Result<ImportReport> {
     fs::create_dir_all(root.join("official"))?;
@@ -157,11 +162,11 @@ fn run_import(
     let mut lock_file = crate::releases::lock(&lock_path)?;
     lock_file.set_len(0)?;
     writeln!(lock_file, "{}", std::process::id())?;
-    progress("データソース・採用元の検証".into());
+    progress.message("データソース・採用元の検証".into());
     let integrated;
     let location = if location == crate::DEFAULT_SOURCE {
         let release = crate::releases::latest_data(region)?;
-        integrated = crate::releases::install_data(&release, root, &progress)?;
+        integrated = crate::releases::install_data_with_progress(&release, root, progress, false)?;
         integrated.to_str().context("原本保存先の文字コード不正")?
     } else {
         location
@@ -214,10 +219,10 @@ fn run_import(
                     .is_some_and(|v| v == IMPORTER_VERSION),
                 "保存済みDBの変換器版が不一致です"
             );
-            progress("データは最新です。保存済みデータを再利用します".into());
+            progress.message("データは最新です。保存済みデータを再利用します".into());
         } else {
             if dataset.characters.is_empty() {
-                dataset.characters = source.integrated_characters(&dataset.files)?;
+                dataset.characters = source.integrated_characters(&dataset.files, progress)?;
             }
             let previous_size = store::current_path(root, region)
                 .ok()
@@ -232,7 +237,7 @@ fn run_import(
             connection.execute_batch("PRAGMA cache_size=-32768")?;
             let transaction = connection.transaction()?;
             let mut count = 0;
-            build(&source, &dataset, &transaction, &progress, &mut count)?;
+            build(&source, &dataset, &transaction, progress, &mut count)?;
             transaction.commit()?;
             store::validate(&connection)?;
             connection.close().map_err(|(_, error)| error)?;
@@ -258,7 +263,7 @@ fn run_import(
         file.sync_all()?;
         drop(file);
         fs::rename(&pointer, root.join("current.json"))?;
-        progress(format!("完了: {units}キャラ / {forms}形態"));
+        progress.message(format!("完了: {units}キャラ / {forms}形態"));
         Ok(ImportReport {
             region: region.into(),
             version: header.version_name.clone(),
@@ -328,7 +333,7 @@ fn build(
     source: &Source,
     dataset: &Dataset,
     connection: &Connection,
-    progress: &(impl Fn(String) + Sync),
+    progress: &(impl Reporter + Sync),
     form_count: &mut usize,
 ) -> Result<()> {
     if dataset.release.is_some() {
@@ -338,7 +343,7 @@ fn build(
             .filter(|path| path.starts_with("Data/") || path.starts_with("res/"))
             .cloned()
             .collect::<Vec<_>>();
-        source.prefetch(dataset, &paths, progress)?;
+        source.prefetch_with_progress(dataset, &paths, progress)?;
     }
     let header = &dataset.current.header;
     let region = &header.source_region;
@@ -421,6 +426,7 @@ fn build(
             read_asset(source, dataset, connection, path)?;
         }
     }
+    let units = Meter::start(progress, Phase::Unit, dataset.characters.len() as u64);
     for (position, unit) in dataset.characters.iter().enumerate() {
         let id: u32 = unit.id.parse()?;
         ensure!(
@@ -569,19 +575,22 @@ fn build(
             store::insert_form(connection, &form, &unit.aliases.join(" "))?;
             *form_count += 1;
         }
-        if position % 50 == 0 {
-            progress(format!(
+        let message = (position % 50 == 0).then(|| {
+            format!(
                 "キャラ取り込み: {}/{}",
                 position + 1,
                 dataset.characters.len()
-            ));
-        }
+            )
+        });
+        units.record((position + 1) as u64, message);
     }
+    drop(units);
     connection.execute("UPDATE unit SET is_spirit=1 WHERE (region,id) IN (SELECT region,value FROM property_parameter WHERE key='spirit' AND position=0)", [])?;
     crate::talents::import(connection, region)?;
-    crate::progression::import(source, dataset, connection, progress)?;
+    let message = |text| progress.message(text);
+    crate::progression::import(source, dataset, connection, &message)?;
     crate::combos::import(source, dataset, connection)?;
-    crate::enemies::import(source, dataset, connection, progress)?;
+    crate::enemies::import(source, dataset, connection, &message)?;
     crate::stages::import(source, dataset, connection, progress)?;
     crate::motions::import(source, dataset, connection, progress)?;
     crate::effects::import(source, dataset, connection, progress)?;

@@ -152,18 +152,18 @@ impl Base {
         target: &Archive,
         pending: &Path,
         downloads: &Path,
-        progress: &impl Fn(String),
+        progress: &impl Reporter,
     ) -> Result<Option<BTreeMap<String, Descriptor>>> {
         let Some(plan) = self.folder_plan(&data.manifest, folder, target) else {
             return Ok(None);
         };
         let files = if let Some(archive) = plan.archive {
-            progress(format!("差分ZIP: {}", archive.file));
+            progress.message(format!("差分ZIP: {}", archive.file));
             install_archive(&data.release, archive, folder, pending, downloads, progress)?
         } else {
             BTreeMap::new()
         };
-        progress(format!("保存済み原本を再利用: {folder}"));
+        progress.message(format!("保存済み原本を再利用: {folder}"));
         let result = self
             .reuse_files(&format!("{folder}/"), pending, files, plan.removed)
             .and_then(|files| {
@@ -173,7 +173,7 @@ impl Base {
         match result {
             Ok(files) => Ok(Some(files)),
             Err(error) => {
-                progress(format!(
+                progress.message(format!(
                     "差分を適用できないため完全ZIPを使用: {folder} ({error})"
                 ));
                 let directory = pending.join(folder);

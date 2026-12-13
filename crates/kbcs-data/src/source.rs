@@ -1,3 +1,7 @@
+use crate::releases::{
+    Reporter,
+    progress::{Meter, Phase},
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use sha2::{Digest, Sha256};
@@ -528,14 +532,24 @@ impl Source {
         paths: &[String],
         progress: &(impl Fn(String) + Sync),
     ) -> Result<()> {
-        self.prefetch_files(&dataset.files, paths, progress)
+        self.prefetch_with_progress(dataset, paths, progress)
+    }
+
+    pub(crate) fn prefetch_with_progress(
+        &self,
+        dataset: &Dataset,
+        paths: &[String],
+        progress: &(impl Reporter + Sync),
+    ) -> Result<()> {
+        self.prefetch_files(&dataset.files, paths, progress, true)
     }
 
     fn prefetch_files(
         &self,
         files: &BTreeMap<String, Descriptor>,
         paths: &[String],
-        progress: &(impl Fn(String) + Sync),
+        progress: &(impl Reporter + Sync),
+        announce: bool,
     ) -> Result<()> {
         let paths = if let Some(memory) = &self.prefetched {
             let memory = memory
@@ -564,7 +578,10 @@ impl Source {
             return Ok(());
         };
         let next = AtomicUsize::new(0);
-        let complete = AtomicUsize::new(0);
+        // 各バッチで実際に選んだ原本だけを数える。転送・検証は並列のまま、
+        // 完了数の採番と通知だけを直列にして遅れたworkerで表示を戻さない。
+        let meter = Meter::start(progress, Phase::Source, paths.len() as u64);
+        let complete = Mutex::new(0usize);
         let failed = AtomicBool::new(false);
         std::thread::scope(|scope| {
             let workers: Vec<_> = (0..8.min(paths.len()))
@@ -582,13 +599,29 @@ impl Source {
                                 .get(*path)
                                 .context("取得対象が索引にありません")
                                 .and_then(|descriptor| self.checked_named(descriptor, path));
-                            if let Err(error) = result {
+                            // 通知ロックを待つ前に、新しい取得の開始を止める。
+                            if result.is_err() {
                                 failed.store(true, Ordering::Relaxed);
+                            }
+                            let mut count = complete
+                                .lock()
+                                .map_err(|_| anyhow::anyhow!("原本準備のロック失敗"))?;
+                            if let Err(error) = result {
+                                progress.report(None, None);
                                 return Err(error);
                             }
-                            let count = complete.fetch_add(1, Ordering::Relaxed) + 1;
-                            if count.is_multiple_of(200) || count == paths.len() {
-                                progress(format!("原本を準備: {count}/{}", paths.len()));
+                            if failed.load(Ordering::Relaxed) {
+                                break;
+                            }
+                            *count += 1;
+                            if count.is_multiple_of(200) || *count == paths.len() {
+                                meter.record(
+                                    *count as u64,
+                                    announce
+                                        .then(|| format!("原本を準備: {count}/{}", paths.len())),
+                                );
+                            } else if *count == 1 || count.is_multiple_of(20) {
+                                meter.record(*count as u64, None);
                             }
                         }
                         Ok(())
@@ -715,6 +748,7 @@ impl Source {
     pub(crate) fn integrated_characters(
         &self,
         files: &BTreeMap<String, Descriptor>,
+        progress: &(impl Reporter + Sync),
     ) -> Result<Vec<Character>> {
         let paths = files
             .keys()
@@ -724,7 +758,8 @@ impl Source {
             })
             .cloned()
             .collect::<Vec<_>>();
-        self.prefetch_files(files, &paths, &|_| {})?;
+        // キャラ索引の先読みは従来の文言を保ち、実件数だけを通知する。
+        self.prefetch_files(files, &paths, progress, false)?;
         let mut characters = Vec::new();
         for path in files.keys() {
             let Some(id) = path
@@ -790,7 +825,7 @@ impl Source {
             ensure!(logical == &descriptor.path, "統合データのパスが不一致です");
         }
         let characters = if include_characters {
-            self.integrated_characters(&installed.files)?
+            self.integrated_characters(&installed.files, &|_| {})?
         } else {
             Vec::new()
         };

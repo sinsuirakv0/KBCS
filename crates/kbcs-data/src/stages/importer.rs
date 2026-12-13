@@ -116,7 +116,7 @@ pub(crate) fn import(
     source: &Source,
     dataset: &Dataset,
     connection: &Connection,
-    progress: &(impl Fn(String) + Sync),
+    progress: &(impl crate::releases::Reporter + Sync),
 ) -> Result<()> {
     if !dataset
         .files
@@ -127,7 +127,7 @@ pub(crate) fn import(
     }
     let region = &dataset.current.header.source_region;
     let load = |path: &str| read_asset(source, dataset, connection, path);
-    source.prefetch(
+    source.prefetch_with_progress(
         dataset,
         &dataset
             .files
@@ -205,7 +205,7 @@ pub(crate) fn import(
             },
         );
     }
-    progress(format!("戦闘定義: {}件", definitions.len()));
+    progress.message(format!("戦闘定義: {}件", definitions.len()));
     let names: BTreeMap<i64, String> = csv_rows(&load("res/Map_Name.csv")?)?
         .into_iter()
         .filter_map(|r| Some((r.first()?.parse().ok()?, plain_text(r.get(1)?))))
@@ -526,7 +526,7 @@ pub(crate) fn import(
         }
     }
     crate::stage_materials::import(source, dataset, connection)?;
-    progress(format!(
+    progress.message(format!(
         "ステージ: {}マップ / {total}面 / {}戦闘定義",
         plans.len(),
         definitions.len()
