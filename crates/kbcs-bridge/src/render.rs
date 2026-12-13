@@ -665,9 +665,18 @@ impl Model {
         let cut_count = cuts.len() as i32;
         let invalid = |cut| cut < 0 || cut >= cut_count;
         let retains_geometry = parts.iter().any(|part| part.cells[1] >= 0 && invalid(part.cells[2]))
-            || tracks.iter().filter(|track| track.property == 2).any(|track| {
-                let first = track.first as usize;
-                keys[first..first + track.count as usize].iter().any(|key| invalid(key.value))
+            || tracks.iter().any(|track| match track.property {
+                // 非描画グループも、IDが切り替わると元のcutを参照する。
+                1 => track.count > 0 && parts.get(track.part as usize)
+                    .is_some_and(|part| invalid(part.cells[2])),
+                2 => {
+                    let first = track.first as usize;
+                    let rows = &keys[first..first + track.count as usize];
+                    // 3点以上のラグランジュ補間はキーの値域を超え得る。
+                    rows.iter().any(|key| invalid(key.value))
+                        || rows.windows(3).any(|run| run[0].easing == 3 && run[1].easing == 3)
+                }
+                _ => false,
             });
         Ok(Self {
             parts,
@@ -947,6 +956,39 @@ fn invalid_cut_keeps_parent_geometry_for_draw_and_configuration_point() {
     assert_eq!(packets.len(), 1);
     assert_eq!((packets[0].part, packets[0].points[0]), (2, 7));
     assert_eq!(model.native_point(1, 0).unwrap(), [7, 0]);
+}
+
+#[test]
+fn interpolated_invalid_cut_keeps_geometry_until_a_valid_cut_returns() {
+    // キーのcutはすべて0〜2だが、補間すると2〜4Fだけ3になる。
+    let model = Model::parse(
+        "[imgcut]\n0\nimage\n3\n0,0,10,10\n10,0,10,10\n20,0,10,10",
+        "[mamodel]\n3\n3\n-1,-1,-1,0,0,0,0,0,100,100,0,255,0\n0,0,0,1,0,0,0,0,100,100,0,255,0\n1,0,0,2,2,0,0,0,100,100,0,255,0\n100,360,255\n1\n2,0,0,0,0,0",
+        Some("[maanim]\n0\n2\n1,2,1\n3\n0,0,3\n1,2,3\n5,2,1\n1,4,1\n2\n0,5,1\n2,30,1"),
+    ).unwrap();
+    for (frame, count, x) in [(1, 2, 7), (2, 1, 7), (3, 1, 7), (4, 1, 7), (5, 2, 32)] {
+        let packets = model.pose(frame, false, false, 1).unwrap();
+        assert_eq!(packets.len(), count, "{frame}F");
+        let child = packets.last().unwrap();
+        assert_eq!((child.part, child.points[0]), (2, x), "{frame}F");
+        assert_eq!(model.native_point(frame, 0).unwrap(), [x, 0], "{frame}F");
+    }
+}
+
+#[test]
+fn selecting_an_atlas_on_a_group_with_no_cut_keeps_previous_geometry() {
+    // 非描画グループの間はcut=-1でも親の行列を更新する。ID切替後は前の行列を使う。
+    let model = Model::parse(
+        "[imgcut]\n0\nimage\n1\n0,0,10,10",
+        "[mamodel]\n3\n3\n-1,-1,-1,0,0,0,0,0,100,100,0,255,0\n0,-1,-1,1,0,0,0,0,100,100,0,255,0\n1,0,0,2,2,0,0,0,100,100,0,255,0\n100,360,255\n1\n2,0,0,0,0,0",
+        Some("[maanim]\n0\n2\n1,1,1\n3\n0,-1,1\n1,0,1\n2,-1,1\n1,4,1\n2\n0,5,1\n1,30,1"),
+    ).unwrap();
+    for (frame, x) in [(0, 7), (1, 7), (2, 32)] {
+        let packets = model.pose(frame, false, false, 1).unwrap();
+        assert_eq!(packets.len(), 1);
+        assert_eq!((packets[0].part, packets[0].points[0]), (2, x), "{frame}F");
+        assert_eq!(model.native_point(frame, 0).unwrap(), [x, 0], "{frame}F");
+    }
 }
 
 unsafe extern "C" {
