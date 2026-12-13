@@ -1,0 +1,8 @@
+.startup-wordmark{position:absolute;inset:0;pointer-events:none;color:#fff}
+.startup-wordmark>canvas,.startup-wordmark>.startup-wordmark-original{position:absolute;display:block;max-width:none;max-height:none}
+.startup-wordmark>.startup-wordmark-original{inset:0;width:100%;height:100%;object-fit:contain}
+.startup-wordmark:not(.is-complete)>canvas:not(.startup-wordmark-animation){visibility:hidden}
+.startup-wordmark-lower{transition:opacity .18s ease-out}
+.is-landing .startup-wordmark-lower{opacity:0}
+.startup-wordmark.is-reduced .startup-wordmark-lower{transition:none}
+@media(prefers-reduced-motion:reduce){.startup-wordmark-lower{transition:none}}
