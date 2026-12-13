@@ -49,15 +49,43 @@ function photo(ctx,layer,box,radius=0){
   return true;
 }
 
+// 各タイルを小数倍率へ個別に投影すると、共有辺の被覆率が別々に合成されて
+// 下地が透ける。原寸で繋いだ後にだけ拡縮する。縮尺・入力のたびに面を溜めない。
+const woodLayers=new WeakMap();
+function woodSurface(sheet,slot,width,height,draw){
+  if(!Number.isSafeInteger(width)||!Number.isSafeInteger(height)||width<1||height<1||
+     width>8192||height>2048||width*height>6000000)throw Error('木目の描画範囲が不正です。');
+  let cache=woodLayers.get(sheet);
+  if(!cache){cache=new Map();woodLayers.set(sheet,cache);}
+  let surface=cache.get(slot);
+  if(surface?.width===width&&surface.height===height)return surface;
+  cache.delete(slot);
+  if(!surface)surface=document.createElement('canvas');
+  surface.width=width;surface.height=height;
+  const paint=surface.getContext('2d');
+  if(!paint)throw Error('木目の描画面を作成できません。');
+  draw(paint);
+  cache.set(slot,surface);
+  return surface;
+}
+
 // 008d4c04。背景の原点だけは中央の縦シフトを相殺し、1pxずつ重ねて敷く。
 function background(ctx,art,geo,layer){
   const {left,contentWidth,height,black}=geo;
   if(art){
     const {width:w,height:h}=verifyCut(art.club.image,art.club.cuts[1]);
     if(w<2||h<2)throw Error('背景タイルの大きさが不正です。');
-    for(let x=0;x<contentWidth;x+=w-1){
-      for(let y=0;y<height;y+=h-1)sprite(ctx,art.club,1,left+x,black+y);
-    }
+    const dx=w-1,dy=h-1;
+    // 原画の位相を変えず、枠の直下にだけ同じ繰り返しを続ける。木枠と地の境界も
+    // サブピクセルになるため、背景と枠の両方を同じ位置で切り落とさない。
+    const pad=left>0?dx:0,extra=geo.right>0?dx:0;
+    const width=Math.ceil(contentWidth/dx)*dx+pad+extra+1,rows=Math.ceil(height/dy)*dy+1;
+    const field=woodSurface(art.club,'field',width,rows,paint=>{
+      for(let x=0;x<width-1;x+=dx){
+        for(let y=0;y<rows-1;y+=dy)sprite(paint,art.club,1,x,y);
+      }
+    });
+    ctx.drawImage(field,left-pad,black);
   }else{
     ctx.fillStyle='#102737';ctx.fillRect(0,0,geo.width,height);
   }
@@ -68,11 +96,13 @@ function background(ctx,art,geo,layer){
 // 上下の模様を先に貼り、下だけ帯を縦反転。画面外の部分はCanvasで自然に切れる。
 function horizontal(ctx,wood,geo){
   const x=geo.left-geo.offset,d=99;
-  const step=verifyCut(wood.image,wood.cuts[10]).width;
-  for(let i=0;i<geo.contentWidth;i+=step){
-    sprite(ctx,wood,10,x+i,-42-d);
-    sprite(ctx,wood,10,x+i,638+d);
-  }
+  const {width:step,height}=verifyCut(wood.image,wood.cuts[10]);
+  const width=Math.ceil(geo.contentWidth/step)*step;
+  const strip=woodSurface(wood,'strip',width,height,paint=>{
+    for(let i=0;i<width;i+=step)sprite(paint,wood,10,i,0);
+  });
+  ctx.drawImage(strip,x,-42-d);
+  ctx.drawImage(strip,x,638+d);
   sprite(ctx,wood,0,x,-d,geo.contentWidth,55);
   ctx.save();
   ctx.translate(x,640+d);ctx.scale(1,-1);
@@ -81,15 +111,33 @@ function horizontal(ctx,wood,geo){
 }
 
 // 0085acb4 → 0085bf3c。左右枠はカードや操作部より後で、画面原点から回転合成する。
-function border(ctx,art,geo){
-  if(art)for(const {cut,direction,x,y} of sideStrips(geo,art.wood.cuts[11],art.wood.cuts[12])){
-    const tile=art.wood.cuts[cut];
-    ctx.save();
-    ctx.translate(x+direction*tile.height,y+(direction<0?tile.width:0));
-    ctx.rotate(direction*Math.PI/2);
-    sprite(ctx,art.wood,cut,0,0);
-    ctx.restore();
+function drawSides(ctx,wood,geo){
+  if(!geo.hasSafe)return;
+  const parts=sideStrips(geo,wood.cuts[11],wood.cuts[12]);
+  for(const direction of [-1,1]){
+    const side=parts.filter(piece=>piece.direction===direction);
+    const origin=direction<0?geo.left:geo.left+geo.contentWidth;
+    let width=0,height=0;
+    for(const {cut,x,y} of side){
+      const tile=wood.cuts[cut];
+      width=Math.max(width,Math.abs(x-origin)+tile.height);
+      height=Math.max(height,y+tile.width);
+    }
+    const start=direction<0?origin-width:origin;
+    const frame=woodSurface(wood,direction,width,height,paint=>{
+      for(const {cut,x,y} of side){
+        const tile=wood.cuts[cut];
+        // 0048b000 の左右 ±90°。sin/cosを介さず整数の4頂点を維持する。
+        paint.setTransform(0,direction,-direction,0,x-start+direction*tile.height,y+(direction<0?tile.width:0));
+        sprite(paint,wood,cut,0,0);
+      }
+    });
+    ctx.drawImage(frame,start,0);
   }
+}
+
+function border(ctx,art,geo){
+  if(art)drawSides(ctx,art.wood,geo);
   if(geo.black>0){
     ctx.fillStyle='#000';
     ctx.fillRect(0,0,geo.pixelWidth,geo.black);

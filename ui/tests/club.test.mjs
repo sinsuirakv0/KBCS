@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {assetUrl,filterProfiles,profileIndex,verifyCut} from '../src/features/club/assets.js';
 import {cardCommands,crowdedLabels,digitRun,frameGeometry} from '../src/features/club/layout.js';
+import {drawCard} from '../src/features/club/draw.js';
 import {ninePatch} from '../nine-patch.js';
 import {canvasSize,initialState,playTime,resolveCard,resolvePeriods,restoreState} from '../src/features/club/model.js';
 import {sideStrips,viewport} from '../src/features/club/viewport.js';
@@ -160,4 +161,72 @@ test('数字の長さによる見出しの重なりは座標を変えず、該�
   assert.deepEqual(crowdedLabels(card({mode:'gold',medalCount:999,goldDays:99}),art),[]);
   assert.deepEqual(crowdedLabels(card({mode:'gold',medalCount:1111,goldDays:100}),art),['累積回数']);
   assert.deepEqual(crowdedLabels(card({mode:'gold',medalCount:9999,goldDays:9999}),art),['メダル数','累積回数']);
+});
+
+test('背景・上下帯・回転木枠は各面の等倍反復を保ち、縮尺と端末を変えても面を増やさない',t=>{
+  const original = globalThis.document;
+  t.after(() => { if (original) globalThis.document = original; else delete globalThis.document; });
+  const make = () => {
+    const log = [], turns = [];
+    const noop = () => {};
+    const ctx = {
+      setTransform(...args) { turns.push(args); }, resetTransform: noop, translate: noop, scale: noop, rotate: noop,
+      save: noop, restore: noop, fillRect: noop, putImageData: noop, getImageData: () => ({ data: [] }),
+      drawImage(...args) { log.push(args); },
+    };
+    return { log, turns, getContext: () => ctx };
+  };
+  globalThis.document = { createElement: make };
+  const art = {};
+  const image = { naturalWidth: 512, naturalHeight: 512 };
+  const cuts = Array.from({ length: 96 }, () => ({ x: 0, y: 0, width: 48, height: 48 }));
+  for (let i = 50; i <= 54; i++) cuts[i] = { x: 64 * (i - 50), y: 1, width: 32, height: 33 };
+  for (const [inner, outer] of [[60, 51], [61, 50], [62, 52], [63, 53], [64, 54]]) {
+    cuts[inner] = { x: cuts[outer].x + 14, y: 15, width: 4, height: 4 };
+  }
+  for (const key of ['club', 'wood', 'figures', 'buttons']) art[key] = { image, cuts };
+  const wood = art.wood.cuts = cuts.slice();
+  cuts[1] = { x: 0, y: 0, width: 88, height: 88 };
+  for (const [i, width, height] of [[0, 19, 55], [10, 477, 44], [11, 378, 48], [12, 378, 15]]) {
+    wood[i] = { x: 0, y: 0, width, height };
+  }
+  art.medals = new Map([174, 175, 176, 177].map(id => [id, image]));
+  art.defaultPortrait = { image, cut: { x: 0, y: 0, width: 110, height: 85 } };
+  function renderWood(ratio, safeMode, scale) {
+    const canvas = make();
+    drawCard(canvas, card({ ratio, safeMode }), art, {}, null, scale);
+    return canvas;
+  }
+  const output = renderWood('20:9', 'example', 1);
+  const [field, x, y] = output.log[0];
+  // 原点は124。左枠の下まで位相をずらさずに1周期（87）だけ延長する。
+  assert.deepEqual([x, y, field.width, field.height], [37, 0, 1393, 697]);
+  assert.equal(field.log.length, 16 * 8);
+  assert.deepEqual(field.log[1].slice(5), [0, 87, 88, 88]);
+  assert.deepEqual(field.log[8].slice(5), [87, 0, 88, 88]);
+  const bands = output.log.filter(([src]) => src.height === 44);
+  const strip = bands[0][0];
+  assert.deepEqual(bands.map(row => row[2]), [-141, 737]);
+  assert.equal(bands[1][0], strip);
+  assert.deepEqual(strip.log.map(row => row[5]), [0, 477, 954]);
+  const sides = output.log.slice(-2);
+  assert.deepEqual(sides.map(row => row.slice(1)), [[-35, 0], [1340, 0]]);
+  for (const [index, [side]] of sides.entries()) {
+    const turn = index === 0 ? -1 : 1;
+    assert.deepEqual([side.width, side.height, side.log.length], [159, 756, 8]);
+    assert.deepEqual(side.log.slice(0, 4).map(row => row[4]), [15, 48, 48, 48]);
+    assert.deepEqual(side.turns[0], [0, turn, -turn, 0, index === 0 ? 144 : 15, index === 0 ? 378 : 0]);
+    assert.equal(side.turns[4][5] - side.turns[0][5], 378);
+  }
+  const layers = [field, strip, sides[0][0], sides[1][0]];
+  const counts = layers.map(layer => layer.log.length);
+  const zoom = renderWood('20:9', 'example', 4);
+  for (const layer of layers) assert(zoom.log.some(([src]) => src === layer));
+  assert.deepEqual(layers.map(layer => layer.log.length), counts);
+  const narrow = renderWood('4:3', 'none', 1);
+  assert.equal(narrow.log[0][0], field);
+  assert.equal(narrow.log[0][1], 0);
+  assert(!narrow.log.some(([src]) => src === layers[2] || src === layers[3]));
+  const wide = renderWood('16:9', 'example', 2);
+  for (const layer of layers) assert(wide.log.some(([src]) => src === layer));
 });
