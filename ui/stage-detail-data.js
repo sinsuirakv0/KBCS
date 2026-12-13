@@ -8,7 +8,15 @@ export async function loadStageDetailPage(params,loadIndex,loadUnits){
   const detailRequest=legacyIndex
     ?legacyIndex.then(index=>loadStageMapCatalog(resolveStageRoute(index,params).map.key))
     :loadStageMapCatalog(key||'N000');
-  const [detail,enemies]=await Promise.all([detailRequest,loadEnemyDatabase()]);
+  // 索引・編成・出現パターンの要否はマップだけで判定できる。敵一覧の完了を待たない。
+  const [page,enemies]=await Promise.all([
+    detailRequest.then(detail=>loadMapDependencies(detail,params,legacyIndex,loadIndex,loadUnits)),
+    loadEnemyDatabase(),
+  ]);
+  return {...page,enemies};
+}
+
+async function loadMapDependencies(detail,params,legacyIndex,loadIndex,loadUnits){
   const {map,selected}=resolveStageRoute(detail,params),{stages}=detail;
   const pattern=params.get('pattern'),target=pattern&&stages.find(stage=>stage.id===selected);
   if(target&&!target.variants?.some(variant=>variant.source===pattern))throw Error('指定した出現パターンがありません。');
@@ -28,5 +36,5 @@ export async function loadStageDetailPage(params,loadIndex,loadUnits){
     rewards:detail.navigation?{...index.rewards,...detail.rewards}:index.rewards}:detail;
   const position=index?.maps.findIndex(candidate=>candidate.key===map.key);
   const navigation=detail.navigation??{previous:index.maps[position-1]?.key,next:index.maps[position+1]?.key};
-  return {database,map,stages:variant?stages.map(stage=>stage===target?{...stage,...variant}:stage):stages,enemies,units,selected,navigation};
+  return {database,map,stages:variant?stages.map(stage=>stage===target?{...stage,...variant}:stage):stages,units,selected,navigation};
 }

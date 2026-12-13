@@ -103,17 +103,32 @@ function memo(cache,key,run){
 function chunks(values,size){return Array.from({length:Math.ceil(values.length/size)},(_,i)=>values.slice(i*size,(i+1)*size));}
 function nativeJobs(context,visible,cache){
   const {database,map,crown,condition,display,detail}=context,version=database.calculationVersion??database.gameVersion;
-  const jobs=[],calculation=new Map(visible.map(stage=>[stage.id,{}]));
+  const jobs=[],batches=[],calculation=new Map(visible.map(stage=>[stage.id,{}]));
   const job=(stages,payload,response,field,supported=true)=>{
     if(!stages.length)return;
-    const request=memo(cache,JSON.stringify([version,payload]),()=>{
+    const key=JSON.stringify([version,payload]);
+    let batch;
+    // 同じ描画で未計算の種別だけを同送する。種別ごとの件数上限・キャッシュは独立。
+    if(supported&&!cache.has(key)){
+      batch=batches.find(group=>!Object.hasOwn(group.payload,response));
+      if(!batch){batch={payload:{}};batches.push(batch);}
+      Object.assign(batch.payload,payload);
+    }
+    const request=memo(cache,key,async()=>{
       if(!supported)throw Error('DBと計算の対応版が一致しません。');
-      return calculateNative(payload);
+      // memo はマイクロタスクで実行するため、この時点では全種別の登録が終わっている。
+      batch.promise??=calculateNative(batch.payload);
+      try{return (await batch.promise)[response];}
+      catch(error){
+        // 一種別の入力エラーで他の計算まで非表示にならないよう、単独で再取得する。
+        if(Object.keys(batch.payload).length===1)throw error;
+        return (await calculateNative(payload))[response];
+      }
     });
     jobs.push({request,apply:()=>stages.forEach((stage,index)=>{
       const data=calculation.get(stage.id);
       if(request.status==='error'){data[field+'Error']=request.error.message;return;}
-      const result=request.value?.[response]?.[index];
+      const result=request.value?.[index];
       if(result)data[field]=field==='xp'?result.stages:result;
     })});
   };

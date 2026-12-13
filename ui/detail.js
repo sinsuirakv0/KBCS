@@ -7,7 +7,7 @@ import {readSimulationProfile} from './simulation-store.js';
 import {createUnitDetailEquipment} from './unit-detail-equipment.js';
 import {createLevelControl} from './src/shared/browser/level-control.js';
 import {createDamageCalculator} from './damage-calculator.js';
-import {createUnitActionPreview} from './src/features/motion/unit-action-preview.js';
+import {deferActionPreview} from './src/features/motion/deferred-action-preview.js';
 import {bindStatHelp} from './src/shared/browser/stat-help.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
 import {comparisonHtml} from './src/features/units/view.js';
@@ -90,7 +90,7 @@ function renderSheets(){
 
 function selectForm(form){
   growthForm=form;
-  for(const button of element('unit-action-form').children)button.setAttribute('aria-pressed',String(Number(button.dataset.form)===form.index));
+  for(const button of element('unit-action-form')?.children??[])button.setAttribute('aria-pressed',String(Number(button.dataset.form)===form.index));
   for(const link of element('unit-form-tabs').children){
     if(Number(link.dataset.form)===form.index)link.setAttribute('aria-current','true');
     else link.removeAttribute('aria-current');
@@ -190,7 +190,7 @@ async function render(){
   if(focused?.isConnected&&focused!==document.body&&focused!==document.activeElement)focused.focus({preventScroll:true});
   updateTalents();
   equipmentPicker?.update(prepared.forms.at(-1).equipment);
-  element('unit-form-comparison').innerHTML=comparisonHtml(database,prepared.forms.map(({form,stats})=>({unit,form,stats})),settings,{formChanges:true});
+  renderComparison();
   growthPanel?.update();
   actionPreview?.update();
   damageCalculator?.updateHealth();
@@ -200,6 +200,12 @@ async function render(){
   stored.set('calc',JSON.stringify({talentLevels,disabledTalents:[...disabledTalents],orbs:orbs.orbs,comboGrades:readCombos(),treasureEnabled:element('table-treasure').checked}));
   writePageParams('unit-detail',stored);
 }
+
+function renderComparison(){
+  if(!prepared||!element('unit-form-comparison-panel').open)return;
+  element('unit-form-comparison').innerHTML=comparisonHtml(database,prepared.forms.map(({form,stats})=>({unit,form,stats})),settings,{formChanges:true});
+}
+element('unit-form-comparison-panel').addEventListener('toggle',renderComparison);
 
 function raiseTalentLevel(){
   if(unit.talents.some(talent=>talent.limit&&!disabledTalents.has(talent.index)&&talentLevels[talent.index]>0))levelInput.value=Math.max(60,levelInput.valueAsNumber);
@@ -213,14 +219,14 @@ try{
   database=await loadUnitDatabase();unit=database.units.find(unit=>unit.id===Number(params.get('id')||0));if(!unit)throw Error('キャラが見つかりません');
   gachaPanel=createUnitGachaPanel(database,unit);
   const selected=unit.forms.find(form=>form.code===params.get('form'))||unit.forms.at(-1);
-  actionPreview=createUnitActionPreview(element('unit-action-panel'),()=>{
+  actionPreview=deferActionPreview(element('unit-action-panel'),()=>{
     const calculation=prepared,form=growthForm;
     const profile=calculation?.calculate(form);
     return profile&&{
       id:unit.id,form,level:profile.stats.level,abilities:profile.form.abilities,key:calculation.growthKey,attackCycle:profile.stats.attackCycle,
       attack:(options,signal)=>calculation.action(form,options,signal),
     };
-  });
+  },{onMount:mountActionForm});
   selectForm(selected);
   calculator=createUnitDetailCalculation(database,unit);
   orbs.orbs=Array.isArray(restored.orbs)?restored.orbs.slice(0,unit.orbSlots).map(id=>Number.isInteger(id)&&id>=0?id:null):[];
@@ -253,17 +259,19 @@ try{
     if(form)selectForm(form);
   }
   element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link)changeForm(link.dataset.form);});
-  const actionForm=element('unit-action-form');
-  actionForm.replaceChildren(...unit.forms.map(form=>{
-    const button=document.createElement('button');
-    button.type='button';
-    button.dataset.form=form.index;
-    button.textContent='第'+(form.index+1)+'形態';
-    button.title=form.name;
-    button.setAttribute('aria-pressed',String(form.index===selected.index));
-    return button;
-  }));
-  actionForm.addEventListener('click',event=>{const button=event.target.closest('[data-form]');if(button)changeForm(button.dataset.form);});
+  function mountActionForm(){
+    const actionForm=element('unit-action-form');
+    actionForm.replaceChildren(...unit.forms.map(form=>{
+      const button=document.createElement('button');
+      button.type='button';
+      button.dataset.form=form.index;
+      button.textContent='第'+(form.index+1)+'形態';
+      button.title=form.name;
+      button.setAttribute('aria-pressed',String(form.index===growthForm.index));
+      return button;
+    }));
+    actionForm.addEventListener('click',event=>{const button=event.target.closest('[data-form]');if(button)changeForm(button.dataset.form);});
+  }
   const combos=unit.combos.map(id=>database.combos.find(combo=>combo.id===id)).filter(Boolean);
   element('unit-combo-section').hidden=!combos.length;
   element('unit-combo-summary').textContent='にゃんコンボ（'+combos.length+'）';
@@ -296,9 +304,18 @@ try{
     render();focused?.focus({preventScroll:true});
   });
   element('unit-source-panel').addEventListener('toggle',async()=>{
-    if(!element('unit-source-panel').open||element('source-text').textContent)return;
-    try{const response=await fetch('/api/source?id='+unit.id);const source=await response.json();if(!response.ok)throw Error(source.error);element('source-metadata').textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;element('source-text').textContent=source.text;}
-    catch(error){element('source-text').textContent=error.message;}
+    const body=element('source-text');
+    if(!element('unit-source-panel').open||body.dataset.ready||body.dataset.loading)return;
+    body.dataset.loading='1';
+    body.textContent='元データを読み込んでいます…';
+    try{
+      const response=await fetch('/api/source?id='+unit.id),source=await response.json();
+      if(!response.ok)throw Error(source.error||'元データを取得できませんでした。');
+      element('source-metadata').textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;
+      body.textContent=source.text;
+      body.dataset.ready='1';
+    }catch(error){body.textContent=error.message+' 閉じて開くと再試行できます。';}
+    finally{delete body.dataset.loading;}
   });
 }catch(error){finishInitialLoading();element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;}
 handleUnitImages();

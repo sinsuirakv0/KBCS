@@ -141,3 +141,21 @@
 #unit-level-heading output { font-weight:700; font-variant-numeric:tabular-nums; }
 
 #unit-summary { font-weight:600; }
+
+/* 詳細表の見出しと値は位置を変えず、参照中の組だけを追いやすくする。 */
+:is(#unit-form-sheets,#enemy-sheet-output) th:has(+ .unit-value) {
+  color:var(--color-text); font-weight:600;
+}
+:is(#unit-form-sheets,#enemy-sheet-output) :is(th:has(+ .unit-value:focus-within),.unit-value:focus-within) {
+  background-color:color-mix(in srgb,var(--color-primary) 14%,var(--color-surface));
+}
+@media (hover:hover) {
+  :is(#unit-form-sheets,#enemy-sheet-output) :is(th:hover:has(+ .unit-value),th:hover + .unit-value,th:has(+ .unit-value:hover),.unit-value:hover) {
+    background-color:color-mix(in srgb,var(--color-primary) 10%,var(--color-surface));
+  }
+}
+#unit-form-sheets { container-type:inline-size; }
+@container (max-width:384px) {
+  /* 6列のまま5桁の値やDPSが途中で折れにくい余白にする。 */
+  #unit-form-sheets .unit-sheet :is(th,.unit-value) { padding-inline:2px; }
+}

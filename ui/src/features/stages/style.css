@@ -179,3 +179,16 @@
 .stage-detail-settings-fields label { display:inline-flex; align-items:center; gap:4px; }
 .stage-detail-settings-fields input { flex-shrink:0; }
 .stage-detail-settings-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:6px; margin-block-start:10px; }
+
+/* 出現表を横に追うときの目印。列順・全幅指定・罫線・横スクロールは維持する。 */
+.stage-display-entry .data-sheet-columns > tbody > tr:nth-child(even) > td {
+  background-color:var(--color-control);
+}
+.stage-display-entry .data-sheet-columns > tbody > tr:focus-within > td {
+  background-color:color-mix(in srgb,var(--color-primary) 14%,var(--color-surface));
+}
+@media (hover:hover) {
+  .stage-display-entry .data-sheet-columns > tbody > tr:hover > td {
+    background-color:color-mix(in srgb,var(--color-primary) 10%,var(--color-surface));
+  }
+}

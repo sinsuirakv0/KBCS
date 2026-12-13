@@ -431,14 +431,18 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     else updateTimer=setTimeout(()=>choose(selectedMode,playing,{refresh:true}),110);
   }
 
-  panel.addEventListener('toggle',()=>{
+  let wasOpen=false;
+  function handleToggle(){
+    if(panel.open===wasOpen)return;
+    wasOpen=panel.open;
     if(panel.open){
       overlays.open();infoKey=undefined;selectedMode='loop';
       update(true);
       schedulePaint();
     }
     else{clearTimeout(updateTimer);loadVersion++;setPlaying(false);}
-  });
+  }
+  panel.addEventListener('toggle',handleToggle);
   for(const button of modeButtons)button.addEventListener('click',()=>choose(button.dataset.actionMode,true));
   for(const button of panel.querySelectorAll('[data-action-step]'))button.addEventListener('click',()=>jump(frame+Number(button.dataset.actionStep)));
   slider.addEventListener('input',()=>jump(slider.valueAsNumber));
@@ -458,6 +462,8 @@ export function createUnitActionPreview(panel,read,kind='unit'){
   });
   new ResizeObserver(schedulePaint).observe(canvas);
   sync();
-  if(location.hash==='#'+panel.id)panel.open=true;
+  // 詳細画面では最初の toggle 後にモジュールが読み込まれることがある。
+  if(panel.open)handleToggle();
+  else if(location.hash==='#'+panel.id)panel.open=true;
   return {update};
 }

@@ -5,7 +5,7 @@ import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {defaultEnemySettings} from '../../shared/game/enemy-stats.js';
 import {saveElementImage} from '../../shared/browser/capture.js';
 import {bindStatHelp} from '../../shared/browser/stat-help.js';
-import {createUnitActionPreview} from '../motion/unit-action-preview.js';
+import {deferActionPreview} from '../motion/deferred-action-preview.js';
 import {createUnitGrowth} from '../units/growth.js';
 import {matchesEnemyQuery} from './model.js';
 import {enemySheetHtml,enemyConditionControls,enemyComparisonHtml,enemyRadarHtml,enemyStatHelp} from './view.js';
@@ -29,7 +29,7 @@ async function request(path,options) {
 }
 
 bindStatHelp(element('enemy-sheet-output'),enemyStatHelp);
-const actionPreview=createUnitActionPreview(element('enemy-action-panel'),()=>{
+const actionPreview=deferActionPreview(element('enemy-action-panel'),()=>{
   if(!currentSettings)return;
   const s=currentSettings,id=enemy.id;
   const payload={
@@ -43,7 +43,7 @@ const actionPreview=createUnitActionPreview(element('enemy-action-panel'),()=>{
       method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,action}),
     }),
   };
-},'enemy');
+},{kind:'enemy'});
 const growth=createUnitGrowth(()=>{
   if(!currentSettings)return;
   const s=currentSettings,{health,attack,seconds,...modifiers}=s;
@@ -120,6 +120,8 @@ async function render() {
   element('enemy-sheet-output').innerHTML=enemySheetHtml(database,enemy,calculateEnemyStats(enemy,currentSettings),currentSettings);
   settleLoading();element('enemy-content').hidden=false;
   document.querySelector('[data-capture="enemy-sheet-output"]').disabled=false;
+  // 未使用の比較欄に敵全件の option を先に作らない。保存状態からの復元もここを通す。
+  if(comparison.enabled&&!element('enemy-compare-id').options.length)renderPeerOptions();
   element('enemy-compare-controls').hidden=!comparison.enabled;element('enemy-compare-conditions').hidden=comparison.same;
   renderResults();saveState();actionPreview.update();growth.update();
 }
@@ -149,7 +151,7 @@ function initialize() {
   element('enemy-time').checked=!settings.seconds;element('enemy-same').checked=same;
   element('enemy-compare-enabled').checked=comparison.enabled;element('enemy-compare-same').checked=comparison.same;
   element('enemy-condition-controls').innerHTML=enemyConditionControls(enemy,settings,'enemy-current-');
-  renderPeerOptions();renderPeerControls();
+  renderPeerControls();
   const section=element(location.hash.slice(1));
   if(section?.matches('#enemy-content details'))section.open=true;
   return render();
