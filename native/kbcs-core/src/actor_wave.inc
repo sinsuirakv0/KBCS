@@ -69,7 +69,7 @@ void hitWaves(Context &context,KbcsActorWaves &waves,KbcsActorWaveSegments &segm
     const int other=wave.state==1?1:0;
     if(n_00a9b0b8(context,other,target)){
      const int previous=stoppers[i];
-     if(previous<0||actorAt(context.actors,other,target).words[3]<context.actors[other][candidates[previous].target].words[3])stoppers[i]=int(candidates.size());
+     if(previous<0||actorAt(context.actors,other,target).words[3]<actorAt(context.actors,other,candidates[previous].target).words[3])stoppers[i]=int(candidates.size());
     }
     candidates.push_back({i,target});
    }

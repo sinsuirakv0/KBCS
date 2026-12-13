@@ -20,6 +20,33 @@ static KbcsBattleProfile profile(int side){
  p.motion.encoded[2]=p.motion.plain[2]=3;p.death_soul_frames=30;p.cost=100000000;p.recharge=500;
  p.price.fixed=-1;p.price.rarity_rate=100;return p;
 }
+// 敵がいないとき、味方の拡張枠を砲の標的にしない。上限を戻した後も確認する。
+static void checkComputerTargets(KbcsBattleConfig c,const KbcsBattleProfile *profiles){
+ constexpr int unlimited=KBCS_BATTLE_MONEY|KBCS_BATTLE_INSTANT|KBCS_BATTLE_NO_LIMIT;
+ c.screen.items=8;c.state.worker=7;c.screen.charge_start_combo=100;
+ c.unit_max=0;c.rules.total_limit=-1;c.rules.rarity_limits[0]=0;
+ for(int count:{50,51,80}){
+  KbcsBattle *battle=nullptr;assert(!kbcs_core_battle_create(&c,profiles,2,nullptr,0,&battle));
+  KbcsBattleScreenState state{};KbcsBattleScreenLayout view{};KbcsBattleScreenInput input{};
+  assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
+  assert(!kbcs_core_battle_cheats(battle,unlimited));
+  input={1,2,view.slots[0][0]+20,view.slots[0][1]+20,0};
+  for(int i=0;i<count;++i)assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
+  KbcsProductionState production{};uint32_t seed=0;
+  assert(!kbcs_core_battle_production(battle,&production,&seed));assert(production.total==count);
+  input.phase=0;input.control=6; // ニャンピュータを一度だけ有効にする。
+  for(int flags:{unlimited,unlimited&~KBCS_BATTLE_NO_LIMIT}){
+   assert(!kbcs_core_battle_cheats(battle,flags));
+   for(int i=0;i<10;++i){
+    assert(!kbcs_core_battle_advance(battle,&input,&state,&view));input.control=0;
+    assert(state.items_on&8);assert(!state.cannon&&!state.request_cannon);
+    KbcsComputerState cpu{};assert(!kbcs_core_battle_computer_state(battle,&cpu));
+    assert(cpu.cannon_state==0&&cpu.action!=1);
+   }
+  }
+  kbcs_core_battle_destroy(battle);
+ }
+}
 int main(int argc,char **argv){
  if(argc>1)effect=std::atoi(argv[1]);
  KbcsBattleConfig c{};c.environment.unit_modes[0]=1;c.environment.stage_width=16000;c.environment.castle_slot=-1;c.environment.castle_x=3200;c.environment.castle_scale=100;
@@ -30,12 +57,15 @@ int main(int argc,char **argv){
  c.rules.total_limit=2;c.rules.rarity_limits[0]=1;c.seed=1572;c.cannon.encoded[0]=c.cannon.encoded[1]=c.cannon.encoded[2]=-1;
  const int phases[]={0x1040,0x10e8,0x2248,0x35b8,0x3628,0x16480};for(int i=0;i<6;++i){c.effect_clocks[i][0]=phases[i];c.effect_clocks[i][1]=c.effect_clocks[i][2]=33;}
  KbcsBattleProfile profiles[]={profile(0),profile(1)};KbcsStageRow row{{2,1,100,1000,1000,100,0,0,0,100,0,100,0,0}};
+ if(effect==0)checkComputerTargets(c,profiles);
  KbcsBattle *battle=nullptr;assert(!kbcs_core_battle_create(&c,profiles,2,&row,1,&battle));
  KbcsBattleScreenState state{};KbcsBattleScreenLayout view{};KbcsBattleScreenInput input{};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
  input={1,2,view.slots[0][0]+20,view.slots[0][1]+20,0};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));assert(state.guard==1);
  input.phase=0;input.ticks=5;assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
  KbcsProductionState production{};uint32_t seed=0;assert(!kbcs_core_battle_production(battle,&production,&seed));assert(production.total==0);
- assert(kbcs_core_battle_cheats(battle,16)==1);assert(!kbcs_core_battle_cheats(battle,7));
+ // 充填待ちなしは有効。次の未定義ビットは拒否する。
+ assert(!kbcs_core_battle_cheats(battle,KBCS_BATTLE_CANNON_READY));
+ assert(kbcs_core_battle_cheats(battle,32U)==1);assert(!kbcs_core_battle_cheats(battle,7));
  input.ticks=1;input.phase=2;
  for(int i=0;i<80;++i){const auto code=kbcs_core_battle_advance(battle,&input,&state,&view);if(code){int d[4];kbcs_core_battle_error(battle,d);std::printf("error %u at %d/%d/%d/%d\n",code,d[0],d[1],d[2],d[3]);return 1;}assert(!state.guard);assert(state.money==view.wallet_max);}
  assert(!kbcs_core_battle_production(battle,&production,&seed));assert(production.total==80&&production.wait[0]==0);

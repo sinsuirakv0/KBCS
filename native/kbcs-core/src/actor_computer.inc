@@ -32,14 +32,16 @@ extern "C" uint32_t kbcs_core_battle_computer(const KbcsComputerInput *input,Kbc
  // 005bf6c8/005bf658の比較は、相対座標の整数化前にカメラを消去しない。
  const auto relative=[&](int x){return (x-in.camera)/10;};
  const auto inRange=[&](int x){return relative(in.castle_x)-in.cannon_range*160+89<relative(x);};
+ // このABIの敵配列は城を含む51枠。味方の上限解除で増える追加枠は走査しない。
+ constexpr int opponent_count=51;
  if(!in.cannon_wait&&!in.cannon_action){
-  for(int i=1;i<actorEnd();++i)if(opponents[i].words[0]&&opponents[i].words[1]!=4&&inRange(opponents[i].words[3])&&!s.cannon_state)s.cannon_state=1;
-  for(int i=1;i<actorEnd();++i)if(opponents[i].words[0]&&relative(in.castle_x)+27-200<relative(opponents[i].words[3])){s.action=1;s.cannon_state=0;}
+  for(int i=1;i<opponent_count;++i)if(opponents[i].words[0]&&opponents[i].words[1]!=4&&inRange(opponents[i].words[3])&&!s.cannon_state)s.cannon_state=1;
+  for(int i=1;i<opponent_count;++i)if(opponents[i].words[0]&&relative(in.castle_x)+27-200<relative(opponents[i].words[3])){s.action=1;s.cannon_state=0;}
  }
  if(s.cannon_state==1){s.cannon_wait=draw(150);s.cannon_state=2;}
  else if(s.cannon_state==2){if(--s.cannon_wait<=0)s.cannon_state=draw(2)+3;}
  else if(s.cannon_state==3){
-  if(!in.cannon_wait&&!in.cannon_action)for(int i=1;i<actorEnd();++i)if(opponents[i].words[0]&&opponents[i].words[1]!=4&&inRange(opponents[i].words[3]))s.action=1;
+  if(!in.cannon_wait&&!in.cannon_action)for(int i=1;i<opponent_count;++i)if(opponents[i].words[0]&&opponents[i].words[1]!=4&&inRange(opponents[i].words[3]))s.action=1;
   s.cannon_state=0;
  }else if(s.cannon_state==4)s.cannon_state=0;
  const int chosen=s.choices[s.selected];
