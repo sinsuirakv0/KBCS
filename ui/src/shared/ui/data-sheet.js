@@ -24,8 +24,8 @@ export const fieldClass=setting=>'data-align-'+setting.align+' data-emphasis-'+s
 export function sheetRow(html){return '<tr><td colspan="4" class="data-sheet-block">'+html+'</td></tr>';}
 export const sheetColumns='<colgroup><col class="data-sheet-label"><col><col class="data-sheet-label"><col></colgroup>';
 
-// 値の採否を決めてから左右へ配置する。長い項目と余った項目は3列結合する。
-export function sheetRows(fields,context,{detail=false,source=false}={}){
+// 値の採否を決めてから左右へ配置する。狭幅、長い項目、余った項目は3列結合する。
+export function sheetRows(fields,context,{detail=false,source=false,singlePair=false}={}){
   let half='',rows='';
   const flush=()=>{if(half){rows+='<tr>'+half.replace('<td ','<td colspan="3" ')+'</tr>';half='';}};
   for(const setting of fields){
@@ -33,7 +33,7 @@ export function sheetRows(fields,context,{detail=false,source=false}={}){
     const value=setting.field.get(context,setting);
     if(!fieldVisible(setting,value,detail,source))continue;
     const cells='<th scope="row">'+fieldLabel(setting)+'</th><td class="'+fieldClass(setting)+'">'+fieldContent(value)+fieldDescription(setting)+'</td>';
-    if(setting.width==='full'||setting.field.fullOnly){flush();rows+='<tr>'+cells.replace('<td ','<td colspan="3" ')+'</tr>';}
+    if(singlePair||setting.width==='full'||setting.field.fullOnly){flush();rows+='<tr>'+cells.replace('<td ','<td colspan="3" ')+'</tr>';}
     else if(half){rows+='<tr>'+half+cells+'</tr>';half='';}
     else half=cells;
   }

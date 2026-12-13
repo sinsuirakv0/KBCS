@@ -63,6 +63,16 @@ test('個人差分を移行し、追加項目は標準の位置と表示条件�
   assert.throws(()=>config.parsePreset({...preset,overrides:{a:{formatter:'raw'}}}));
 });
 
+test('狭い表は有効な項目を1組ずつ並べ、広げると元の半幅に戻る',()=>{
+  const fields=config.resolve().basic,context={a:displayValue(0),new:displayState('inactive'),b:displayValue(-1)};
+  const wide=sheetRows(fields,context);
+  const narrow=sheetRows(fields,context,{singlePair:true});
+  assert.equal((narrow.match(/<tr><th scope="row">/g)??[]).length,2);
+  assert.equal((narrow.match(/<td colspan="3"/g)??[]).length,2);
+  assert.equal(narrow.replaceAll(' colspan="3"','').replace('</tr><tr>',''),wide);
+  assert.equal(sheetRows(fields,context),wide);
+});
+
 test('表示設定は整形で上限を超えても再読込でき、圧縮後の超過を拒否する',()=>{
   const standard=readDisplayJson(readFileSync(new URL('../src/features/stages/display-defaults.json',import.meta.url),'utf8'));
   const fields=Object.keys(standard.fields).map(id=>({id,group:id.split('.')[0],formatters:['native','seconds','frames']}));

@@ -160,9 +160,15 @@
 .stage-boss-mark { position:absolute; inset-inline-end:0; inset-block-end:0; padding:0 2px; border-radius:2px; background:var(--color-surface); color:var(--color-accent); font-size:10px; font-weight:700; line-height:1.1; }
 .data-sheet-columns td:has(.enemy-properties) img { max-width:none; }
 .stage-detail-mode { display:inline-flex; align-items:center; gap:4px; }
-.stage-page #stage-content {
+.stage-page #stage-content, #display-preview-map, #display-preview-stage {
+  container-type:inline-size;
   --table-max-width:none; max-inline-size:var(--detail-width); margin-inline:auto;
 }
+:is(#stage-map-info,#display-preview-map) .data-sheet-label:first-child { width:min(36cqi,9em); }
+:is(#stage-map-info,#display-preview-map) td:has(> [aria-current]) { text-wrap:balance; }
+:is(#stage-output,#display-preview-stage) .data-sheet-label:first-child { width:min(46cqi,9em); }
+:is(#stage-content,#display-preview-map,#display-preview-stage) .data-sheet-label:first-child + col { width:min(25cqi,18em); }
+:is(#stage-output,#display-preview-stage) [data-stage-pattern] { max-width:min(440px,100%); }
 .stage-xp-value { display:flex; flex-wrap:wrap; align-items:center; gap:3px 8px; }
 .stage-xp-value button { min-height:0; padding:1px 4px; font-size:inherit; }
 .stage-xp-dialog form { display:grid; gap:8px; }

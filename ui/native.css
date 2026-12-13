@@ -87,7 +87,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .workspace-centered-detail .page-main { scrollbar-gutter:stable both-edges; }
 [data-page="unit-detail"] .page-main { --detail-width:40rem; }
 [data-page="tunit-detail"] .page-main { --detail-width:52rem; }
-[data-page="stage-detail"] .page-main { --detail-width:1080px; }
+:is([data-page="stage-detail"],[data-page="display-settings"]) .page-main { --detail-width:54rem; }
 .detail-toolbar, .detail-display-controls { max-inline-size:var(--detail-width); margin-inline:auto; }
 .detail-display-controls { display:flex; align-items:center; flex-wrap:wrap; gap:4px 10px; margin-block:5px; }
 .detail-display-controls label { display:inline-flex; align-items:center; gap:4px; }

@@ -9,7 +9,7 @@
 | テーマ・土台 | `site.css` が `tokens.css` を読み込み、`initializeSiteSettings` → `setTheme` がテーマ・線の濃さ・表示倍率を反映する。 `native.css` のワークスペースで本文12px・補助10px・操作高26pxに上書きしている箇所がある。 `--color-border` がセル、区画、操作枠に広く使われる。 [テーマのCSS](../../src/shared/ui/tokens.css)・[共通CSS](../../native.css) |
 | 共通部品 | `native.css` が `data-sheet.css` を読み込み、詳細・検索一覧で罫線、余白、数値書体を共有する。検索一覧には `database.css` と `game-database.css` も関与する。セレクタの重なりとロード順で最終値が決まる。 [表のCSS](../../src/shared/ui/data-sheet.css)・[再利用と同期](../README.md) |
 | キャラ詳細 | `detail.js` の `render` が計算結果を取得し、`renderSheets` → `sheet` → `unitSheetHtml` が6列の表を描く。表のレベル操作を保持し、編成も同じ表レンダラーを使う。 `game-database.css` が列を13%／20.333%に割り付け、主要数値を右に揃える。 [キャラ詳細](../unit-detail.md)・[表レンダラー](../../src/features/units/sheet.js)・[列のCSS](../../src/shared/ui/game-database.css) |
-| ステージ詳細 | `stage-detail.js` が `loadStageDisplayMap` と表示プリセットを解決し、`mountStageSheets` が見出し・基本・メディア・報酬・出典・敵を更新する。 `sheetRows` は項目の採否を確定後に2組ずつ置き、`columnTable` は出現表の列を組み立てる。同じ表示を設定エディターで使う。中央の `#stage-content` は最大1080px。 [ステージ表示](../stage-display.md)・[共通表レンダラー](../../src/shared/ui/data-sheet.js) |
+| ステージ詳細 | `stage-detail.js` が `loadStageDisplayMap` と表示プリセットを解決し、`mountStageSheets` が見出し・基本・メディア・報酬・出典・敵を更新する。 `sheetRows` は項目の採否を確定後に2組ずつ置き、`columnTable` は出現表の列を組み立てる。同じ表示を設定エディターで使う。中央の `#stage-content` は最大54rem。実幅420px未満のマップ・基本情報は1組ずつ配置する。 [ステージ表示](../stage-display.md)・[共通表レンダラー](../../src/shared/ui/data-sheet.js) |
 | アプリ枠 | `initializeWorkspace` → `createPanel` → `apply` がパネルの配置・開閉・幅を管理する。既存DOMを移動してフォームとイベントを保持する。左272px・右236px・分割線各5pxが初期値。799px以下では重ねるCSSがあり、幅と開閉は保存される。 [ワークスペース](../../workspace.js)・[既存の設計](../README.md#pc用ワークスペース014) |
 
 ## 描画の観察（2026-12-06）

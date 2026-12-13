@@ -30,13 +30,13 @@ function sourceBlock(rows,extra=''){
     (rows?sheetTable('元データ・計算内訳',rows):'')+extra+'</details>'):'';
 }
 export function stageMapSheet(context){
-  const {display,detail,map,crown}=context;
+  const {display,detail,map,crown,singlePair}=context;
   const raw=display.source.filter(setting=>setting.field.id==='source.mapColumns');
   const options={detail,source:true};
   const crowns=map.stars.length<2?'':'<div class="stage-crown-control" role="group" aria-label="冠を選択">'+map.stars.map((_,i)=>
     '<button type="button" data-crown="'+(i+1)+'" aria-label="'+(i+1)+'冠" aria-pressed="'+(i+1===crown)+'"><img src="/icons/stages/crown-'+(i<crown?'on':'off')+'.png" alt="" width="25" height="24"><span>'+(i+1)+'</span></button>').join('')+'</div>';
   const heading='<tr><th colspan="4"><div class="stage-sheet-heading"><h1 id="stage-title">'+esc(map.key+' '+map.name)+'</h1>'+crowns+'</div></th></tr>';
-  return sheetTable('マップ情報',sheetRows(display.map,context,{detail})+
+  return sheetTable('マップ情報',sheetRows(display.map,context,{detail,singlePair})+
     sourceBlock(sheetRows([...display.map,...raw],context,options),sheetRows(raw,context,{detail})?sheetTable('マップ設定の元データ',sheetRows(raw,context,{detail})):''),{heading});
 }
 export function stageSheetParts(context){
@@ -61,7 +61,7 @@ export function stageSheetParts(context){
   const normalSource=sheetRows(source,context,{detail});
   return {
     heading:headingHtml(context),
-    basic:sheetRows(fields,context,{detail}),
+    basic:sheetRows(fields,context,{detail,singlePair:context.singlePair}),
     media:block?sheetRow(block):'',
     reward:rewardRows(rewardSettings,context),
     source:normalSource+sourceBlock(sourceRows,extra),
@@ -131,7 +131,9 @@ function nativeJobs(context,visible,cache){
 
 // 同じstageのメディアDOMは差し替えず、再生位置と編集中の表示状態を保つ。
 export function mountStageSheets(mapTarget,root,{onCrown=()=>{},onPattern=()=>{},onXpSettings=()=>{},onMessage=()=>{},compact=false}={}){
-  let current,revision=0;
+  let current,revision=0,relayout;
+  const singlePair=()=>!compact&&root.clientWidth<420;
+  if(!compact)new ResizeObserver(()=>relayout?.()).observe(root);
   const cache=new Map(),enemyCache=new Map(),sheets=new Map();
   const media=initializeStageMedia(root,id=>current?.visible.find(stage=>stage.id===id),{preloadAudio:!compact});
   function draw(stage,context){
@@ -152,7 +154,7 @@ export function mountStageSheets(mapTarget,root,{onCrown=()=>{},onPattern=()=>{}
     for(const name of segments.slice(1))replaceMarkup(table.querySelector('[data-sheet-part="'+name+'"]'),parts[name]);
   }
   async function render(input){
-    const token=++revision,context=mapDisplayContext({...input,compact});
+    const token=++revision,context=mapDisplayContext({...input,compact,singlePair:singlePair()});
     const {database,visible,stats,settings,map,crown}=context;
     const shown=visible.concat(visible.filter(stage=>hasAbyssDetail(map,stage))
       .map(stage=>({...stage,id:abyssStageId(stage),baseStageId:stage.id,abyss:true})));
@@ -171,6 +173,14 @@ export function mountStageSheets(mapTarget,root,{onCrown=()=>{},onPattern=()=>{}
       const section=sheets.get(stage.id);
       if(root.children[index]!==section)root.insertBefore(section,root.children[index]??null);
     });
+    // 実幅が境界を跨いだときだけ組み直し、計算結果とメディアは再利用する。
+    relayout=()=>{
+      const next=singlePair();
+      if(context.singlePair===next)return;
+      context.singlePair=next;
+      replaceMarkup(mapTarget,stageMapSheet(context));
+      drawStages();
+    };
     const paint=()=>{
       if(token!==revision)return;
       for(const item of jobs)item.apply();
@@ -208,5 +218,5 @@ export function mountStageSheets(mapTarget,root,{onCrown=()=>{},onPattern=()=>{}
     catch(error){onMessage(error.message);}
     finally{button.disabled=false;}
   });
-  return {render,clear(){++revision;current=null;media.clear();root.replaceChildren();mapTarget.replaceChildren();sheets.clear();markup.delete(mapTarget);}};
+  return {render,clear(){++revision;current=null;relayout=null;media.clear();root.replaceChildren();mapTarget.replaceChildren();sheets.clear();markup.delete(mapTarget);}};
 }

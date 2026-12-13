@@ -1,6 +1,6 @@
 .display-editor-layout { display:grid; grid-template-columns:minmax(225px,1fr) minmax(0,1.5fr); gap:12px; margin-top:8px; }
 .display-editor-layout > section { min-width:0; }
-.display-editor-layout .db-toolbar label { display:flex; align-items:center; gap:4px; }
+.display-editor-layout .db-toolbar label { display:flex; flex-wrap:wrap; align-items:center; gap:4px; max-width:100%; }
 .display-editor-layout .db-toolbar input[type="search"], .display-editor-layout .db-toolbar select { width:auto; max-width:min(100%,230px); }
 .display-editor-layout h2,.display-editor-layout p { margin-block:4px; }
 .display-field-list { display:grid; gap:2px; max-height:14em; overflow:auto; list-style:none; padding:3px; margin:5px 0; border:1px solid var(--color-border); }
