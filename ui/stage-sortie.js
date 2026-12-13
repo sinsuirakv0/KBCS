@@ -1,3 +1,4 @@
+import {mountPlanSetup} from './battle-plan.js';
 import {loadStageDatabase,loadStageVariant} from './src/shared/game/stages.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
@@ -149,14 +150,29 @@ function battleMode(active){
 }
 async function sortieSnapshot(signal){
   // 出撃時点の保存版を固定し、編集タブで変更された設定を黙って使わない。
+  const selected=entry,revision=entry.revision,selectedStage=stage,selectedCrown=crown,selectedDeployment=deployment;
+  function checkSelection(){
+    if(selected!==entry||revision!==entry?.revision||selectedStage!==stage||selectedCrown!==crown||selectedDeployment!==deployment)
+      throw Error('出撃条件が変更されました。現在の設定を確認してください。');
+  }
   const latest=await readBattleJson('/api/formations?current='+entry.id,{signal});
+  checkSelection();
   if(latest.entry?.revision!==entry.revision){await chooseFormation(entry.id);throw Error('編成が更新されました。設定を確認してから出撃してください');}
   const formation=battleFormation(units,entry.document),currentHealth=await castleHealth(units,formation);
+  checkSelection();
   const seed=new Uint32Array(1);while(!seed[0])crypto.getRandomValues(seed);
   const snapshot={schemaVersion:1,version:database.gameVersion,buildId:database.buildId,stage:structuredClone(stage),map:structuredClone(map),crown,formationId:entry.id,formationRevision:entry.revision,formation,fixedMoney:sortieFixedMoney(map,saved.fixedMoney?.[map.key]),items:structuredClone(items),speed:items.speedup?speed:1,seed:seed[0],limits:applicableLimits(map,stage,crown),castle:currentHealth,deployment:structuredClone(deployment),frame:0};
   snapshot.stage.musicTracks=(stage.musicTracks||[]).map(track=>({...track,loop:database.musicCatalog?.tracks?.[track.id]?.loop!==false}));
   return snapshot;
 }
+const planSetup=mountPlanSetup(document.getElementById('battle-plan-setup'),{
+  isPhone:phone,
+  getSnapshot:async()=>{
+    if(node('launch').disabled||!moneyInput.reportValidity())
+      throw Error('出撃できるステージ・編成を選択してから確認してください。');
+    return sortieSnapshot(phonePolling.signal);
+  },
+});
 function phoneFailure(message){
  return readBattleJson('/api/phone/failure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(message)}).catch(()=>{});
 }
@@ -166,13 +182,15 @@ async function depart(assigned){
   const active=new AbortController();controller=active;ready();
   let entering=false;
   try{
-    if(phoneLinked&&(await phoneConnection()).paired){
-      const snapshot=await sortieSnapshot(active.signal);active.signal.throwIfAborted();
+    const paired=phoneLinked&&(await phoneConnection()).paired;
+    if(assigned&&Object.hasOwn(assigned,'battleOrders'))throw Error('スマホ出撃ではプランを使えません。');
+    const snapshot=assigned??planSetup.apply(await sortieSnapshot(active.signal),{phone:phone||paired});
+    active.signal.throwIfAborted();
+    if(paired){
       await sendPhoneControl({type:'launch',snapshot});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
     }
     entering=true;node('initial').hidden=false;node('setup').hidden=true;battleMode(true);node('blackout').hidden=false;node('load-info').hidden=false;report('ステージを準備中',0,1);
     if(phone)window.top.document.documentElement.classList.add('phone-playing');
-    const snapshot=assigned??await sortieSnapshot(active.signal);
     if(snapshot.buildId!==database.buildId)throw Error('DBが更新されました。出撃準備を開き直してください');
     const scene=await loadStageScene(snapshot.stage,{frame:0,showEnemy:true,showPlayer:true,showEffects:true},active.signal);
     if(scene.missing?.length)throw Error('ステージ素材が未収録です：'+scene.missing.join(', '));

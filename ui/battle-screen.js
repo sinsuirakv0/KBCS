@@ -1,3 +1,4 @@
+import {mountPlanRecord} from './battle-plan.js';
 import {comboAvailable,partialCalculation,battlePrecisionReasons} from './effect-support.js';
 import {battleFont} from './native-font.js';
 import {prepareBattleText} from './native-text.js';
@@ -127,6 +128,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  let keySerial=0;
  let view,stopped=false,raf=0,busy=false,pendingScene,presenting=false,presentationTimer=0,updateTimer=0,returnAfterPaint=0,lastTime=0,lastCameraTime=0,firstPaint,lastPaint,accumulator=0,pointer={phase:0,x:0,y:0},control=0,error=false,failure=null;
  const requestController=new AbortController();
+ let planRecord;
  let audio=null,audioId=-1;
  let audioStarted=false;
  function music(){
@@ -524,7 +526,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   inspector?.stop();inspector=null;details?.stop();pendingScene=null;
   document.body.classList.remove('battle-large');largeHint.hidden=true;clearTimeout(largeHintTimer);
   detailsRoot.removeEventListener('click',command);results.stop();window.removeEventListener('pagehide',stop);
-  signal?.removeEventListener('abort',stop);recording?.detach();if(sessionCreated)fetch('/api/battle-session?'+new URLSearchParams({session}),{method:'DELETE',keepalive:true}).catch(()=>{});
+  signal?.removeEventListener('abort',stop);planRecord?.dispose();recording?.detach();if(sessionCreated)fetch('/api/battle-session?'+new URLSearchParams({session}),{method:'DELETE',keepalive:true}).catch(()=>{});
   stageStats.stop();notices.remove();message.removeAttribute('title');message.setAttribute('role','status');messageHome.append(message);
   cancelAnimationFrame(raf);clearTimeout(presentationTimer);clearTimeout(updateTimer);requestController.abort();localBattle?.stop();observer.disconnect();
   aspect.removeEventListener('change',changeAspect);controls.removeEventListener('change',changeSettings);painter.dispose();monitor?.stop();controls.removeEventListener('click',command);
@@ -570,6 +572,13 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
    details=createBattleDetails(detailsRoot,prepared,resources.sceneImages,requestInspection);
    inspector=createBattleInspector(enemyPanel,allyPanel,prepared,resources.database,resources.enemies,requestInspection,id=>details.select(id));
   }
+  // 記録取得は要求時のみ。描画ごとの通信やスマホのバイナリ形式は変えない。
+  planRecord=mountPlanRecord(document.getElementById('battle-plan-record'),{
+   snapshot,isPhone:phone,
+   getHistory:()=>readBattleJson('/api/battle-session/plan?'+new URLSearchParams({session}),{
+    signal:requestController.signal,cache:'no-store',
+   }),
+  });
   recording?.attach({name:snapshot.map.key+'-'+(snapshot.stage.index+1),size:()=>[screenWidth,640],audio:()=>sounds.recordAudio(),redraw:requestInspection,button:controls.querySelector('[data-recording]')});
   await update(0);await present();if(large)showLargeHint();raf=requestAnimationFrame(animate);}catch(error){stop();throw error;}
  return {stop};
