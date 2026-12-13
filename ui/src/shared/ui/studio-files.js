@@ -29,11 +29,15 @@ function decode(text,kind){
   let file;
   try{file=JSON.parse(text.replace(/^\uFEFF/,''));}catch{throw Error('JSONを読み取れません。ファイルの形式を確認してください。');}
   if(file?.schemaVersion!==1||file.kind!==kind)throw Error('自作データの種類またはバージョンが違います。');
+  if(Object.keys(file).some(key=>!['schemaVersion','kind','data','updatedAt'].includes(key)))
+    throw Error('未対応の自作データ項目があります。');
   checkData(file.data);named(file.data);
   return file;
 }
 export function parseStudioFile(text,kind,validate=value=>value){
-  return named(validate(decode(text,kind).data));
+  const file=decode(text,kind);
+  if(Object.hasOwn(file,'updatedAt'))throw Error('内部の保存履歴は読み込めません。JSON書出を使用してください。');
+  return named(validate(file.data));
 }
 export function serializeStudioFile(kind,data,validate=value=>value){
   checkKind(kind);checkData(data);
@@ -139,7 +143,7 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
     const link=document.createElement('a');link.href=url;
     link.download='KBCS-'+kind+'-'+value.name.replace(/[\\/:*?"<>|]/g,'_')+'.json';
     link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    status('JSONを書き出しました。');
+    status('JSONのダウンロードを開始しました。');
   }
   async function run(task){
     if(busy)return;
@@ -176,7 +180,11 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
     const file=input.files[0];input.value='';if(!file)return;
     run(async()=>{
       if(file.size>studioFileLimit)throw Error('JSONは2 MiB以下にしてください。');
-      const value=parseStudioFile(await file.text(),kind,validate);
+      const bytes=await file.arrayBuffer();
+      let text;
+      try{text=new TextDecoder('utf-8',{fatal:true}).decode(bytes);}
+      catch{throw Error('UTF-8のJSONを指定してください。');}
+      const value=parseStudioFile(text,kind,validate);
       if(!discard())return;
       await write(value);active=undefined;mark(true);status('JSONを開きました。端末に残すには保存してください。');
     });

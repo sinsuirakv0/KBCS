@@ -113,7 +113,9 @@ function summary(history){
   if(history===undefined)return {truncated:false,planned:0,processed:0,rejected:0,cheats:0};
   fields(history,'生産履歴の集計',['truncated',...counters]);
   const result={truncated:boolean(history.truncated,'履歴の打ち切り')};
-  for(const key of counters)result[key]=number(history[key],key);
+  for(const key of counters)result[key]=number(history[key],key,0,key==='cheats'?31:battlePlanMaxEntries);
+  if(result.rejected>result.processed||result.processed>result.planned)
+    throw Error('生産履歴の予定・処理・失敗件数が一致しません。');
   return result;
 }
 function normalize(plan){

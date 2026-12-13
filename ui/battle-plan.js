@@ -170,7 +170,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone}) {
       if (current !== revision) return;
       const empty = {initialSeed: snapshot.seed, events: [], truncated: false, planned: 0, processed: 0, rejected: 0, cheats: 0};
       download(makeBattlePlan(snapshot, empty), 'battle-template');
-      status(message, '命令0件の雛形を出力しました。同じ初期シードを使うには読み込んでください。');
+      status(message, '雛形のダウンロードを開始しました。同じ初期シードを使うには読み込んでください。');
     } catch (error) {
       if (current === revision) status(message, error.message, true);
     } finally { if (current === revision) render(); }
@@ -233,7 +233,7 @@ export function mountPlanRecord(root, {snapshot, getHistory, isPhone}) {
       node('seed').textContent = '初期シード ' + plan.initialSeed;
       node('count').textContent = '受理命令 ' + number(plan.commands.length) + '件';
       if (write) download(plan, 'battle-plan');
-      status(message, (write ? 'JSONを出力しました。' : '件数を更新しました。') + warnings(plan));
+      status(message, (write ? 'JSONのダウンロードを開始しました。' : '件数を更新しました。') + warnings(plan));
     } catch (error) {
       if (!disposed) {
         node('count').textContent = '受理命令 — 件';

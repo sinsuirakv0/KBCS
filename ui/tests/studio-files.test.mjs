@@ -40,6 +40,8 @@ test('UTF-8 JSON往復とページ固有の検証',()=>{
   const value={name:'試験 <b>例</b>',hp:450},text=serializeStudioFile('character',value);
   assert.deepEqual(parseStudioFile('\uFEFF'+text,'character'),value);
   assert.throws(()=>parseStudioFile(text,'stage'),/種類/);
+  assert.throws(()=>parseStudioFile(JSON.stringify({...JSON.parse(text),unsupported:1}),'character'),/未対応/);
+  assert.throws(()=>parseStudioFile(JSON.stringify({...JSON.parse(text),updatedAt:1}),'character'),/保存履歴/);
   assert.throws(()=>parseStudioFile(text,'character',()=>{throw Error('HP範囲外');}),/HP範囲外/);
   assert.throws(()=>parseStudioFile(text.replace('"schemaVersion":1','"schemaVersion":2'),'character'),/バージョン/);
   assert.throws(()=>serializeStudioFile('character',{name:'a'.repeat(121)}),/名前/);

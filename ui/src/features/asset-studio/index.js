@@ -260,7 +260,7 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
   });
   click('detach',()=>load(texts,null,type,true));
   click('export',()=>{
-    try{flush();exportText(type,texts[type]);status('character.'+type+' を書き出しました。',false,true);}
+    try{flush();exportText(type,texts[type]);status('character.'+type+' のダウンロードを開始しました。',false,true);}
     catch(error){status(error.message,true,true);}
   });
   listen(el('type'),'change',event=>{

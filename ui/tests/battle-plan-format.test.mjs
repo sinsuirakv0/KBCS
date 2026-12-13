@@ -96,6 +96,7 @@ test('戦闘JSON：範囲外、空き枠、未対応項目、履歴の型・順�
     p=>p.fixedMoney=10000001,p=>p.speed=1,p=>p.items.radar=0,p=>p.stage.crown=0,p=>p.stage.index=-1,
     p=>p.events[0].source='auto',p=>p.events[0].kind='other',p=>p.events[0].count=0,
     p=>p.events[0].frame=2,p=>p.history.truncated='yes',p=>p.history.cheats=-1,p=>p.extra=true,
+    p=>p.history.cheats=32,p=>p.history.planned=4097,p=>p.history.processed=3,p=>p.history.rejected=3,
   ];
   for(const change of invalid){
     const value=plan();change(value);
