@@ -27,6 +27,12 @@ function sortResults(rows,state,sortValue){
 }
 export function stageMapUrl(map,crown=1){return '/pages/stage-detail/?'+new URLSearchParams({map:typeof map==='string'?map:map.key,...(crown>1?{crown:String(crown)}:{})});}
 export function stageDetailUrl(stage,crown=1){const url=new URL(stageMapUrl(stage.map||stage.id.replace(/-\d+$/,''),crown),'https://kbc.invalid');url.searchParams.set('stage',stage.index??Number(stage.id.match(/-(\d+)$/)?.[1]));return url.pathname+url.search;}
+// 検索で選んだ対象だけを明示し、同じマップで最後に見た面・冠より優先する。
+export function stageSearchUrl(map,stage,crown,selectionMode=false){
+  const url=stage?stageDetailUrl(stage,crown):stageMapUrl(map,crown);
+  if(selectionMode)return url.replace('/stage-detail/','/stage-sortie/');
+  return url+(stage?'':'&stage=all')+(crown===1?'&crown=1':'');
+}
 export const hasAbyssDetail=(map,stage)=>map.abyss===true&&stage.clearRewards?.length>0;
 export const abyssStageId=stage=>stage.id+'-abyss';
 export function resolveStageRoute(database,params){

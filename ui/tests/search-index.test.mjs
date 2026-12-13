@@ -3,7 +3,8 @@ import test from 'node:test';
 import settingsCatalog from '../settings-catalog.js';
 import {createUnitSearchState} from '../src/features/units/search-controls.js';
 import {resolveUnitSearchRows,searchUnitPage} from '../native-unit-search.js';
-import {resolveStageRoute,selectStageMaps,selectStageRows,stageDetailUrl} from '../src/features/stages/model.js';
+import {readPageParams,writePageParams} from '../native-state.js';
+import {resolveStageRoute,selectStageMaps,selectStageRows,stageDetailUrl,stageSearchUrl} from '../src/features/stages/model.js';
 
 test('キャラ検索は表示ページを計算し、数値条件とCSVは全候補を処理する',async()=>{
   const requests=[],growth=Array(201).fill(100);
@@ -42,6 +43,36 @@ test('一覧に出るマップIDとステージIDから個別の画面を解決�
   assert.deepEqual(selectStageRows(database,enemies,{...filters,query:'0-1'}).map(row=>row.stage.id),['N000-1']);
   assert.equal(resolveStageRoute(database,new URLSearchParams('map=N000&crown=2')).selected,'');
   assert.equal(resolveStageRoute(database,new URLSearchParams('id=N000-1')).selected,'N000-1');
+});
+
+test('検索のマップ全体・指定冠が前回の個別ステージより優先される',()=>{
+  const map={key:'N017'},stage={map:map.key,index:5,id:'N017-5'};
+  const database={maps:[map],stages:[stage]},cache=new Map();
+  const previous=Object.getOwnPropertyDescriptors(globalThis);
+  try{
+    globalThis.sessionStorage={setItem:(key,value)=>cache.set(key,value),getItem:key=>cache.get(key)};
+    globalThis.history={replaceState(){}};
+    const read=(target,crown)=>{
+      globalThis.location=new URL(stageSearchUrl(map,target,crown),'https://kbc.invalid');
+      return readPageParams('stage-detail');
+    };
+    writePageParams('stage-detail',new URLSearchParams('stage=5&crown=4&time=frames&clears=3'),'?map=N017');
+    const all=read(null,1);
+    assert.equal(resolveStageRoute(database,all).selected,'');
+    assert.equal(all.get('crown'),'1');
+    assert.equal(all.get('time'),'frames');
+    assert.equal(all.get('clears'),'3');
+    assert.equal(read(null,0).get('crown'),'4');
+    assert.equal(read(null,2).get('crown'),'2');
+    assert.equal(resolveStageRoute(database,read(stage,1)).selected,stage.id);
+    assert.equal(read(stage,1).get('crown'),'1');
+    assert.equal(stageSearchUrl(map,null,1,true),'/pages/stage-sortie/?map=N017');
+    assert.equal(stageSearchUrl(map,stage,2,true),'/pages/stage-sortie/?map=N017&crown=2&stage=5');
+  }finally{
+    for(const key of ['location','sessionStorage','history']){
+      if(previous[key])Object.defineProperty(globalThis,key,previous[key]);else delete globalThis[key];
+    }
+  }
 });
 
 test('面番号と複数種別を組み合わせ、属性の除外は出現候補全体で判定する',()=>{

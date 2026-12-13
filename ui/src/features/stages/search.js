@@ -7,7 +7,7 @@ import {enemyDetailUrl} from '../../shared/game/enemy-stats.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {initializeRewardPicker} from './rewards.js';
 import {createPagination} from '../../shared/browser/pagination.js';
-import {queryTerms,stageGimmicks,stageRanges,selectStageMaps,selectStageRows,stageDetailUrl,stageMapUrl,selectStageSeries} from './model.js';
+import {queryTerms,stageGimmicks,stageRanges,selectStageMaps,selectStageRows,stageSearchUrl,selectStageSeries} from './model.js';
 
 const element=id=>document.getElementById(id),params=readPageParams("stage-search"),defaults=readGameSettings();
 const selectionMode=params.get('play')==='1';
@@ -82,12 +82,11 @@ function render(){
   const stageCount=byStage?rows.length:rows.reduce((count,entry)=>count+entry.stages.length,0);
   element('stage-count').textContent=mapCount.toLocaleString('ja-JP')+'マップ / '+stageCount.toLocaleString('ja-JP')+'ステージ';element('stage-empty').hidden=!!rows.length;
   const showEnemies=element('stage-show-enemies').checked;
-  const route=selectionMode?'/stage-sortie/':'/stage-detail/';
-  const crown=state.crown||1,stageUrl=stage=>stageDetailUrl(stage,crown).replace('/stage-detail/',route);
+  const stageUrl=stage=>stageSearchUrl(stage.map,stage,state.crown,selectionMode);
   renderHeading();
   element('stage-table').querySelector('tbody').innerHTML=rows.slice((page-1)*size,page*size).map(entry=>{
     const {map,stage,stages,stageLinks}=entry,{enemies,flags,energy,difficulty}=stage||entry;
-    const mapUrl=stageMapUrl(map,crown).replace('/stage-detail/',route);
+    const mapUrl=stageSearchUrl(map,null,state.crown,selectionMode);
     const url=stage?stageUrl(stage):mapUrl;
     const icons=showEnemies?enemies.slice(0,12).map(id=>{const enemy=enemyDatabase.enemies[id];return enemy?'<a href="'+escapeHtml(enemyDetailUrl(enemy))+'" title="'+escapeHtml(enemy.name)+'（ID '+id+'）" aria-label="'+escapeHtml(enemy.name)+'の詳細">'+enemyImageHtml(enemyDatabase,enemy,24)+'</a>':'<span title="敵ID '+id+'">#'+id+'</span>';}).join(''):'';
     const number=stage?escapeHtml(stage.id):escapeHtml(map.key)+'<small>('+map.nativeId+')</small>';
