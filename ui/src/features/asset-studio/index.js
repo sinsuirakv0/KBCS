@@ -109,6 +109,7 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
   const source=el('source'),canvas=el('canvas'),ctx=canvas.getContext('2d');
   let texts=validateAssetTexts(),type=assetTypes[0],frame=0,project=null,image=null,view=null;
   let rows=[],record=0,visible=true,valid=false,revision=0,pending,pendingFields=true,playback,disposed=false;
+  let poseBounds=null;
   const max=()=>project?.motions.local.maxFrame??0;
   function status(message,error=false,notify=false){
     const node=el('status');
@@ -201,8 +202,8 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
         chooseLine(source.value.slice(0,source.selectionStart).split('\n').length-1);
       }
       const next=result.project;
-      if(next&&(!view||fit))view=bounds(next);
-      if(!next)view=null;
+      poseBounds=next&&(!view||fit)?bounds(next):null;
+      if(!next||poseBounds)view=poseBounds;
       project=next;valid=true;
       if(!project)status('表示には .mamodel と .imgcut が必要です。動きを付ける場合は .maanim も開きます。');
       else status((texts.maanim.trim()?'動作':'静止画')+'を表示中。'+(image?'':'PNGを開くと画像に切り替わります。'));
@@ -302,7 +303,7 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
   });
   listen(el('frame'),'change',()=>seek(frame));
   click('prev',()=>{stop();seek(frame-1);});click('next',()=>{stop();seek(frame+1);});
-  click('fit',()=>{if(project){view=bounds(project);el('zoom').value='1';redraw();}});
+  click('fit',()=>{if(project){view=poseBounds??=bounds(project);el('zoom').value='1';redraw();}});
   for(const key of ['zoom','outline'])listen(el(key),'change',redraw);
   listen(document,'visibilitychange',()=>{if(document.hidden)stop();});
   const observer=new ResizeObserver(redraw);observer.observe(canvas);
@@ -312,6 +313,7 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
     setVisible(value){visible=value;if(!visible)stop();flush();redraw();},
     setFrame(value){flush();stop();seek(value,false);},drawPose,
     getMaxFrame(){flush();return valid&&project?max():null;},
+    getBounds(){flush();return valid&&project&&image?{...(poseBounds??=bounds(project))}:null;},
     dispose(){disposed=true;++revision;stop();clearTimeout(pending);observer.disconnect();abort.abort();project=image=null;root.replaceChildren();},
   };
 }
