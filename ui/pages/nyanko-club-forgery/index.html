@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>にゃんこクラブ偽造 | KBCS</title>
+  <link rel="icon" href="/images/kbc-logo.png">
+  <link rel="stylesheet" href="/src/shared/ui/site.css">
+  <link rel="stylesheet" href="/native.css">
+  <script type="module" src="/src/app/main.js"></script>
+  <link rel="stylesheet" href="/src/shared/ui/studio.css">
+  <link rel="stylesheet" href="/src/features/club/style.css">
+  <script type="module" src="/src/features/club/editor.js"></script>
+</head>
+<body data-page="nyanko-club-forgery">
+<div class="site-shell">
+  <a class="skip-link" href="#main">本文へ移動</a><header class="site-header"><a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a><nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a><a href="/pages/unit-search/">キャラ検索</a><a href="/pages/tunit-search/">敵検索</a><a href="/pages/stage-search/">ステージ</a></nav><div class="theme-switcher" role="group" aria-label="表示テーマ"><button type="button" class="theme-button" data-theme-value="original" aria-label="濃紺" title="濃紺"><span class="theme-dot theme-dot-original" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="dark" aria-label="ダーク" title="ダーク"><span class="theme-dot theme-dot-dark" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="light" aria-label="ライト" title="ライト"><span class="theme-dot theme-dot-light" aria-hidden="true"></span></button></div><button type="button" class="site-settings-trigger" data-site-settings>設定</button></header>
+  <main id="main" class="page-main studio-page club-page">
+    <div class="club-center">
+      <div class="studio-toolbar club-heading">
+        <h1>にゃんこクラブ偽造 <small>非公式</small></h1>
+        <a href="/pages/forgery/">偽造一覧に戻る</a>
+      </div>
+      <div class="studio-toolbar club-tools">
+        <div class="club-switch" role="group" aria-label="会員状態">
+          <button type="button" data-mode="normal" aria-pressed="true">通常会員</button>
+          <button type="button" data-mode="gold" aria-pressed="false">ゴールド会員</button>
+        </div>
+        <button type="button" data-studio-open="left">会員・記録</button>
+        <button type="button" data-studio-open="right">画像・保存</button>
+        <button type="button" id="club-expand">全画面</button>
+        <button type="button" class="is-primary" data-save disabled>PNG保存</button>
+      </div>
+      <div class="club-board" id="club-board" aria-busy="true">
+        <canvas id="club-preview" width="1280" height="576" aria-label="非公式にゃんこクラブ画像" aria-describedby="club-summary"></canvas>
+      </div>
+      <p class="club-hint" id="club-hint">素材を確認しています…</p>
+      <p id="club-warning" class="studio-status" role="status"></p>
+      <p id="club-alert" class="studio-status" role="alert" data-error="true"></p>
+      <div class="studio-toolbar club-tips">
+        <span id="club-source" role="status">統合データを確認中…</span>
+        <button type="button" id="club-reload">素材を再読込</button>
+        <a href="/pages/settings/#data" id="club-setup" hidden>データ管理</a>
+      </div>
+      <table class="data-sheet club-summary" id="club-summary">
+        <caption>現在の表示</caption>
+        <tbody>
+          <tr><th scope="row">会員</th><td id="club-membership">通常</td></tr>
+          <tr><th scope="row">会員情報</th><td id="club-values"></td></tr>
+          <tr><th scope="row">アイコン</th><td><span id="club-character">標準アイコン</span> <button type="button" data-pick disabled>キャラ選択</button></td></tr>
+          <tr><th scope="row">画面</th><td id="club-geometry"></td></tr>
+          <tr><th scope="row">出力</th><td id="club-size"></td></tr>
+        </tbody>
+      </table>
+      <p class="studio-note">画像作成専用です。会員登録や投稿、ゲームへの書き込みは行いません。非公式の作成画像であることをPNGのメタデータに記録します。</p>
+      <output id="club-result" class="studio-status" role="status"></output>
+    </div>
+
+    <div data-studio-panel="left" class="club-pane">
+      <section aria-labelledby="club-records">
+        <h2 class="studio-heading" id="club-records">会員情報</h2>
+        <div id="club-fields"></div>
+        <p class="studio-note">認定ランクは0、会員番号は0以下で非表示です。</p>
+        <details>
+          <summary>プレイ時間をフレームで指定</summary>
+          <label>経過フレーム（30F/秒）<input id="club-frames" type="number" min="0" max="2147483647" step="1" value="0"></label>
+          <button type="button" id="club-use-frames">時・分に換算して反映</button>
+          <span class="studio-note" id="club-frame-error" role="alert"></span>
+        </details>
+      </section>
+      <section aria-labelledby="club-medal-title">
+        <h2 class="studio-heading" id="club-medal-title">アビスメダル</h2>
+        <div id="club-medals"></div>
+        <p class="studio-note">0の種類を除き、上位のメダルから詰めて表示します。</p>
+      </section>
+      <label data-normal><input type="checkbox" name="purchaseButton">「ゴールド会員になる」を表示</label>
+      <section data-gold hidden aria-labelledby="club-gold">
+        <h2 class="studio-heading" id="club-gold">ゴールド会員</h2>
+        <div id="club-gold-fields"></div>
+        <p class="studio-note">累積が1回のときだけ回数を省略します。</p>
+        <label><input type="checkbox" name="fromPeriods">期間から表示を判定する</label>
+        <div data-manual class="club-fold">
+          <label>有効期限<input type="date" name="expiry"></label>
+          <label><input type="checkbox" name="unlock">期限の時刻を変更</label>
+          <label>期限時刻<input type="time" name="time" disabled></label>
+          <label><input type="checkbox" name="stampMatches">スタンプ対象期間と一致</label>
+          <label><input type="checkbox" name="nextPurchased">追加購入済</label>
+          <label><input type="checkbox" name="continueButton">継続ボタンを表示</label>
+          <p class="studio-note">追加購入済の間は継続ボタンを表示しません。</p>
+        </div>
+        <div data-periods class="club-fold" hidden>
+          <p class="studio-note">端末の現地時刻で指定。現在時刻や購入履歴は取得しません。</p>
+          <label>表示の基準日時<input type="datetime-local" name="clock"></label>
+          <label>第1期間の開始<input type="datetime-local" name="start"></label>
+          <label>第1期間の終了<input type="datetime-local" name="end"></label>
+          <label>第2期間の開始（任意）<input type="datetime-local" name="secondStart"></label>
+          <label>第2期間の終了（任意）<input type="datetime-local" name="secondEnd"></label>
+          <label>最終期限<input type="datetime-local" name="finalEnd"></label>
+          <label>スタンプ対象の期限<input type="datetime-local" name="stampEnd"></label>
+          <label><input type="checkbox" name="eligible">継続案内の対象</label>
+        </div>
+      </section>
+      <button type="button" id="club-reset">初期設定に戻す</button>
+    </div>
+    <div data-studio-panel="right" class="club-pane">
+      <section aria-labelledby="club-save-title">
+        <h2 class="studio-heading" id="club-save-title">画像保存</h2>
+        <label>画面比率<select name="ratio" id="club-ratio"></select></label>
+        <div data-pixel-size class="club-shift" hidden>
+          <label>端末の横幅<input type="number" min="320" max="8192" name="pixelWidth"></label>
+          <label>端末の高さ<input type="number" min="320" max="4096" name="pixelHeight"></label>
+        </div>
+        <label>安全領域<select name="safeMode">
+          <option value="none">なし</option><option value="example">スマホの例</option><option value="manual">端末に合わせる</option>
+        </select></label>
+        <div data-insets hidden>
+          <div class="club-shift">
+            <label>左（px）<input type="number" min="0" name="insetLeft"></label>
+            <label>右（px）<input type="number" min="0" name="insetRight"></label>
+            <label>上（px）<input type="number" min="0" name="insetTop"></label>
+            <label>下（px）<input type="number" min="0" name="insetBottom"></label>
+          </div>
+          <label>端末倍率（任意）<input type="number" min="0" max="16" step="any" name="windowRatio" placeholder="自動"></label>
+          <p class="studio-note">各辺の余白は出力倍率を掛ける前の値です。端末倍率が不明な場合は高さ÷640で近似します。</p>
+        </div>
+        <p class="studio-note" id="club-inset-note"></p>
+        <label>出力倍率<select name="scale" id="club-scale"></select></label>
+        <label><input type="checkbox" name="controls">画面内の操作ボタンを描画</label>
+        <button type="button" class="is-primary" data-save disabled>PNG保存</button>
+      </section>
+      <section aria-labelledby="club-picture-title">
+        <h2 class="studio-heading" id="club-picture-title">画像差し替え</h2>
+        <label>編集する画像<select name="layer" id="club-layer">
+          <option value="character">キャラアイコン</option><option value="card">カード背景</option><option value="brown">茶色背景</option>
+        </select></label>
+        <button type="button" data-pick disabled>キャラアイコンを選択</button>
+        <input id="club-file" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <button type="button" id="club-choose">画像を開く</button>
+        <span class="studio-status" id="club-photo-error" data-error="true" role="alert"></span>
+        <span class="studio-note" id="club-photo-name" role="status">未選択</span>
+        <div class="club-fold" id="club-transform">
+          <label>拡大率 <output id="club-zoom-label"></output><input type="range" data-transform="scale" min="10" max="500" step="1"></label>
+          <label>不透明度 <output id="club-alpha-label"></output><input type="range" data-transform="opacity" min="0" max="100" step="1"></label>
+          <div class="club-shift">
+            <label>横位置<input type="number" data-transform="x" min="-1600" max="1600" step="1"></label>
+            <label>縦位置<input type="number" data-transform="y" min="-1600" max="1600" step="1"></label>
+          </div>
+          <div class="studio-toolbar"><button type="button" id="club-recenter">配置を戻す</button><button type="button" id="club-remove">画像を外す</button></div>
+        </div>
+        <label id="club-paper" hidden>元のカード <output id="club-paper-label"></output><input type="range" name="cardOpacity" min="0" max="100"></label>
+        <p class="studio-note">PNG・JPEG・WebP。画像はこのページ内だけで扱います。ページ移動前にPNGを保存してください。</p>
+      </section>
+    </div>
+  </main>
+</div>
+<dialog class="club-dialog" id="club-picker" aria-labelledby="club-picker-title">
+  <header class="studio-toolbar">
+    <h2 id="club-picker-title">キャラアイコンを選択</h2>
+    <button type="button" data-close>閉じる</button>
+  </header>
+  <div class="club-filters">
+    <label>キャラ名・別名・ID<input type="search" id="club-keyword" maxlength="200" placeholder="例：709" autocomplete="off" autofocus></label>
+    <label>形態<select id="club-form"><option value="all">すべて</option><option value="0">第1形態</option><option value="1">第2形態</option><option value="2">第3形態</option><option value="3">第4形態</option></select></label>
+  </div>
+  <p id="club-pick-error" class="studio-status" data-error="true" role="alert"></p>
+  <div id="club-results" aria-label="候補" role="group"></div>
+  <footer class="studio-toolbar">
+    <button type="button" id="club-prev">前へ</button><output id="club-count" role="status"></output><button type="button" id="club-next">次へ</button>
+  </footer>
+</dialog>
+<dialog class="club-dialog" id="club-large" aria-labelledby="club-large-title">
+  <header class="studio-toolbar">
+    <h2 id="club-large-title">非公式プレビュー</h2>
+    <button type="button" data-save>PNG保存</button>
+    <button type="button" data-close>閉じる</button>
+  </header>
+  <div id="club-large-board" class="club-board"></div>
+  <p id="club-large-status" role="status"></p>
+</dialog>
+<dialog class="club-dialog" id="club-confirm" aria-labelledby="club-confirm-title">
+  <h2 id="club-confirm-title">初期設定に戻しますか？</h2>
+  <p>編集中の値と、差し替えた画像3枠をすべて初期化します。</p>
+  <div class="studio-toolbar"><button type="button" data-close autofocus>キャンセル</button><button type="button" id="club-confirm-reset">初期化する</button></div>
+</dialog>
+</body>
+</html>

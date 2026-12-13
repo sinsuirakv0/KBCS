@@ -21,12 +21,14 @@ export function initializeWorkspace(){
   navigation.querySelector('[data-page-reload]').addEventListener('click',()=>location.reload());
   const page=location.pathname.replace(/\/index\.html$/,'').split('/').filter(Boolean).at(-1)||'home';
   const studioPages=['character-studio','stage-studio','studio-pack','studio-guide'];
-  const studio=studioPages.includes(page);
+  const forgeryPages=['forgery','nyanko-club-forgery'];
+  const forgery=forgeryPages.includes(page);
+  const studio=studioPages.includes(page)||forgery;
   const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
   shell.classList.add('workspace');
   const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780)||(studio&&shell.clientWidth<900);
   const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
-  const titles={'character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','studio-guide':'素材ガイド','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
+  const titles={'forgery':'偽造','nyanko-club-forgery':'にゃんこクラブ偽造','character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','studio-guide':'素材ガイド','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
   const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'KBCS';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
@@ -90,6 +92,7 @@ export function initializeWorkspace(){
   if(studio){
     body.classList.add('workspace-studio');
     const headings={
+      'forgery':['偽造','素材と設定'],'nyanko-club-forgery':['会員・記録','画像・保存'],
       'character-studio':['作品・素材','設定・編集'],'stage-studio':['作品・基本設定','出現行の編集'],
       'studio-pack':['作品の絞り込み','書き出し'],'studio-guide':['作成ツール','ガイドの目次'],
     }[page];
@@ -101,10 +104,11 @@ export function initializeWorkspace(){
       for(const node of main.querySelectorAll('[data-studio-panel="'+side+'"]'))target.content.append(node);
     }
     move('#studio-guide-outline',right.content);
-    if(page!=='studio-guide')left.content.append(sectionHeading('作成ツール'));
+    const group=forgery?'偽造':'作成ツール';
+    if(page!=='studio-guide'&&page!=='forgery')left.content.append(sectionHeading(group));
     const links=create('nav','workspace-outline');
-    links.setAttribute('aria-label','作成ツール');
-    for(const name of studioPages){
+    links.setAttribute('aria-label',group);
+    for(const name of forgery?forgeryPages:studioPages){
       const link=document.createElement('a');link.href='/pages/'+name+'/';link.textContent=titles[name];
       if(page===name)link.setAttribute('aria-current','page');
       else if(name==='studio-guide')link.dataset.studioGuide='';

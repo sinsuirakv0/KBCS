@@ -1,0 +1,90 @@
+/* 左＝記録、中央＝出力そのもの、右＝素材と画面。既存作成ツールと同じパネルを使用。 */
+.club-page,.club-pane,.club-dialog { min-inline-size:0; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+:is(.club-page,.club-pane,.club-dialog) [hidden] { display:none!important; }
+.club-hub { inline-size:min(100%,42rem); margin-inline:auto; }
+.club-hub h1,.club-heading h1 { font-size:1.125rem; margin:0; }
+.club-heading small { color:var(--color-muted); font-size:.75rem; font-weight:500; }
+.club-hub table { inline-size:100%; }
+.club-hub .table-menu th { width:42%; white-space:normal; }
+.club-center { margin-inline:auto; inline-size:min(100%,80rem); }
+.club-heading,.club-tools,.club-tips { margin-block-end:8px; }
+.club-heading { justify-content:space-between; }
+.club-switch { display:flex; flex-wrap:wrap; gap:0; margin-inline-end:auto; }
+.club-switch button { border-radius:0; }
+.club-switch button[aria-pressed=true],#club-results button[aria-pressed=true] {
+  color:var(--color-primary); background:var(--color-control); box-shadow:inset 0 -3px var(--color-primary); font-weight:700;
+}
+.club-board {
+  min-inline-size:0; min-block-size:0; display:grid; place-items:center;
+  background:var(--color-bg); border:var(--table-line);
+}
+#club-preview { display:block; width:100%; height:auto; object-fit:contain; }
+#club-preview.club-editable { touch-action:none; cursor:grab; }
+#club-preview.club-editable:active { cursor:grabbing; }
+.club-summary { width:min(100%,46rem); table-layout:fixed; }
+.club-summary th { inline-size:6.5rem; }
+.club-summary td,.club-summary th { white-space:normal; overflow-wrap:anywhere; }
+.club-hint,.club-tips { color:var(--color-muted); font-size:.8125rem; }
+.club-hint { margin-block:4px 8px; }
+.club-pane :is(section,details,.club-fold),.club-filters { margin-block-end:8px; }
+.club-pane summary { cursor:pointer; color:var(--color-primary); padding-block:4px; }
+.club-pane label,.club-filters label { display:block; margin-block:4px; }
+.club-pane label:has([type=checkbox]) { display:flex; align-items:center; gap:5px; }
+.club-pane input:not([type=checkbox]),.club-pane select,.club-filters :is(input,select) {
+  display:block; min-inline-size:0; inline-size:100%; max-inline-size:100%; font:inherit;
+}
+.club-pane :is(input,select)[aria-invalid=true],.club-pane [data-transform]:invalid { outline:1px solid var(--color-error); }
+.club-pane output { color:var(--color-primary); }
+.club-pane .club-field { display:grid; grid-template-columns:minmax(0,1fr) minmax(5.5rem,43%); gap:6px; align-items:center; }
+.club-field input,.club-shift input { text-align:end; }
+.club-shift { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
+.club-pane .club-fold { padding-inline-start:7px; border-inline-start:2px solid var(--color-border); }
+.club-pane [data-save] { inline-size:100%; margin-block-start:4px; }
+.club-pane [data-pick] { inline-size:100%; margin-block:4px; }
+.club-pane #club-choose { margin-block:2px; }
+.club-pane #club-reset { margin-block-start:6px; }
+.club-dialog {
+  width:min(55rem,calc(100% - 16px)); max-width:calc(100% - 16px); max-height:calc(100dvh - 16px);
+  background:var(--color-surface); color:var(--color-text); border:var(--table-line); padding:10px;
+}
+.club-dialog::backdrop { background:rgb(0 0 0/.64); }
+.club-dialog .studio-toolbar { justify-content:space-between; }
+.club-dialog h2 { margin:0; font-size:1rem; }
+.club-dialog :focus-visible { outline:2px solid var(--color-primary); outline-offset:1px; }
+#club-confirm { inline-size:min(28rem,calc(100% - 16px)); }
+#club-picker[open] { display:flex; flex-direction:column; }
+.club-filters { display:grid; grid-template-columns:minmax(0,1fr) minmax(6.5rem,25%); gap:8px; }
+#club-results {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); overflow:auto; gap:4px;
+  overscroll-behavior:contain; padding:3px; margin-block-end:6px; min-block-size:min(120px,30dvh);
+}
+#club-results button {
+  padding:4px; display:flex; flex-direction:column; align-items:center; justify-content:start; gap:2px;
+  white-space:normal; text-align:start; overflow-wrap:anywhere; min-inline-size:0; font-size:.75rem;
+}
+#club-results canvas { width:min(100%,110px); height:auto; }
+#club-results span { max-inline-size:100%; }
+#club-large { width:calc(100% - 8px); height:calc(100dvh - 8px); max-width:100%; max-height:100dvh; }
+#club-large[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto; row-gap:6px; }
+#club-large-board { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr); }
+#club-large #club-preview { inline-size:auto; block-size:auto; max-inline-size:100%; max-block-size:100%; }
+#club-large-status { margin:0; }
+@container studio-side (max-width:190px) {
+  .club-pane .club-field,.club-shift { grid-template-columns:minmax(0,1fr); gap:0; }
+}
+@container kbcs-content (max-width:440px) {
+  .club-heading h1 { font-size:1rem; }
+  .club-summary th { inline-size:4.5rem; }
+  .club-tools button { padding-inline:6px; font-size:.8125rem; }
+  .club-hub .table-menu th { width:46%; }
+}
+@media (max-width:620px) {
+  #club-results { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media (max-width:390px) {
+  #club-results { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .club-filters { grid-template-columns:minmax(0,1fr); gap:0; }
+}
+@media (forced-colors:active) {
+  .club-switch button[aria-pressed=true],#club-results button[aria-pressed=true] { outline:2px solid Highlight; }
+}
