@@ -6,6 +6,8 @@
 
 ## 編集箇所
 
+- [偽造／にゃんこクラブ偽造](club.md): ローカル画像編集、画面比率と安全領域、PNG保存の仕様。
+
 - `src/shared/ui`: 元Webのtokens・共通レイアウト・DB・キャラ表CSS。
 - `src/features/units/search.js` / model.js / view.js / filters.js: 元Webの検索、絞込、ソート、比較、CSV、アイコン。通常の変更は上流と同期規則を確認してから行う。
 - `src/shared/game/units.js`: Rustの/api/catalogへ接続する小アダプタ。
