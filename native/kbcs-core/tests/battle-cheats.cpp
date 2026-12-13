@@ -1,5 +1,6 @@
 // 通常入力の待機と、拡張個体への命中/時計/描画用参照を所有APIで検査する。
 #include "kbcs_battle.h"
+#include "kbcs_core.h"
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
@@ -95,6 +96,29 @@ static void checkSummonParents(const KbcsActorEnvironment &environment){
   else assert(out.count==2&&actors[0][3].words[3]==6000&&actors[0][4].words[3]==9000&&state.used[0]);
  }
 }
+// ニャンピュータの財布強化時だけ行う候補数抽選。動的制限中の精霊枠は数えない。
+static void checkComputerSummon(KbcsBattleConfig c){
+ c.screen.items=8;c.screen.worker_level=7;c.screen.wallet_level=2;c.state.money=26000;
+ auto parent=profile(0),child=profile(0);parent.definition.cells[110]=1;parent.cost=14000;
+ child.spawn.raw=3;child.deployment_slot=-1;const KbcsBattleProfile profiles[]={parent,child};
+ for(int rule:{-1,0,3,7}){
+  c.screen.fixed_money=rule==0?c.state.money:-1;
+  c.rules.rarity_limits[0]=rule==3?1:0;c.rules.total_limit=rule==7?1:-1;
+  KbcsBattle *battle=nullptr;assert(!kbcs_core_battle_create(&c,profiles,2,nullptr,0,&battle));
+  KbcsBattleScreenState state{};KbcsBattleScreenLayout view{};KbcsBattleScreenInput input{};
+  assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
+  input={6,2,view.slots[0][0]+20,view.slots[0][1]+20,0};
+  assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
+  KbcsProductionState production{};uint32_t expected=0,actual=0;int32_t value=0;
+  assert(!kbcs_core_battle_production(battle,&production,&expected));assert(production.total==1);
+  assert(!kbcs_core_random_bounded(&expected,100,&value));
+  if(rule<0)assert(!kbcs_core_random_bounded(&expected,1,&value));
+  input={1,0,0,0,6};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));assert(state.worker==1);
+  assert(!kbcs_core_battle_production(battle,&production,&actual));
+  assert(actual==expected&&production.total==1);
+  kbcs_core_battle_destroy(battle);
+ }
+}
 int main(int argc,char **argv){
  if(argc>1)effect=std::atoi(argv[1]);
  KbcsBattleConfig c{};c.environment.unit_modes[0]=1;c.environment.stage_width=16000;c.environment.castle_slot=-1;c.environment.castle_x=3200;c.environment.castle_scale=100;
@@ -105,7 +129,7 @@ int main(int argc,char **argv){
  c.rules.total_limit=2;c.rules.rarity_limits[0]=1;c.seed=1572;c.cannon.encoded[0]=c.cannon.encoded[1]=c.cannon.encoded[2]=-1;
  const int phases[]={0x1040,0x10e8,0x2248,0x35b8,0x3628,0x16480};for(int i=0;i<6;++i){c.effect_clocks[i][0]=phases[i];c.effect_clocks[i][1]=c.effect_clocks[i][2]=33;}
  KbcsBattleProfile profiles[]={profile(0),profile(1)};KbcsStageRow row{{2,1,100,1000,1000,100,0,0,0,100,0,100,0,0}};
- if(effect==0){checkComputerTargets(c,profiles);checkSummonWarning(c);checkSummonParents(c.environment);}
+ if(effect==0){checkComputerTargets(c,profiles);checkSummonWarning(c);checkSummonParents(c.environment);checkComputerSummon(c);}
  KbcsBattle *battle=nullptr;assert(!kbcs_core_battle_create(&c,profiles,2,&row,1,&battle));
  KbcsBattleScreenState state{};KbcsBattleScreenLayout view{};KbcsBattleScreenInput input{};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
  input={1,2,view.slots[0][0]+20,view.slots[0][1]+20,0};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));assert(state.guard==1);

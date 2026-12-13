@@ -188,7 +188,7 @@ struct KbcsBattle {
    (cheats&KBCS_BATTLE_NO_LIMIT)?-1:config.rules.total_limit,production.total};
   int32_t reason=0;const auto code=kbcs_core_battle_limit(&in,&reason);if(code)throw AttackFailure{code};return reason;
  }
- KbcsBattleDeployment deployment(const KbcsBattleScreenState &screen) const {
+ KbcsBattleDeployment deployment(const KbcsBattleScreenState &screen,bool for_computer=false) const {
   KbcsBattleDeployment out{};out.total=production.total;std::copy_n(warning,2,out.warning);
   for(int j=1;j<actorEnd();++j){if(actorAt(actors,0,j).words[0]<2||profileIndex(0,j)<0)continue;const int slot=profile(0,j).deployment_slot;
    if(slot>=0&&slot<10)++out.active[config.rules.slot_rarity[slot]];
@@ -196,7 +196,8 @@ struct KbcsBattle {
   const bool full=unitLimit();
   for(const auto &p:definitions)if(!p.spawn.side&&p.deployment_slot>=0&&p.deployment_slot<10){const int i=p.deployment_slot;
    out.blocked[i]=config.screen.blocked[i]|(full?128:0);
-   if(!config.screen.blocked[i]&&!summonActive(i))out.blocked[i]|=productionBlock(screen,p,out);
+   // 00719514: 財布強化時の抽選数には、精霊枠でも動的制限を適用する。手動召喚の例外とは別。
+   if(!config.screen.blocked[i]&&(for_computer||!summonActive(i)))out.blocked[i]|=productionBlock(screen,p,out);
   }
   return out;
  }
@@ -686,7 +687,7 @@ struct KbcsBattle {
   check(kbcs_core_battle_screen_step(&config.screen,&screen,&idle,&copy,&layout));
   input.worker=screen.worker;input.money=screen.money;input.wallet=layout.wallet_max;input.upgrade_cost=layout.upgrade_cost;input.worker_level=config.screen.worker_level;
   input.page=screen.page;input.page_frame=screen.page_frame;input.page_direction=screen.page_direction;input.page_step=screen.page_step;
-  const auto limits=deployment(screen);const int units=occupied(0);input.full=!(cheats&KBCS_BATTLE_NO_LIMIT)&&units>=50;input.cannon_wait=screen.cannon;input.cannon_action=actorAt(actors,0,0).words[9];input.cannon_range=actorAt(actors,0,0).words[6];input.castle_x=actorAt(actors,0,0).words[3];input.camera=camera;
+  const auto limits=deployment(screen,true);const int units=occupied(0);input.full=!(cheats&KBCS_BATTLE_NO_LIMIT)&&units>=50;input.cannon_wait=screen.cannon;input.cannon_action=actorAt(actors,0,0).words[9];input.cannon_range=actorAt(actors,0,0).words[6];input.castle_x=actorAt(actors,0,0).words[3];input.camera=camera;
   std::fill_n(input.raw,10,-1);
   for(const auto &p:definitions)if(!p.spawn.side&&p.deployment_slot>=0&&p.deployment_slot<10){
    const int i=p.deployment_slot;input.raw[i]=p.spawn.raw;input.cost[i]=cost(p);input.eligible[i]=!limits.blocked[i];input.wait[i]=production.wait[i];input.summoned[i]=summonActive(i);
