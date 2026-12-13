@@ -1,0 +1,29 @@
+/* 作成画面の共通部品。表の色・コントロール高は既存のテーマに従う。 */
+.studio-page { min-width:0; font-variant-numeric:tabular-nums; }
+.studio-page :is(input,select,textarea,button) { max-inline-size:100%; }
+.studio-toolbar { display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; min-inline-size:0; }
+.studio-toolbar label { display:flex; gap:4px; align-items:center; min-inline-size:0; max-inline-size:100%; }
+.studio-toolbar :is(select,input:not([type=checkbox],[type=radio])) { width:auto; min-inline-size:0; }
+.studio-files { margin-block:4px 8px; padding:6px 8px; border:1px solid var(--color-border); background:var(--color-surface); }
+.studio-files .studio-toolbar label { flex:1 1 14rem; white-space:nowrap; max-inline-size:26rem; }
+.studio-files .studio-toolbar select { flex:1 1 0; width:0; }
+.studio-file-state { display:block; font-size:var(--font-size-body); overflow-wrap:anywhere; color:var(--color-muted); margin-top:3px; }
+.studio-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; align-items:start; }
+.studio-panel { min-width:0; border:1px solid var(--color-border); background:var(--color-surface); padding:8px; }
+.studio-heading { font-size:var(--font-size-tab); font-weight:700; margin-block:0 6px; }
+.studio-note,.studio-status { display:block; margin-block:4px; color:var(--color-muted); line-height:1.6; overflow-wrap:anywhere; }
+.studio-status:empty { margin:0; }
+.studio-status[data-error=true] { color:var(--color-error); }
+.studio-scroll { max-inline-size:100%; overflow:auto; overscroll-behavior-inline:contain; }
+.studio-fields { display:grid; gap:4px 8px; grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr)); }
+.studio-fields > * { min-width:0; }
+.studio-page :focus-visible { outline:2px solid var(--color-primary); outline-offset:1px; }
+@container kbcs-content (max-width:760px) {
+  .studio-grid { grid-template-columns:minmax(0,1fr); }
+}
+@container kbcs-content (max-width:480px) {
+  .studio-files { padding:4px; }
+  .studio-files .studio-toolbar { gap:4px; }
+  .studio-files .studio-toolbar label { flex-basis:100%; }
+  .studio-files button { padding-inline:6px; }
+}

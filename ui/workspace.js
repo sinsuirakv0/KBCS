@@ -20,11 +20,12 @@ export function initializeWorkspace(){
   navigation.querySelector('[data-page-forward]').addEventListener('click',()=>history.forward());
   navigation.querySelector('[data-page-reload]').addEventListener('click',()=>location.reload());
   const page=location.pathname.split('/').filter(Boolean).at(-1)||'home';
+  const studio=['character-studio','stage-studio'].includes(page);
   const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
   shell.classList.add('workspace');
   const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780);
   const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
-  const titles={'settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
+  const titles={'character-studio':'キャラ作成','stage-studio':'ステージ作成','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
   const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'KBCS';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
@@ -67,7 +68,20 @@ export function initializeWorkspace(){
   const settingsGroup=create('div','workspace-settings');right.content.append(settingsGroup);
 
   // 要素は複製せず移動し、元WebのIDと状態をそのまま利用する。
-  if(page==='settings'){
+  if(studio){
+    left.panel.querySelector('h2').textContent='作成ツール';
+    const links=create('nav','workspace-outline');
+    links.setAttribute('aria-label','作成ツール');
+    for(const name of ['character-studio','stage-studio']){
+      const link=document.createElement('a');link.href='/pages/'+name+'/';link.textContent=titles[name];
+      if(page===name)link.setAttribute('aria-current','page');
+      links.append(link);
+    }
+    left.content.append(links);
+    right.panel.querySelector('h2').textContent='保存について';
+    right.content.append(create('p','','データはこの端末に保存されます。別の端末に移すときやバックアップには、JSON書出を使ってください。'));
+    right.content.append(create('p','','元のゲームデータや編成は変更されません。'));
+  }else if(page==='settings'){
     left.panel.querySelector('h2').textContent='設定';move('#settings-navigation',left.content);
     right.panel.querySelector('h2').textContent='状態';move('#settings-context',right.content);
   }else if(page==='unit-search'){
@@ -126,7 +140,7 @@ export function initializeWorkspace(){
       left.panel.querySelector('h2').textContent=active?'敵':'このページ';
       right.panel.querySelector('h2').textContent=active?'味方':'ステージ詳細';
       for(const panel of [left.panel,right.panel]){const label=panel.querySelector('h2').textContent;panel.setAttribute('aria-label',label);panel.querySelector('.workspace-close').setAttribute('aria-label',label+'を閉じる');}
-      viewbar.querySelector('.workspace-tab').textContent=active?'操作盤':'出撃準備';element('battle-controls').hidden=!active;for(const button of element('battle-controls').querySelectorAll('button'))button.disabled=active;viewbar.classList.toggle('battle-viewbar',active);
+      viewbar.querySelector('.workspace-tab').textContent=active?'操作盤':'出撃準備';element('battle-controls').hidden=!active;for(const button of element('battle-controls').querySelectorAll('button:not(#battle-plan-record *)'))button.disabled=active;viewbar.classList.toggle('battle-viewbar',active);
       fitBattleView();apply();
     });
   }else if(page==='stage-detail'){
@@ -151,7 +165,7 @@ export function initializeWorkspace(){
     move('#enemy-capture-status',information);
   }
   for(const panel of [left.panel,right.panel]){const label=panel.querySelector('h2').textContent;panel.setAttribute('aria-label',label);panel.querySelector('.workspace-close').setAttribute('aria-label',label+'を閉じる');}
-  const profileEditor=page.endsWith('-motion')||['formation','stage-play','stage-sortie','inventory','settings'].includes(page)?null:createSimulationSettings(right.content);
+  const profileEditor=studio||page.endsWith('-motion')||['formation','stage-play','stage-sortie','inventory','settings'].includes(page)?null:createSimulationSettings(right.content);
   window.addEventListener('kbcs:open-simulation-settings',()=>{state.right=true;if(compactLayout())state.left=false;store();apply();profileEditor?.open();});
   if(!settingsGroup.childElementCount)settingsGroup.remove();
   if(!left.content.childElementCount){
@@ -164,8 +178,11 @@ export function initializeWorkspace(){
   const displayButton=create('button','workspace-display-settings','表示設定');displayButton.type='button';displayButton.addEventListener('click',()=>openSiteSettings());right.content.append(displayButton);
   const available={left:true,right:true};
 
+  let wasCompact=false;
   function apply(){
     const compact=compactLayout();
+    if(studio&&compact&&!wasCompact)state.left=state.right=false;
+    wasCompact=compact;
     body.classList.toggle('workspace-compact',compact);
     const maximum=centeredDetail&&!compact?detailPanelLimit():440;
     for(const [side,panel] of [['left',left.panel],['right',right.panel]]){
