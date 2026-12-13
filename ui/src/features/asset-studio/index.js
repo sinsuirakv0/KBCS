@@ -2,6 +2,7 @@ import {
   assetTypes, validateAssetTexts, parseAssetText, updateCell, createAssetProject, starterTexts,
   readLocalFiles, assetPose, paintPackets,
 } from './project.js';
+import {editEasy,mountEasyEditor} from './easy.js';
 import {DEFAULT_FRAME_RATE} from '../motion/motion-engine.js';
 
 export {validateAssetTexts};
@@ -13,7 +14,7 @@ function loadStyles(){
   link.dataset.assetStudioStyle='';document.head.append(link);
 }
 
-async function decodeImage(file){
+export async function decodeImage(file){
   const url=URL.createObjectURL(file),image=new Image();
   image.src=url;
   try{await image.decode();return image;}
@@ -45,40 +46,44 @@ function bounds(project){
   return {x:(minX+maxX)/2,y:(minY+maxY)/2,width:Math.max(1,maxX-minX),height:Math.max(1,maxY-minY)};
 }
 
-export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=()=>{}}={}){
+export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=()=>{},canExport=()=>true}={}){
   loadStyles();
   root.classList.add('asset-studio');
-  root.innerHTML=`<div class="studio-toolbar">
-    <button type="button" data-asset="open">素材を開く</button>
-    <input data-asset="files" type="file" hidden multiple accept=".mamodel,.imgcut,.maanim,.png">
-    <button type="button" data-asset="new">ひな形を作成</button>
-    <span data-asset="image">PNG未選択</span>
-    <button type="button" data-asset="detach" hidden>画像を外す</button>
-  </div>
-  <p class="studio-note">.mamodel・.imgcut・.maanim は各1点、合計1 MiBまで。PNG（8 MiBまで）を先に開くと、画像サイズに合わせたひな形を作れます。PNGは保存されません。</p>
-  <p class="studio-status" role="status" data-asset="status"></p>
-  <div class="asset-columns">
-    <div class="studio-panel">
+  root.innerHTML=`<div class="asset-columns">
+    <div class="asset-studio asset-dock studio-panel" data-asset="left">
+      <h3 class="studio-heading">手元の素材</h3>
       <div class="studio-toolbar">
-        <label>編集対象 <select data-asset="type">
-          <option value="mamodel">部位 .mamodel</option><option value="imgcut">分割 .imgcut</option><option value="maanim">動き .maanim</option>
-        </select></label>
-        <button type="button" data-asset="export">このファイルを書き出す</button>
+        <button type="button" data-asset="open">素材を開く</button>
+        <input data-asset="files" type="file" hidden multiple accept=".mamodel,.imgcut,.maanim,.png">
+        <span data-asset="image">PNG未選択</span>
+        <button type="button" data-asset="detach" hidden>画像を外す</button>
       </div>
-      <label class="asset-source-label">元テキスト（UTF-8）
+      <label>ひな形の動き<select data-asset="preset">
+        <option value="rotate">回転</option><option value="jump">上下移動</option><option value="still">静止画</option>
+      </select></label>
+      <button type="button" data-asset="new">ひな形を作成</button>
+      <p class="studio-note">PNGを先に開くと、その大きさで作成します。下書きに画像は残りません。</p>
+      <label>編集対象<select data-asset="type">
+        <option value="mamodel">部位 .mamodel</option><option value="imgcut">分割 .imgcut</option><option value="maanim">動き .maanim</option>
+      </select></label>
+      <div data-asset="easyPick" hidden></div>
+      <button type="button" data-asset="export">このファイルを書き出す</button>
+      <p class="studio-note">各形式1点。テキスト計1 MiB、PNG 8 MiBまで。</p>
+    </div>
+    <div class="studio-panel" data-asset="center">
+      <div class="studio-toolbar">
+        <span class="asset-modes" role="group" aria-label="素材の編集方法">
+          <button type="button" data-asset="easyMode" aria-pressed="true">かんたん</button>
+          <button type="button" data-asset="detailMode" aria-pressed="false">詳細（元テキスト）</button>
+        </span>
+        <a href="/pages/studio-guide/#mamodel" data-asset="guide" data-studio-guide>部位の書き方</a>
+      </div>
+      <p class="studio-status" role="status" data-asset="status"></p>
+      <p class="studio-note" data-asset="hint"></p>
+      <div data-asset="easyCrop" hidden></div>
+      <label class="asset-source-label" data-asset="detail" hidden>元テキスト（UTF-8）
         <textarea data-asset="source" rows="7" wrap="off" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="ファイルを開くか、ひな形から始めてください。"></textarea>
       </label>
-      <div data-asset="inspector" hidden>
-        <div class="studio-toolbar">
-          <button type="button" data-asset="prevRow">前の行</button>
-          <label>行 <input type="number" data-asset="line" min="1" step="1"></label>
-          <button type="button" data-asset="nextRow">次の行</button>
-          <strong data-asset="row"></strong>
-        </div>
-        <div class="asset-fields" data-asset="fields"></div>
-      </div>
-    </div>
-    <div class="studio-panel">
       <h3 class="studio-heading">プレビュー <span data-asset="summary"></span></h3>
       <div class="asset-stage">
         <canvas data-asset="canvas" aria-label="編集中のモデル・動きの簡易プレビュー"></canvas>
@@ -101,15 +106,98 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
       </div>
       <p class="studio-note">30F/秒。PNG未選択時は輪郭のみ。JSでの編集用表示で、戦闘中の描画・合成とは異なる場合があります。</p>
     </div>
+    <div class="asset-studio asset-dock studio-panel" data-asset="right">
+      <div data-asset="easyControls" hidden></div>
+      <div data-asset="inspector" hidden>
+        <div class="studio-toolbar">
+          <button type="button" data-asset="prevRow">前の行</button>
+          <label>行 <input type="number" data-asset="line" min="1" step="1"></label>
+          <button type="button" data-asset="nextRow">次の行</button>
+          <strong data-asset="row"></strong>
+        </div>
+        <div class="asset-fields" data-asset="fields"></div>
+      </div>
+      <p class="studio-note" data-asset="empty"></p>
+    </div>
   </div>`;
-  const el=key=>root.querySelector('[data-asset="'+key+'"]');
+  // 左右へ移設しても、入力とイベントは初期化時の同じ要素を参照する。
+  const nodes=new Map([...root.querySelectorAll('[data-asset]')].map(node=>[node.dataset.asset,node]));
+  const el=key=>nodes.get(key);
+  function setPanels({left,right}={}){
+    const docked=Boolean(left&&right);
+    root.classList.toggle('asset-docked',docked);
+    if(docked){
+      if(el('left').parentNode!==left)left.append(el('left'));
+      if(el('right').parentNode!==right)right.append(el('right'));
+    }else{
+      el('center').before(el('left'));el('center').after(el('right'));
+    }
+  }
+  setPanels({left:document.querySelector('[data-studio-assets="left"]'),right:document.querySelector('[data-studio-assets="right"]')});
   const abort=new AbortController();
   const listen=(node,event,fn)=>node.addEventListener(event,fn,{signal:abort.signal});
   const click=(key,fn)=>listen(el(key),'click',fn);
   const source=el('source'),canvas=el('canvas'),ctx=canvas.getContext('2d');
   let texts=validateAssetTexts(),type=assetTypes[0],frame=0,project=null,image=null,view=null;
   let rows=[],record=0,visible=true,valid=false,revision=0,pending,pendingFields=true,playback,disposed=false;
-  let poseBounds=null;
+  let poseBounds=null,screen;
+  let detail=false,files={},previous=null;
+  const easy=mountEasyEditor({el,listen,edit,undo,getFrame:()=>frame,select(index,at){
+    record=index;
+    if(at!==null){stop();seek(at);}
+    else if(type==='mamodel'&&project)redraw();
+  }});
+  function editor(edited=false){
+    const file=valid&&!detail?files[type]:null;
+    el('detail').hidden=!detail;
+    el('easyMode').setAttribute('aria-pressed',String(!detail));
+    el('detailMode').setAttribute('aria-pressed',String(detail));
+    el('guide').href='/pages/studio-guide/#'+type;
+    el('guide').textContent={mamodel:'部位',imgcut:'分割',maanim:'動き'}[type]+'の書き方';
+    if(!detail)el('inspector').hidden=true;
+    easy.show({type,file,record,image:detail?null:image,project:detail?null:project,canUndo:!!previous,edited});
+    const empty=detail?el('inspector').hidden:el('easyPick').hidden;
+    el('empty').textContent=!empty?'':!valid?'詳細でエラーを修正してください。':
+      '編集中の .'+type+' に調整できる行がありません。';
+    canvas.classList.toggle('asset-pickable',!detail&&valid&&type==='mamodel'&&project?.model.parts.length>1);
+    el('hint').textContent=detail?'':!valid?'「詳細（元テキスト）」で修正すると、かんたんに戻れます。':
+      !Object.values(texts).some(Boolean)?'「ひな形を作成」で始められます。PNGなしでも試せます。':
+      empty?'「編集対象」で別のファイルを選ぶか、素材を開いてください。':
+      canvas.classList.contains('asset-pickable')?'部位はプレビューのクリックでも選べます。':'';
+  }
+  function changeMode(value){
+    if(detail===value)return;
+    flush();detail=value;
+    if(detail){el('detail').hidden=false;showRecord(record);scrollSource();}
+    editor();redraw();
+  }
+  function applyEdit(next,result,edited=true){
+    ++revision;texts=next;source.value=texts[type];
+    if(type==='maanim')frame=result.files.maanim.rows[record].values[0];
+    compile({fields:false,result,edited});
+    onChange({...texts});
+  }
+  function edit(group,index,row,changes){
+    if(detail||!valid||record!==index||rows[index]!==row)return;
+    try{
+      const update=editEasy(texts,type,group,index,row,changes,image);
+      if(!update)return;
+      previous={text:texts[type],record};
+      applyEdit(update.next,update.result);
+    }catch(error){
+      const message=error.message+' 変更は反映していません。';
+      status(message,true);return message;
+    }
+  }
+  function undo(){
+    if(!previous||detail)return;
+    const next={...texts,[type]:previous.text};
+    const result=createAssetProject(next,image);
+    const jump=record!==previous.record;
+    record=previous.record;previous=null;
+    applyEdit(next,result,!jump);
+  }
+
   const max=()=>project?.motions.local.maxFrame??0;
   function status(message,error=false,notify=false){
     const node=el('status');
@@ -129,6 +217,7 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
     if(canvas.width!==Math.round(width*ratio))canvas.width=Math.round(width*ratio);
     if(canvas.height!==Math.round(height*ratio))canvas.height=Math.round(height*ratio);
     ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,width,height);
+    screen=null;
     if(!project){
       if(image){
         const fit=Math.min(width/image.naturalWidth,height/image.naturalHeight);
@@ -138,11 +227,37 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
       return;
     }
     const zoom=Math.min(width*.8/view.width,height*.8/view.height)*Number(el('zoom').value);
-    ctx.strokeStyle=getComputedStyle(root).getPropertyValue('--color-primary');
-    paintPackets(ctx,assetPose(project,frame),image,{
-      x:width/2-view.x*zoom,y:height/2-view.y*zoom,zoom,outline:el('outline').checked,
-    });
+    const style=getComputedStyle(root),packets=assetPose(project,frame);
+    const transform={x:width/2-view.x*zoom,y:height/2-view.y*zoom,zoom};
+    ctx.strokeStyle=style.getPropertyValue('--color-primary');
+    paintPackets(ctx,packets,image,{...transform,outline:el('outline').checked});
+    if(!detail&&valid&&type==='mamodel'&&project.model.parts.length>1){
+      screen={packets,...transform};
+      const chosen=packets.find(packet=>packet.partIndex===record);
+      if(chosen){
+        ctx.strokeStyle=style.getPropertyValue('--color-accent');
+        paintPackets(ctx,[chosen],null,transform);
+      }
+    }
   }
+  // 描画済みの頂点を前面から調べる。空白や面積のない部位では選択を変えない。
+  listen(canvas,'click',event=>{
+    if(!screen||detail||!valid||type!=='mamodel')return;
+    const {packets,x,y,zoom}=screen,rect=canvas.getBoundingClientRect();
+    const px=((event.clientX-rect.left)*canvas.clientWidth/rect.width-x)/zoom;
+    const py=((event.clientY-rect.top)*canvas.clientHeight/rect.height-y)/zoom;
+    ctx.save();ctx.resetTransform();
+    try{
+      for(let i=packets.length-1;i>=0;i--){
+        const {positions:p,partIndex}=packets[i];
+        if((p[2]-p[0])*(p[5]-p[1])===(p[3]-p[1])*(p[4]-p[0]))continue;
+        const path=new Path2D();path.moveTo(p[0],p[1]);
+        for(let j=2;j<8;j+=2)path.lineTo(p[j],p[j+1]);
+        path.closePath();
+        if(ctx.isPointInPath(path,px,py)){stop();easy.choosePart(partIndex);break;}
+      }
+    }finally{ctx.restore();}
+  });
   function seek(value,notify=true){
     frame=Math.min(max(),Math.max(0,Math.floor(value)||0));
     el('frame').value=el('scrub').value=frame;
@@ -191,13 +306,13 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
     catch{rows=[];}
     showRecord(0);
   }
-  function compile({fit=false,fields=true,notify=true}={}){
+  function compile({fit=false,fields=true,notify=true,result,edited=false}={}){
     clearTimeout(pending);pending=undefined;
     stop();
     try{
-      const result=createAssetProject(texts,image);
-      rows=result.files[type]?.rows??[];
-      if(fields){
+      result??=createAssetProject(texts,image);
+      files=result.files;rows=files[type]?.rows??[];
+      if(fields&&detail){
         showRecord(record);
         chooseLine(source.value.slice(0,source.selectionStart).split('\n').length-1);
       }
@@ -209,28 +324,41 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
       else status((texts.maanim.trim()?'動作':'静止画')+'を表示中。'+(image?'':'PNGを開くと画像に切り替わります。'));
     }catch(error){
       valid=false;
+      files={};
       if(fields)inspect();
       status(error.message+(project?'（直前の有効な表示を保持）':''),true);
     }
-    controls();seek(frame,notify);
+    controls();editor(edited&&valid);seek(frame,notify);
   }
   function flush(){if(pending!==undefined)compile({fields:pendingFields});}
   function changed(next,fields){
     try{texts=validateAssetTexts({...texts,[type]:next});}
     catch(error){source.value=texts[type];status(error.message,true);return false;}
-    ++revision;stop();clearTimeout(pending);
+    ++revision;previous=null;stop();clearTimeout(pending);
     pendingFields=fields;
     if(fields)el('inspector').hidden=true;
     pending=setTimeout(flush,100);
     onChange({...texts});return true;
   }
-  function load(next,nextImage,name,notify){
+  function load(next,nextImage,name,notify,metadata){
     const checked=validateAssetTexts(next);
-    ++revision;frame=0;view=null;project=null;image=nextImage;
+    ++revision;previous=null;frame=0;view=null;project=null;image=nextImage;
     texts=checked;type=el('type').value=name;record=0;
     source.value=texts[type];source.setSelectionRange(0,0);
     el('zoom').value='1';refreshImage();compile({fit:true,notify});
-    if(notify)onChange({...texts});
+    if(notify)onChange({...texts},metadata);
+  }
+  function applyCatalog({texts:next,image:nextImage=image,source,restore=false}){
+    if(disposed)return false;
+    if(restore&&((image&&image!==nextImage)||assetTypes.some(key=>texts[key]&&texts[key]!==next?.[key]))){
+      throw Error('編集中の素材が変わりました。もう一度「参照素材を補う」を選んでください。');
+    }
+    createAssetProject(next,nextImage);
+    const question=restore?'編集中のテキストはそのまま、不足している参照素材だけを補いますか？':
+      '編集中の素材を既存キャラの素材に置き換えますか？';
+    if((image||Object.values(texts).some(Boolean))&&!window.confirm(question))return false;
+    load(next,nextImage,'mamodel',true,{replaced:[...assetTypes,'png'],source});
+    return true;
   }
   function setValue(next){load(next,null,'mamodel',false);}
   function drawPose(context,{frame:at=0,x=0,y=0,zoom=1,facing=1}={}){
@@ -239,6 +367,7 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
     paintPackets(context,assetPose(project,at,facing),image,{x,y,zoom});
     return true;
   }
+  click('easyMode',()=>changeMode(false));click('detailMode',()=>changeMode(true));
   click('open',()=>el('files').click());
   listen(el('files'),'change',async event=>{
     const input=event.target,files=Array.from(input.files);
@@ -251,21 +380,23 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
       const next={...texts,...updates};
       createAssetProject(next,nextImage);
       if(Object.keys(updates).some(key=>texts[key]&&texts[key]!==updates[key])&&!window.confirm('選択した形式の編集中テキストを置き換えますか？'))return;
-      load(next,nextImage,Object.keys(updates)[0]??type,true);
+      load(next,nextImage,Object.keys(updates)[0]??type,true,{replaced:[...Object.keys(updates),...(png?['png']:[])]});
     }catch(error){if(token===revision)status('読込を中止しました。'+error.message,true,true);}
   });
   click('new',()=>{
     if(Object.values(texts).some(Boolean)&&!window.confirm('編集中の3形式をひな形に置き換えますか？'))return;
-    load(starterTexts(image),image,'mamodel',true);
+    load(starterTexts(image,el('preset').value),image,'mamodel',true,{replaced:[...assetTypes]});
   });
-  click('detach',()=>load(texts,null,type,true));
+  click('detach',()=>load(texts,null,type,true,{replaced:['png']}));
   click('export',()=>{
+    if(!canExport(type)){status('既存キャラを元にした素材はこの端末の下書き専用です。',true,true);return;}
     try{flush();exportText(type,texts[type]);status('character.'+type+' のダウンロードを開始しました。',false,true);}
     catch(error){status(error.message,true,true);}
   });
   listen(el('type'),'change',event=>{
-    flush();type=event.target.value;source.value=texts[type];source.setSelectionRange(0,0);
-    inspect();controls();
+    flush();previous=null;record=0;type=event.target.value;source.value=texts[type];source.setSelectionRange(0,0);
+    if(valid){rows=files[type]?.rows??[];if(detail)showRecord(0);}else inspect();
+    controls();editor();redraw();
   });
   listen(source,'input',()=>changed(source.value,true));
   for(const event of ['click','keyup'])listen(source,event,()=>{
@@ -309,11 +440,15 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
   const observer=new ResizeObserver(redraw);observer.observe(canvas);
   setValue(null);
   return {
-    getValue:()=>({...texts}),setValue,
-    setVisible(value){visible=value;if(!visible)stop();flush();redraw();},
+    getValue:()=>({...texts}),setValue,applyCatalog,setPanels,hasImage:()=>!!image,
+    setVisible(value){
+      visible=value;el('left').hidden=el('right').hidden=!visible;
+      if(!visible){stop();easy.cancelDrag();}
+      flush();redraw();
+    },
     setFrame(value){flush();stop();seek(value,false);},drawPose,
     getMaxFrame(){flush();return valid&&project?max():null;},
     getBounds(){flush();return valid&&project&&image?{...(poseBounds??=bounds(project))}:null;},
-    dispose(){disposed=true;++revision;stop();clearTimeout(pending);observer.disconnect();abort.abort();project=image=null;root.replaceChildren();},
+    dispose(){disposed=true;++revision;stop();clearTimeout(pending);observer.disconnect();abort.abort();project=image=null;el('left').remove();el('right').remove();root.replaceChildren();},
   };
 }

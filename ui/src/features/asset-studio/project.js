@@ -190,13 +190,14 @@ export function paintPackets(ctx,packets,image,{x=0,y=0,zoom=1,outline=false}={}
   }finally{ctx.restore();}
 }
 
-export function starterTexts(image){
+export function starterTexts(image,preset='rotate'){
   const w=image?.naturalWidth??64,h=image?.naturalHeight??64;
   const x=Math.floor(w/2),y=Math.floor(h/2);
   return {
     mamodel:'[mamodel]\n0\n1\n-1,0,0,0,0,0,'+x+','+y+',100,100,0,255,0\n',
     imgcut:'[imgcut]\n0\ncharacter.png\n1\n0,0,'+w+','+h+'\n',
-    maanim:'[maanim]\n0\n1\n0,11,1\n3\n0,0,0\n15,30,0\n30,0,0\n',
+    maanim:preset==='still'?'':'[maanim]\n0\n1\n0,'+(preset==='jump'?5:11)+',1\n3\n0,0,0\n15,'+
+      (preset==='jump'?-Math.max(1,Math.round(h/4)):30)+',0\n30,0,0\n',
   };
 }
 
