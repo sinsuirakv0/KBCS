@@ -333,6 +333,26 @@ const runDesktopCheck = async () => {
       const {createSessionId} = await import(new URL('/src/shared/browser/session-id.js', location.href).href);
       if (!/^[0-9a-f-]{36}$/.test(createSessionId())) throw Error('session id');
     }),
+    // 非表示のWebViewは描画時計が進まない。実際の同梱データから07を指定位置に描く。
+    probe('startup-wordmark', async () => {
+      if (!document.documentElement.dataset.kbcsLaunch) throw Error('startup bootstrap');
+      const {createStartupWordmark} = await import(new URL('/startup-wordmark.js', location.href).href);
+      const host = document.createElement('div');
+      const mark = createStartupWordmark(host);
+      try {
+        const pixel = (canvas,x,y) => canvas.getContext('2d').getImageData(x,y,1,1).data;
+        await mark.frame(0);
+        if (mark.error) throw mark.error;
+        const scene = host.querySelector('.startup-wordmark-animation');
+        if (pixel(scene,966,625)[0] > 50) throw Error('unexpected initial title');
+        await mark.frame(.62);
+        if (pixel(scene,966,625)[0] < 200) throw Error('missing title');
+        await mark.frame(1);
+        if (mark.error) throw mark.error;
+        if (pixel(mark.logo,252,293)[3] !== 255 || pixel(mark.title,34,138)[0] < 200)
+          throw Error('missing landing layers');
+      } finally { mark.destroy(); }
+    }),
     probe('native', async () => {
       const response = await fetch('/api/motion-timeline', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({soulFrames:2,specialFrames:3})});
       if (!response.ok || !(await response.json()).frames.length) throw Error('native POST');

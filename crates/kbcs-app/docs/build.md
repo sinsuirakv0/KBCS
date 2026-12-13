@@ -50,7 +50,9 @@ python3 scripts/package.py --target aarch64-apple-darwin
 Windowsの従来のscripts/build.ps1も維持する。CIと同じZIPを作るには同じgnullvm targetでビルドしpackage.pyを呼ぶ。
 
 
-`desktop-check`はCI用の非表示ウィンドウで、実際のWebView上からES module・暗号学的通信ID・PNG・JSON POST本文・C++のモーション時計・WebGL contextを検査する。自動更新の開始を省略し、40秒で応答がなければ失敗する。check-desktop.pyは隔離した一時data-dirを使い、画面操作や実ゲームデータのダウンロードは行わない。通常起動の経路は同じbuilder/serviceを使う。WKWebViewの専用スキームではrandomUUIDの提供を前提にせず、getRandomValuesによるUUID生成を共用する。ゲーム内のRNGとは別物。
+`desktop-check`はCI用の非表示ウィンドウで、実際のWebView上からES module・暗号学的通信ID・PNG・起動ロゴ・JSON POST本文・C++のモーション時計・WebGL contextを検査する。自動更新の開始を省略し、40秒で応答がなければ失敗する。check-desktop.pyは隔離した一時data-dirを使い、画面操作や実ゲームデータのダウンロードは行わない。通常起動の経路は同じbuilder/serviceを使う。WKWebViewの専用スキームではrandomUUIDの提供を前提にせず、getRandomValuesによるUUID生成を共用する。ゲーム内のRNGとは別物。
+
+起動ロゴの検査では、初期HTMLの起動識別子と同梱された描画モジュールを使う。非表示ウィンドウでは時計の進行に頼らず、07の先頭と62%時点のKの画素、終端の猫と文字の別面を確認する。表示中の時間・動きや実ヘッダーへの着地は[画面の検査](../../../ui/docs/startup.md)と分けて扱う。
 
 MacのMach port取得/解放はmach2の公開APIを使う。libcの非推奨mach_host_self/mach_task_selfへ依存せず、各サンプル後にportを解放する。
 

@@ -10,7 +10,7 @@ WindowsのChromeで、JP 16.0.4のプレビューを使い、初期値、Space�
 
 ## ブランドと初回取得
 
-提供された1920×1200の2画像をimages/brand/loading-center.pngとloading-top.pngへ保存した。背景は原画のRGB(11,28,63)。中央の画像を原画の244px（高さの20.333333%）上へ動かし、移動後は上寄せ画像へ切り替える。画面比率で不足する部分は同色のCSS背景。updatesの原本取得・展開・変換メッセージを表示し、ローカルデータが利用可能になった時点で固定待ち時間を置かずに閉じる。失敗時はデータ管理への導線を残す。戦闘開始時の本家暗転と分離する。
+採用案07は提供原画 `images/brand/loading-center.png` を元に、猫のドットと横から入る K/B/C/S を毎回の新規起動で再生する。ホームへ移るときは猫と文字をヘッダーへ移動。初回取得・更新・修復ではロゴ全体を上へ移し、工程ごとの実測値を表示する。[起動画面と進捗](startup.md)・[原画からの生成](startup-wordmark.md)を参照。戦闘開始時の暗転は別の機能。
 
 正方形の提供画像はapp-icon.png。scripts/prepare-brand.ps1が図柄を再作成せず、ICO・tao用RGBA・ICNSへ書式/サイズ変換する。Windowsはbuild.rsのllvm-rcでexeへ埋込み、Macはpackage.pyがResourcesとInfo.plistへ設定してから署名する。
 
@@ -40,7 +40,7 @@ settings.js→Service→kbcs-data::maintenance。公式DB・原本・キャッ�
 
 ## 2026-10-30: 初回描画の遮蔽
 
-Serviceは全HTMLのhead先頭へ通常scriptのstartup-boot.jsを挿入する。sessionStorageの初回判定だけを同期で読み、本文を隠し、青背景と中央ロゴを描く。moduleの依存取得が終わったらstartup.jsが不透明な画面を設置して遮蔽属性を外す。最初のフレームでホームを描いてからフェードを始めない。ホームの設定はnative-home-links内へ配置し、他の機能と同じボタン部品を使う。
+`Service` はスマホ表示を除くHTMLの `head` 先頭へ通常scriptの `startup-boot.js` を挿入する。起動識別子と `sessionStorage` を同期比較し、起動直後のホームだけ本文を隠す。青背景だけで待ち、07より先に完成ロゴを描かない。`startup.js` が起動画面を設置して遮蔽属性を外す。通常ページの移動や同じ起動での再読み込みでは冒頭から再生しない。
 
 ## 2026-11-01: PC操作の追加
 

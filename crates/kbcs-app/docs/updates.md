@@ -8,7 +8,9 @@ GUI/preview起動→Service::start_updates→updates::Manager::start_polling。�
 
 UIはページへ移動したときに最新の更新状態を読み込む。戦闘準備から出撃した時点で通知を閉じ、戦闘が終わって準備へ戻ったときに再確認する。定期確認で新しい本体が見つかっても、開いているページには通知を追加しない。応答済みの版は同じプロセス内で通知を繰り返さない。本体と初回のデータ更新候補が揃った場合は本体を先に案内する。「いいえ」以降は設定のデータ管理から本体を取得できる。
 
-API: GET /api/updates（確認/進捗/導入済み版）、POST /check、/startup、/download {kind:data|app}、/apply。先頭はすべて/api/updates。旧/api/importの標準GitHub URLも統合リリースへ接続し、明示したローカルGit原本の手動取り込みを維持する。GETの「githubRetryAt」はAPI再確認可能時刻（Unix秒）またはnull。確認失敗では「dataError」「appError」と前回の確認結果を別々に保持する。処理はバックグラウンド。DB snapshotを切り替え、snapshot名を含む既存キャッシュキーを利用する。
+API: GET /api/updates（確認/進捗/導入済み版）、POST /check、/startup、/download {kind:data|repair|app}、/apply。先頭はすべて/api/updates。旧/api/importの標準GitHub URLも統合リリースへ接続し、明示したローカルGit原本の手動取り込みを維持する。GETの「githubRetryAt」はAPI再確認可能時刻（Unix秒）またはnull。確認失敗では「dataError」「appError」と前回の確認結果を別々に保持する。処理はバックグラウンド。DB snapshotを切り替え、snapshot名を含む既存キャッシュキーを利用する。
+
+更新中の `progress` は[工程別の実測値](update-progress.md)であり、全体の進行率ではない。案内ダイアログは[起動画面](../../../ui/docs/startup.md)が閉じてから開く。起動時の確認と並行し、利用者が更新確認を押しただけでは起動ロゴを再生しない。
 
 通常の原本更新で表示する容量（`data.size`）は、更新確認ワーカーの `data_download_estimate` が各ZIPの圧縮後の容量を集計する。差分の基準版が利用できるときは、適用処理と共通の `Base::folder_plan` で変更分のZIP・再利用・完全ZIPを選ぶ。同じ版が取得済みなら容量は0になる。差分展開時に基準ファイルの不一致が判明したフォルダは完全ZIPへ切り替わる。
 
