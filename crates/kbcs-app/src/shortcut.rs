@@ -1,4 +1,6 @@
-use anyhow::{Context, Result, ensure};
+#[cfg(any(windows, target_os = "macos"))]
+use anyhow::ensure;
+use anyhow::{Context, Result};
 use serde::Serialize;
 use std::path::{Path, PathBuf};
 
@@ -8,6 +10,7 @@ pub struct Shortcut {
     created: bool,
 }
 
+#[cfg(any(windows, target_os = "macos"))]
 pub fn ensure_once(root: PathBuf) {
     std::thread::spawn(move || {
         let marker = root.join("user/desktop-shortcut.json");

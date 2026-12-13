@@ -476,7 +476,7 @@ fn build(
             let mut attacks = Vec::new();
             for (hit, damage_column) in [3, 59, 60].iter().enumerate() {
                 let damage = value(*damage_column);
-                if hit > 0 && !damage.is_some_and(|v| v > 0) {
+                if hit > 0 && damage.is_none_or(|v| v <= 0) {
                     continue;
                 }
                 let range_columns = if hit == 1 && value(99).is_some_and(|v| v != 0) {

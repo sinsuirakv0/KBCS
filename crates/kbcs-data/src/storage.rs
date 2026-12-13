@@ -1,5 +1,7 @@
 use anyhow::{Result, ensure};
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(any(windows, target_os = "macos"))]
+use serde_json::json;
 use std::path::Path;
 
 pub fn space(path: &Path) -> Option<Value> {

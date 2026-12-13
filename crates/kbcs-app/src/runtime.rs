@@ -2,7 +2,9 @@ use serde_json::{Value, json};
 use std::time::Instant;
 
 pub fn system() -> Value {
-    let mut value = json!({"os":std::env::consts::OS,"architecture":std::env::consts::ARCH,"processId":std::process::id(),"logicalProcessors":std::thread::available_parallelism().map_or(1,usize::from),"cpu":std::env::var("PROCESSOR_IDENTIFIER").ok()});
+    let value = json!({"os":std::env::consts::OS,"architecture":std::env::consts::ARCH,"processId":std::process::id(),"logicalProcessors":std::thread::available_parallelism().map_or(1,usize::from),"cpu":std::env::var("PROCESSOR_IDENTIFIER").ok()});
+    #[cfg(any(windows, target_os = "macos"))]
+    let mut value = value;
     #[cfg(windows)]
     unsafe {
         #[link(name = "ntdll")]
@@ -55,7 +57,9 @@ impl Monitor {
         {
             return self.cached.clone().unwrap_or(Value::Null);
         }
-        let mut result = json!({"cpuPercent":null,"memoryTotal":null,"memoryAvailable":null,"hostWorkingSet":null,"logicalProcessors":std::thread::available_parallelism().map_or(1,usize::from)});
+        let result = json!({"cpuPercent":null,"memoryTotal":null,"memoryAvailable":null,"hostWorkingSet":null,"logicalProcessors":std::thread::available_parallelism().map_or(1,usize::from)});
+        #[cfg(any(windows, target_os = "macos"))]
+        let mut result = result;
         #[cfg(windows)]
         unsafe {
             use windows_sys::Win32::{
