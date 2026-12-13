@@ -466,13 +466,19 @@ fn import_is_offline_repeatable_region_safe_and_preserves_old_db_on_failure() ->
     assert!(kbcs_data::stages::variant(&old, "jp", "L000", 0, "Data/stageRN000_00.csv").is_err());
     let index = kbcs_data::stages::search_catalog(&old, "jp")?;
     assert!(index["stages"][0].get("spawns").is_none());
-    assert_eq!(
-        kbcs_data::stages::catalog_map(&old, "jp", Some("L000"))?["maps"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
+    let selected = kbcs_data::stages::catalog_map(&old, "jp", Some("L000"))?;
+    assert_eq!(selected["maps"].as_array().unwrap().len(), 1);
+    assert_eq!(selected["maps"][0]["key"], "L000");
+    let expected: Vec<_> = stages["stages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|stage| stage["map"] == "L000")
+        .map(|stage| &stage["id"])
+        .collect();
+    assert!(!expected.is_empty());
+    assert_eq!(selected["maps"][0]["stages"], json!(expected));
+    assert!(kbcs_data::stages::catalog_map(&old, "jp", Some("unknown")).is_err());
     let materials = &stages["maps"][0]["materials"];
     assert_eq!(materials["multipliers"], json!([0.75, 1.0, 1.0, 1.0]));
     assert_eq!(materials["counts"].as_array().unwrap().len(), 8);

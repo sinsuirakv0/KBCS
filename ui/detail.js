@@ -7,7 +7,7 @@ import {readSimulationProfile} from './simulation-store.js';
 import {createUnitDetailEquipment} from './unit-detail-equipment.js';
 import {createLevelControl} from './src/shared/browser/level-control.js';
 import {createDamageCalculator} from './damage-calculator.js';
-import {deferActionPreview} from './src/features/motion/deferred-action-preview.js';
+import {deferActionPreview,deferDetailSource} from './src/features/motion/deferred-action-preview.js';
 import {bindStatHelp} from './src/shared/browser/stat-help.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
 import {comparisonHtml} from './src/features/units/view.js';
@@ -303,20 +303,7 @@ try{
     const focused=document.activeElement;
     render();focused?.focus({preventScroll:true});
   });
-  element('unit-source-panel').addEventListener('toggle',async()=>{
-    const body=element('source-text');
-    if(!element('unit-source-panel').open||body.dataset.ready||body.dataset.loading)return;
-    body.dataset.loading='1';
-    body.textContent='元データを読み込んでいます…';
-    try{
-      const response=await fetch('/api/source?id='+unit.id),source=await response.json();
-      if(!response.ok)throw Error(source.error||'元データを取得できませんでした。');
-      element('source-metadata').textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;
-      body.textContent=source.text;
-      body.dataset.ready='1';
-    }catch(error){body.textContent=error.message+' 閉じて開くと再試行できます。';}
-    finally{delete body.dataset.loading;}
-  });
+  deferDetailSource(element('unit-source-panel'),element('source-text'),element('source-metadata'),'/api/source?id='+unit.id);
 }catch(error){finishInitialLoading();element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;}
 handleUnitImages();
 window.addEventListener('kbcs:simulation-change',event=>{Object.assign(settings,event.detail);if(unit)render();});

@@ -10,7 +10,7 @@ WindowsのChromeで、JP 16.0.4のプレビューを使い、初期値、Space�
 
 ## ブランドと初回取得
 
-提供された1920×1200の2画像をimages/brand/loading-center.pngとloading-top.pngへ保存した。背景は原画のRGB(11,28,63)。中央の画像を原画の244px（高さの20.333333%）上へ動かし、移動後は上寄せ画像へ切り替える。画面比率で不足する部分は同色のCSS背景。updatesの原本取得・展開・変換メッセージを表示し、成功後に閉じる。失敗時はデータ管理への導線を残す。戦闘開始時の本家暗転と分離する。
+提供された1920×1200の2画像をimages/brand/loading-center.pngとloading-top.pngへ保存した。背景は原画のRGB(11,28,63)。中央の画像を原画の244px（高さの20.333333%）上へ動かし、移動後は上寄せ画像へ切り替える。画面比率で不足する部分は同色のCSS背景。updatesの原本取得・展開・変換メッセージを表示し、ローカルデータが利用可能になった時点で固定待ち時間を置かずに閉じる。失敗時はデータ管理への導線を残す。戦闘開始時の本家暗転と分離する。
 
 正方形の提供画像はapp-icon.png。scripts/prepare-brand.ps1が図柄を再作成せず、ICO・tao用RGBA・ICNSへ書式/サイズ変換する。Windowsはbuild.rsのllvm-rcでexeへ埋込み、Macはpackage.pyがResourcesとInfo.plistへ設定してから署名する。
 

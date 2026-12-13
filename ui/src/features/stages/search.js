@@ -133,7 +133,9 @@ function initialize(){
   const attributes=[...enemyDatabase.attributes,...enemyDatabase.species];
   if(!state.listing&&state.gimmicks.includes('unlisted'))state.listing='unlisted';
   element('stage-attributes').innerHTML=attributes.map(item=>iconChoiceHtml(enemyDatabase,item)).join('');
-  element('stage-gimmicks').innerHTML=stageGimmicks.filter(([key])=>key!=='unlisted'&&database.stages.some(stage=>stage.flags.includes(key))).map(([key,label])=>checkbox(key,label)).join('');
+  const flags=new Set();
+  for(const stage of database.stages)for(const flag of stage.flags)flags.add(flag);
+  element('stage-gimmicks').innerHTML=stageGimmicks.filter(([key])=>key!=='unlisted'&&flags.has(key)).map(([key,label])=>checkbox(key,label)).join('');
   element('stage-enemy-options').innerHTML=enemyDatabase.enemies.map(enemy=>'<option value="'+escapeHtml(enemy.name)+'">ID '+enemy.id+'</option>').join('');
   element('stage-ranges').innerHTML=stageRanges.map(([key,label])=>'<label>'+label+'<input id="stage-'+key+'-min" type="number" min="0" step="any" aria-label="'+label+'の下限"><span>〜</span><input id="stage-'+key+'-max" type="number" min="0" step="any" aria-label="'+label+'の上限"></label>').join('');
   writeControls();

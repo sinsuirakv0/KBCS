@@ -1,6 +1,6 @@
 use crate::{
     equipment::TARGETS,
-    model::{numeric_rows, plain_text, required},
+    model::{NumericRow, numeric_rows, plain_text, required},
     support::Support,
 };
 use anyhow::{Context, Result, ensure};
@@ -220,10 +220,19 @@ pub(crate) fn import(connection: &Connection, region: &str) -> Result<()> {
 }
 
 pub fn read(connection: &Connection, region: &str, unit_id: u32) -> Result<Vec<Talent>> {
-    let mut statement = connection.prepare("SELECT talent_index,skill_id,max_level,description,level_limit,target_mask,add_targets,source_row,source_column FROM talent WHERE region=? AND unit_id=? ORDER BY talent_index")?;
+    read_with_source(connection, region, unit_id, &mut None)
+}
+
+// 一括取得では同じDBの原本CSVを、参照する最初のキャラで一度だけ解析する。
+pub(crate) fn read_with_source(
+    connection: &Connection,
+    region: &str,
+    unit_id: u32,
+    acquisition: &mut Option<Vec<NumericRow>>,
+) -> Result<Vec<Talent>> {
+    let mut statement = connection.prepare_cached("SELECT talent_index,skill_id,max_level,description,level_limit,target_mask,add_targets,source_row,source_column FROM talent WHERE region=? AND unit_id=? ORDER BY talent_index")?;
     let mut rows = statement.query(params![region, unit_id])?;
     let mut result = Vec::new();
-    let mut acquisition = None;
     while let Some(row) = rows.next()? {
         let index = row.get::<_, u32>(0)? as usize;
         let id: i64 = row.get(1)?;
@@ -256,7 +265,7 @@ pub fn read(connection: &Connection, region: &str, unit_id: u32) -> Result<Vec<T
         let raw = if definition.is_none() {
             if acquisition.is_none() {
                 let bytes = source(connection, ACQUISITION)?.context("本能の原本がありません")?;
-                acquisition = Some(numeric_rows(without_header(&bytes)?)?);
+                *acquisition = Some(numeric_rows(without_header(&bytes)?)?);
             }
             let position = row.get::<_, u32>(7)? as usize;
             let column = row.get::<_, u32>(8)? as usize;
@@ -307,7 +316,7 @@ pub fn read(connection: &Connection, region: &str, unit_id: u32) -> Result<Vec<T
         } else {
             None
         };
-        let steps: Vec<(i64, [i64; 4])> = connection.prepare("SELECT np,value0,value1,value2,value3 FROM talent_level WHERE region=? AND unit_id=? AND talent_index=? ORDER BY level")?
+        let steps: Vec<(i64, [i64; 4])> = connection.prepare_cached("SELECT np,value0,value1,value2,value3 FROM talent_level WHERE region=? AND unit_id=? AND talent_index=? ORDER BY level")?
             .query_map(params![region, unit_id, index as i64], |row| Ok((row.get(0)?, [row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?])))?
             .collect::<rusqlite::Result<_>>()?;
         result.push(Talent {

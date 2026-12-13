@@ -176,8 +176,18 @@ fn catalog_selection(
     let mut maps = Vec::new();
     let mut stages = Vec::new();
     let mut stage_ranges = Vec::new();
-    let mut statement=connection.prepare_cached("SELECT id,name,source_path,raw_headers,options_raw,options_row,series,native_kind,map_index,acquisition_id,score_id,mode FROM stage_map WHERE region=? ORDER BY id")?;
-    let entries = statement.query_map([region], |row| {
+    // 選択時は複合主キー (region, id) の両方で検索し、一覧時だけ地域全体を読む。
+    let all_maps = params![region];
+    let one_map = params![region, selected_id];
+    let (filter, args) = if selected_id.is_some() {
+        (" AND id=?2", one_map)
+    } else {
+        ("", all_maps)
+    };
+    let mut statement = connection.prepare_cached(&format!(
+        "SELECT id,name,source_path,raw_headers,options_raw,options_row,series,native_kind,map_index,acquisition_id,score_id,mode FROM stage_map WHERE region=?1{filter} ORDER BY id"
+    ))?;
+    let entries = statement.query_map(args, |row| {
         Ok((
             row.get::<_, i64>(0)?,
             row.get::<_, String>(1)?,
@@ -209,9 +219,6 @@ fn catalog_selection(
             mode,
         ) = entry?;
         let key = map_key(&series, map_index);
-        if selected.is_some_and(|s| s != key) {
-            continue;
-        }
         let first_stage = stages.len();
         let mut materials = crate::stage_materials::read(connection, region, id)?;
         if let Some(items) = materials.as_mut().and_then(|value| value["items"].as_array_mut()) {

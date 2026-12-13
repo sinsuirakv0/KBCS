@@ -196,7 +196,7 @@ pub fn read(connection: &Connection, region: &str) -> Result<Vec<Enemy>> {
             .iter()
             .map(|value| value.trim().parse().ok())
             .collect();
-        enemy.attacks=connection.prepare("SELECT damage,foreswing,ability_enabled,range_start,range_end FROM enemy_attack WHERE region=? AND enemy_id=? ORDER BY hit")?
+        enemy.attacks=connection.prepare_cached("SELECT damage,foreswing,ability_enabled,range_start,range_end FROM enemy_attack WHERE region=? AND enemy_id=? ORDER BY hit")?
             .query_map(params![region,enemy.id],|row|Ok(Attack{damage:row.get(0)?,foreswing:row.get(1)?,ability_enabled:row.get(2)?,range:row.get::<_,Option<i64>>(3)?.zip(row.get(4)?).map(|(start,end)|[start,end])}))?.collect::<rusqlite::Result<_>>()?;
         result.push(enemy);
     }

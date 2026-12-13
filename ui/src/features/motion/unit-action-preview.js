@@ -34,7 +34,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
   const geometryKey=({id,key,form,level})=>JSON.stringify([id,key,form.index,level]);
   let renderer,body,kb,kbPending,info,infoRequest,infoKey,optionsKey,queued,seed,attackFrames=[],distribution;
   let mode='01',frame=0,duration=1,offset=0,poseClock=0,playing=false,loadVersion=0,updateTimer;
-  let selectedMode='loop',attackCycle;
+  let selectedMode='loop',attackCycle,displayedKey;
   let camera={zoom:1,center:0},cameraVersion=0,lastTick=0,animation=0,paint=0,painting=false,paintVersion=0;
   const overlays=createUnitActionOverlays(panel,schedulePaint,forward);
 
@@ -360,7 +360,7 @@ export function createUnitActionPreview(panel,read,kind='unit'){
 
   function tick(now){
     animation=0;
-    if(!playing||!panel.open)return;
+    if(!playing||!panel.open||displayedKey!==infoKey)return;
     const interval=1000/(30*Number(el('speed').value));
     if(!lastTick)lastTick=now;
     const steps=Math.floor((now-lastTick)/interval);
@@ -398,19 +398,23 @@ export function createUnitActionPreview(panel,read,kind='unit'){
       selectedMode=requested;
       attackCycle=data.attackCycle;
       applyAction(clip,nextInfo,nextAttack,keep?frame:0,worldX,keep);
+      displayedKey=geometryKey(data);
       showStatus();
       if(changed)await fit();
       if(version!==loadVersion)return;
       setPlaying(refresh?playing:autoPlay);
       warm(data);
     }catch(error){
-      if(version===loadVersion)showStatus(error.message);
+      if(version===loadVersion){
+        if(displayedKey!==infoKey)setPlaying(false);
+        showStatus(error.message);
+      }
     }
   }
 
   function warm(data){
     prepared(data).then(value=>{
-      if(!panel.open||value!==info)return;
+      if(!panel.open||value!==info||geometryKey(data)!==infoKey)return;
       if(value.body.motions['03'])prepareKB().catch(()=>{});
       for(const clip of ['00','01','02','03'])if(value.body.motions[clip])nativePackets(value.body,clip,0).catch(()=>{});
       if(value.body.motions['02']&&value.geometry.hitCount)preloadAttack(data);
@@ -424,6 +428,10 @@ export function createUnitActionPreview(panel,read,kind='unit'){
     selectEffects(data.abilities);
     const key=geometryKey(data);
     if(key===infoKey)return;
+    // 再計算の待機中にも、直前の条件の遅い応答を採用しない。
+    loadVersion++;
+    paintVersion++;
+    if(body)showStatus('解析条件を更新しています…');
     infoKey=key;
     queued=null;
     clearTimeout(updateTimer);

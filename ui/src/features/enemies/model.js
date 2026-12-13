@@ -19,11 +19,16 @@ export function selectEnemyCandidates(database,state) {
     return !state.abilities?.length||(state.negate?!abilityMatch:abilityMatch);
   });
 }
-export function selectEnemyRows(candidates,state) {
-  return candidates.map(enemy=>({enemy,stats:calculateEnemyStats(enemy,state)})).filter(({stats})=>rangeFields.every(([key])=>{
+export function canPageEnemyStats(state){
+  return (!state.sort||state.sort==='id'||state.sort==='name')&&
+    rangeFields.every(([key])=>!(state.ranges?.[key]??[]).some(value=>value!==''));
+}
+export function selectEnemyRows(candidates,state,paged=false) {
+  const rows=candidates.map(enemy=>({enemy,stats:paged?null:calculateEnemyStats(enemy,state)}));
+  return (paged?rows:rows.filter(({stats})=>rangeFields.every(([key])=>{
     const [min='',max='']=state.ranges?.[key]||[];
     return (min===''||stats[key]!=null&&stats[key]>=Number(min))&&(max===''||stats[key]!=null&&stats[key]<=Number(max));
-  })).sort((left,right)=>{
+  }))).sort((left,right)=>{
     const key=state.sort||'id';
     const a=key==='name'?left.enemy.name:key==='id'?left.enemy.id:left.stats[key];
     const b=key==='name'?right.enemy.name:key==='id'?right.enemy.id:right.stats[key];

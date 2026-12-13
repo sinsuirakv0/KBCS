@@ -46,6 +46,8 @@ function mountBattleTools(root) {
     else tab.removeAttribute('aria-label');
     state.textContent = active ? active + '件オン' : 'すべてオフ';
   }
+  // 出撃準備から引き継いだ補助設定はchangeを発火せず件数に反映する。
+  root.addEventListener('kbcs:cheats-applied', () => showCheats(root.querySelectorAll('[data-cheat]:checked').length));
   root.addEventListener('change', event => {
     if (event.target.matches('[data-cheat]')) showCheats(root.querySelectorAll('[data-cheat]:checked').length);
   });

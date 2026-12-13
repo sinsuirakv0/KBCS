@@ -7,6 +7,7 @@ import {battleFpsLimits} from './battle-view.js';
 import {prepareBattleImages,readBattleJson} from './battle-support.js';
 import {editableKeyTarget,readBattleKeys} from './keyboard.js';
 import {phoneConnection} from './phone-connection.js';
+import {readBattleCheats,setBattleCheats} from './battle-cheats.js';
 
 const json=body=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
 export const sendPhoneControl=value=>readBattleJson('/api/phone/control',json(value));
@@ -30,7 +31,8 @@ export function startPhoneBattle(id,{snapshot,textures,inspectionAssets},databas
  for(const node of controls.querySelectorAll('button:not(#battle-plan-record *)'))node.disabled=false;
  fps.innerHTML=battleFpsLimits.map(value=>'<option value="'+value+'">'+value+' FPS</option>').join('');fps.value=30;
  speed.innerHTML='<option value="0">アイテムに従う</option>'+[.1,.2,.25,.5,.75,...Array.from({length:20},(_,i)=>i+1)].map(value=>'<option value="'+value+'">'+value+'倍</option>').join('');
- cheats.hidden=true;for(const node of cheats.querySelectorAll('input'))node.checked=false;
+ cheats.hidden=true;setBattleCheats(cheats,snapshot.cheats);
+ controls.querySelector('[data-debug=cheats]').setAttribute('aria-expanded','false');
  const disconnect=document.createElement('button');disconnect.type='button';disconnect.textContent='スマホ接続を終了';actions.append(disconnect);
  disconnect.onclick=()=>phoneConnection('DELETE').then(()=>onEnd(true)).catch(fail);
  function fail(error){if(!signal.aborted)message.textContent=error.message;}
@@ -47,7 +49,7 @@ export function startPhoneBattle(id,{snapshot,textures,inspectionAssets},databas
  controls.addEventListener('change',event=>{
   const {target}=event;
   if(target===fps||target===speed)send({type:'setting',name:target===fps?'fps':'speed',value:Number(target.value)});
-  else if(cheats.contains(target))send({type:'setting',name:'cheats',value:[...cheats.querySelectorAll('input:checked')].reduce((mask,box)=>mask|Number(box.dataset.cheat),0)});
+  else if(cheats.contains(target))send({type:'setting',name:'cheats',value:readBattleCheats(cheats)});
  },{signal});
  const bindings=new Map(Object.entries(readBattleKeys()).map(([action,code])=>[code,action])),held=new Set();
  window.addEventListener('keydown',event=>{

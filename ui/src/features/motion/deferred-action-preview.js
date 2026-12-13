@@ -26,3 +26,25 @@ export function deferActionPreview(panel,read,{kind='unit',onMount,load=()=>impo
   if(panel.open)mount();
   return {update:()=>preview?.update()};
 }
+
+// 味方・敵の出典は初回展開まで取得せず、読込中に開き直しても要求を重ねない。
+export function deferDetailSource(panel,body,metadata,path){
+  async function load(){
+    if(!panel.open||body.dataset.ready||body.dataset.loading)return;
+    body.dataset.loading='1';
+    body.setAttribute('aria-busy','true');
+    body.textContent='元データを読み込んでいます…';
+    try{
+      const response=await fetch(path),source=await response.json();
+      if(!response.ok)throw Error(source.error||'元データを取得できませんでした。');
+      metadata.textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;
+      body.textContent=source.text;
+      body.dataset.ready='1';
+      panel.removeEventListener('toggle',load);
+    }catch(error){body.textContent=error.message+' 閉じて開くと再試行できます。';}
+    finally{delete body.dataset.loading;body.removeAttribute('aria-busy');}
+  }
+  panel.addEventListener('toggle',load);
+  if(location.hash==='#'+panel.id)panel.open=true;
+  if(panel.open)load();
+}

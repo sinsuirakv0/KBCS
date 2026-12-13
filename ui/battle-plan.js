@@ -1,4 +1,5 @@
 import {battleItems} from './battle-support.js';
+import {battleCheatNames} from './battle-cheats.js';
 import {formationDisplayName} from './formation-model.js';
 import {
   applyBattlePlan, battlePlanLimit, battlePlanMaxEntries, battlePlanMaxFrame,
@@ -15,7 +16,7 @@ function warnings({history}) {
   if (history.truncated) notes.push('記録上限を超えた分は含まれません。');
   if (history.planned > history.processed) notes.push('未処理の命令 ' + number(history.planned - history.processed) + '件は含まれません。');
   if (history.rejected) notes.push('不成立の命令 ' + number(history.rejected) + '件は含まれません。');
-  if (history.cheats) notes.push('チート設定は引き継ぎません。');
+  if (history.cheats) notes.push('ファイルの補助設定は引き継ぎません。出撃準備の設定を使用します。');
   return notes.join(' ');
 }
 
@@ -35,7 +36,7 @@ function status(node, message, failed = false) {
   node.classList.toggle('sortie-status-error', failed);
 }
 
-function showPlan(preview, plan, filename, snapshot) {
+function showPlan(preview, plan, filename, snapshot, cheatOptions) {
   const {stage, formation, commands, items} = plan;
   const member = slot => slot ? 'ID ' + slot.unitId + ' / 形態ID ' + slot.form : '空き';
   const enabled = battleItems.filter(item => items[item.key]).map(item => item.name);
@@ -66,6 +67,10 @@ function showPlan(preview, plan, filename, snapshot) {
   ];
   if (stage.patternSource != null) rows.push(['出現パターン', stage.patternSource]);
   if (plan.fixedMoney != null) rows.push(['初期所持金', number(plan.fixedMoney) + '円']);
+  if (cheatOptions) {
+    if (plan.history.cheats) rows.push(['記録中の補助', battleCheatNames(cheatOptions, plan.history.cheats).join('、')]);
+    rows.push(['今回の補助', battleCheatNames(cheatOptions).join('、') || 'すべてオフ']);
+  }
   for (const [label, value] of rows) {
     const row = summary.insertRow(), heading = document.createElement('th');
     heading.scope = 'row';
@@ -93,7 +98,7 @@ function showPlan(preview, plan, filename, snapshot) {
   page();
 }
 
-export function mountPlanSetup(root, {getSnapshot, isPhone}) {
+export function mountPlanSetup(root, {getSnapshot, isPhone, cheatOptions}) {
   root.hidden = !!isPhone;
   if (isPhone) return {apply: snapshot => snapshot};
   root.innerHTML = `
@@ -115,6 +120,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone}) {
   const node = name => root.querySelector('[data-plan="' + name + '"]');
   const file = node('file'), preview = node('preview'), message = node('status');
   let revision = 0, requested = false, plan = null, confirmed = false, filename = '';
+  let confirmedCheats;
 
   function render(busy = false) {
     node('mode').textContent = !requested ? '通常出撃' : confirmed ? '適用中' : '未確認';
@@ -134,6 +140,15 @@ export function mountPlanSetup(root, {getSnapshot, isPhone}) {
     node('load').focus();
   };
   node('load').onclick = () => file.click();
+  cheatOptions?.addEventListener('change', () => {
+    if (!plan) return;
+    // 補助の履歴は今回の設定ではない。照合待ちの変更でも再確認を求める。
+    ++revision;
+    confirmed = false;
+    showPlan(preview, plan, filename, null, cheatOptions);
+    render();
+    status(message, '補助設定が変わりました。今回の設定を確認してください。');
+  });
   file.onchange = async () => {
     const selected = file.files[0];
     if (!selected) return;
@@ -154,7 +169,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone}) {
       catch { throw Error('UTF-8のJSONを指定してください。'); }
       const parsed = parseBattlePlan(text);
       filename = selected.name;
-      showPlan(preview, parsed, filename);
+      showPlan(preview, parsed, filename, null, cheatOptions);
       plan = parsed;
       status(message, scopeNote + ' 内容を確認するか、プランを解除してください。');
     } catch (error) {
@@ -183,7 +198,8 @@ export function mountPlanSetup(root, {getSnapshot, isPhone}) {
       const snapshot = await getSnapshot();
       if (current !== revision) return;
       applyBattlePlan(snapshot, plan);
-      showPlan(preview, plan, filename, snapshot);
+      showPlan(preview, plan, filename, snapshot, cheatOptions);
+      confirmedCheats = snapshot.cheats;
       confirmed = true;
       status(message, '解除するまで出撃時にもう一度照合します。' + scopeNote);
     } catch (error) {
@@ -191,11 +207,15 @@ export function mountPlanSetup(root, {getSnapshot, isPhone}) {
     } finally { if (current === revision) render(); }
   };
   return {
+    get revision() { return revision; },
     apply(snapshot, {phone = false} = {}) {
       if (!requested) return snapshot;
       if (phone) throw Error('スマホ出撃ではプランを使えません。プランを解除してください。');
       if (!confirmed || !plan) throw Error('出撃プランの内容を確認するか、プランを解除してください。');
-      try { return applyBattlePlan(snapshot, plan); }
+      try {
+        if (snapshot.cheats !== confirmedCheats) throw Error('補助設定が変わりました。もう一度確認してください。');
+        return applyBattlePlan(snapshot, plan);
+      }
       catch (error) {
         confirmed = false;
         render();

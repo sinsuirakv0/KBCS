@@ -23,6 +23,7 @@ import {prepareInspectorAssets,createBattleInspector} from './battle-inspector.j
 import {createBattleDisplay} from './battle-display.js';
 import {createBattleDetails} from './battle-details.js';
 import {createBattleStageStats} from './battle-stage-stats.js';
+import {readBattleCheats,setBattleCheats} from './battle-cheats.js';
 
 export function battleScreenConfiguration(database,snapshot){
  const {formation,map,items,deployment}=snapshot,profile=formation.profile;
@@ -83,10 +84,11 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  const aspect=controls.querySelector('[data-battle-aspect]');aspect.innerHTML=battleAspects.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
  try{aspect.value=localStorage.getItem('kbcs:battle-aspect')||'20:9';}catch{}if(!aspect.value)aspect.value='20:9';
  let painter;try{painter=createStagePainter(backgroundCanvas,()=>++cameraVersion,resources.sceneImages,{preloadedOnly:phone});}catch(error){resources.dispose();throw error;}
- let playbackPaused=false,stepQueue=0,paints=0,activeMs=0,activePaints=0,lastActivePaint,cheats=0,settingsVersion=0,appliedSettings=-1;
+ let playbackPaused=false,stepQueue=0,paints=0,activeMs=0,activePaints=0,lastActivePaint,settingsVersion=0,appliedSettings=-1;
  const speed=controls.querySelector('[data-battle-speed]'),cheatPanel=controls.querySelector('#battle-cheats');
  speed.innerHTML='<option value="0">アイテムに従う</option>'+[.1,.2,.25,.5,.75,...Array.from({length:20},(_,i)=>i+1)].map(value=>'<option value="'+value+'">'+value+'倍</option>').join('');
- cheatPanel.hidden=true;for(const input of cheatPanel.querySelectorAll('input'))input.checked=false;
+ cheatPanel.hidden=true;
+ let cheats=setBattleCheats(cheatPanel,snapshot.cheats);
  controls.querySelector('[data-debug=cheats]').setAttribute('aria-expanded','false');
  function changeSettings(event){
   if(event.target===fps){
@@ -94,9 +96,9 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
    try{localStorage.setItem('kbcs:battle-fps',fps.value);}catch{}
    clearTimeout(presentationTimer);presentationTimer=0;++cameraVersion;return;
   }
-  if(event.target!==speed&&!cheatPanel.contains(event.target))return;
-  cheats=[...cheatPanel.querySelectorAll('input:checked')].reduce((flags,input)=>flags|Number(input.dataset.cheat),0);++settingsVersion;accumulator=0;lastTime=0;
+  if(event.target===speed||cheatPanel.contains(event.target))refreshSettings();
  }
+ function refreshSettings(){cheats=readBattleCheats(cheatPanel);++settingsVersion;accumulator=0;lastTime=0;}
  controls.addEventListener('change',changeSettings);
  const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0,fastMotion},frames=createBattleFrameClient({compress:!phone&&fastMotion});
  const bandCanvas=document.createElement('canvas');
@@ -436,7 +438,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(value.type==='action')controls.querySelector('[data-debug='+CSS.escape(value.action)+']')?.click();
   if(value.type==='setting'){
    const node=controls.querySelector('[data-battle-'+CSS.escape(value.name)+']');
-   if(value.name==='cheats'){for(const box of cheatPanel.querySelectorAll('input'))box.checked=!!(Number(value.value)&Number(box.dataset.cheat));cheatPanel.lastElementChild?.querySelector('input')?.dispatchEvent(new Event('change',{bubbles:true}));}
+   if(value.name==='cheats'){setBattleCheats(cheatPanel,value.value);refreshSettings();}
    else if(node){node.value=value.value;node.dispatchEvent(new Event('change',{bubbles:true}));}
   }
   const code=defaultBattleKeys[value.action];

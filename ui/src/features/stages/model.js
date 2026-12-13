@@ -3,8 +3,9 @@ export const stageRanges=[['energy','統率力'],['difficulty','難易度'],['wi
 export function normalizeStageQuery(value){return String(value).normalize('NFKC').toLowerCase().replace(/[ァ-ヶ]/g,char=>String.fromCharCode(char.charCodeAt(0)-0x60)).trim();}
 export const queryTerms=value=>normalizeStageQuery(value).split(/[\s,、]+/).filter(Boolean);
 export function selectStageSeries(database){
-  const firstId=series=>Math.min(...database.maps.filter(map=>map.series===series.id).map(map=>map.nativeId));
-  return [...database.series].sort((a,b)=>firstId(a)-firstId(b));
+  const firstIds=new Map();
+  for(const map of database.maps)firstIds.set(map.series,Math.min(firstIds.get(map.series)??Infinity,map.nativeId));
+  return [...database.series].sort((a,b)=>(firstIds.get(a.id)??Infinity)-(firstIds.get(b.id)??Infinity));
 }
 export function selectStageRewards(database,kind='',query=''){
   const terms=queryTerms(query);

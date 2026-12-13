@@ -5,10 +5,20 @@
  const params=new URLSearchParams(location.search);
  const mapKey=params.get('map')||(params.has('id')?null:'N000');
 
- // 画面モジュールと並行して、ステージの最初の応答を受け取る。
+ // 画面モジュールの依存を解決する間に、最初に必要なカタログを取得する。
  if(location.protocol==='http:'||location.protocol==='https:'){
-  const data=page==='/pages/stage-detail'&&mapKey?'/api/stages?'+new URLSearchParams({map:mapKey}):null;
-  if(data){
+  const gzip=typeof DecompressionStream==='function'?'&gzip=1':'',search='?view=search'+gzip;
+  const map=mapKey?'/api/stages?'+new URLSearchParams({map:mapKey}):'/api/stages'+search;
+  const catalogs={
+   '/pages/unit-detail':['/api/catalog'],
+   '/pages/unit-search':['/api/catalog'+search],
+   '/pages/tunit-detail':['/api/enemies'],
+   '/pages/tunit-search':['/api/enemies'],
+   '/pages/stage-detail':[map,'/api/enemies','/src/features/stages/display-defaults.json','/src/features/stages/column-ledger.json'],
+   '/pages/stage-sortie':[map,'/api/enemies','/api/catalog'],
+   '/pages/stage-search':['/api/stages'+search,'/api/enemies'],
+  };
+  for(const data of catalogs[page]??[]){
    const link=document.createElement('link');
    link.rel='preload';
    link.as='fetch';

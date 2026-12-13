@@ -17,7 +17,7 @@ if hashlib.sha256((lab/'icons.mjs').read_bytes()).hexdigest()!=enemy_definitions
 queue=['src/app/main.js','src/features/units/search.js','src/features/units/combo-builder.js','src/features/enemies/search.js','src/features/enemies/style.css','src/shared/ui/site.css','src/features/units/style.css','src/features/stages/search.js','src/features/stages/view.js','src/features/stages/style.css']
 # 詳細画面・ステージDB・表示基盤はKBCS側で保守し、上流由来の依存だけ同期する。
 local_ui_files={'src/features/stages/'+name for name in ['search.js','view.js','model.js','style.css']}
-local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style.css'])
+local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style.css','search.js','model.js'])
 local_ui_files.update('src/features/units/'+name for name in ['growth.js','style.css','view.js'])
 local_ui_files.update('src/shared/ui/'+name for name in ['data-sheet.js','data-sheet.css','display-settings.js','display-editor.js','display-editor.css'])
 local_ui_files.update('src/shared/browser/'+name for name in ['capture.js','session-id.js'])

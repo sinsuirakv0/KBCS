@@ -45,7 +45,8 @@ function actionSvg(label,action,content){
     const rect=character==='0'?[829,167,16,24]:manifest.atlases.img029_ja.rects[43+Number(character)];
     return spriteRect('img029_ja',rect,numberX+i*25/number.length,67,25/number.length,24);
   }).join('');
-  body+=actionSvg('出陣スロットの操作','menu',sprite('img029_ja',5,layout.badgeX,61,147,36)+badgeNumber);
+  const badge=sprite('img029_ja',5,layout.badgeX,61,147,36)+badgeNumber;
+  body+=preview?badge:actionSvg('出陣スロットの操作','menu',badge);
   // 00a71320 / 00a82394: 名前欄はcut120/121、中央揃え、原本param.tsvの余白。
   const parameters=manifest.parameters.values;
   if(doc.slotName)body+=panel(120,121,layout.badgeX,parameters.slot_bg_y,147,27)+'<text data-slot-name x="'+(layout.badgeX+73)+'" y="'+(parameters.slot_bg_y+parameters.slot_name_margin_top)+'" text-anchor="middle" dominant-baseline="text-before-edge" fill="white" font-size="'+parameters.slot_font_size+'">'+escape(doc.slotName)+'</text>';

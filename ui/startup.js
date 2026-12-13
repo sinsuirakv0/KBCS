@@ -1,4 +1,4 @@
-let screen,started=false,unsubscribe,minimum,loading=false;
+let screen,started=false,unsubscribe;
 let battleActive=false;
 function mount(){
  if(screen)return screen;
@@ -22,19 +22,19 @@ export function showStartupProgress(title,message,error=false){
 export function initializeStartup(observeUpdates){
  if(started)return;started=true;
  let first=true;try{first=!sessionStorage.getItem('kbcs:startup-seen');sessionStorage.setItem('kbcs:startup-seen','1');}catch{}
- if(first){mount();minimum=performance.now()+1200;setTimeout(raise,350);}
+ if(first){mount();setTimeout(raise,350);}
  document.addEventListener('kbcs:battle-mode',event=>{battleActive=event.detail;if(battleActive)close(true);});
  unsubscribe=observeUpdates(value=>{
   if(battleActive)return;
-  loading=value.busy&&['data','repair'].includes(value.job);
+  const loading=value.busy&&['data','repair'].includes(value.job);
   if(loading){
    showStartupProgress('データを準備しています',value.message||'原本を取得しています…');
   }else if(screen&&value.error&&['data','repair'].includes(value.job)){
    showStartupProgress('データの取得に失敗しました',value.error,true);
   }else if(screen&&value.localDataPresent===false&&value.dataError){
    showStartupProgress('データの取得に失敗しました',value.dataError,true);
-  }else if(screen&&(value.checked||value.localDataPresent||!value.desktop)){
-   setTimeout(()=>{if(!loading&&!screen?.querySelector('a:not([hidden])'))close();},Math.max(0,(minimum||0)-performance.now()));
+  }else if(screen&&(value.checked||value.localDataPresent||!value.desktop)&&!screen.querySelector('a:not([hidden])')){
+   close();
   }
  });
  window.addEventListener('pagehide',()=>unsubscribe?.(),{once:true});

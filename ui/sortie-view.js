@@ -17,36 +17,35 @@ export function sortieFixedMoney(map,override){
 export function readSortiePreferences(local,session){
  const read=storage=>{try{return JSON.parse(storage.getItem('kbcs:sortie')||'{}')||{};}catch{return {};}};
  const saved={...read(session),...read(local)};
- return {...saved,items:Object.fromEntries(battleItems.map(item=>[item.key,!!saved.items?.[item.key]])),speed:saved.speed===3?3:2};
+ const cheats=Number.isInteger(saved.cheats)&&saved.cheats>=0&&saved.cheats<=31?saved.cheats:0;
+ return {...saved,cheats,items:Object.fromEntries(battleItems.map(item=>[item.key,!!saved.items?.[item.key]])),speed:saved.speed===3?3:2};
 }
 
 export function sortieEnemyLinksHtml(stage,map,crown,database){
- const entries=new Map((stage.enemies||[]).map(id=>[id,new Map()]));
+ const entries=new Map((stage.enemies||[]).map(id=>[id,undefined]));
  for(const spawn of stage.spawns){
-  if(!entries.has(spawn.enemy))entries.set(spawn.enemy,new Map());
-  entries.get(spawn.enemy).set(spawn.health+'/'+spawn.attack,spawn);
+  const previous=entries.get(spawn.enemy);
+  if(previous===undefined)entries.set(spawn.enemy,spawn);
+  else if(previous&&(previous.health!==spawn.health||previous.attack!==spawn.attack))entries.set(spawn.enemy,null);
  }
  const enemies=new Map(database.enemies.map(enemy=>[enemy.id,enemy]));
- return [...entries].flatMap(([id,spawns])=>{
+ return [...entries].map(([id,spawn])=>{
   const enemy=enemies.get(id),name=esc(enemy?.name??'敵ID '+id);
-  if(!enemy)return ['<span class="sortie-enemy">'+name+'</span>'];
-  return (spawns.size?[...spawns.values()]:[null]).map(spawn=>{
-   const rates=spawn&&effectiveSpawn(spawn,map,crown);
-   const label=name+(rates?'（体力 '+formatRate(rates.health)+'% / 攻撃 '+formatRate(rates.attack)+'%）':'');
-   const body=enemy.icon?enemyImageHtml(database,enemy,32)+'<span hidden>'+name+'</span>':name;
-   return '<a class="sortie-enemy" href="'+esc(stageEnemyDetailUrl(enemy,spawn,map,crown))+'" title="'+label+'" aria-label="'+label+'">'+body+'</a>';
-  });
+  if(!enemy)return '<span class="sortie-enemy">'+name+'</span>';
+  const rates=spawn&&effectiveSpawn(spawn,map,crown);
+  const label=name+(rates?'（体力 '+formatRate(rates.health)+'% / 攻撃 '+formatRate(rates.attack)+'%）':'');
+  const body=enemy.icon?enemyImageHtml(database,enemy,32)+'<span hidden>'+name+'</span>':name;
+  return '<a class="sortie-enemy" href="'+esc(stageEnemyDetailUrl(enemy,spawn,map,crown))+'" title="'+label+'" aria-label="'+label+'">'+body+'</a>';
  }).join('')||'<span class="db-meta">出現情報なし</span>';
 }
-// 006dca34/006ddfb8のmapicon: ON=0..5、OFF=6..11、3倍=16。
+// 007acf88のmapicon: ON=0..5、OFF=6..11、3倍=16。通常58px、3倍80pxの原本倍率で中央を揃える。
 export function sortieItemsHtml(manifest,items,speed){
  return battleItems.map((item,index)=>{
   const enabled=!!items[item.key],boosted=index===0&&enabled&&speed===3;
   const atlas=manifest.atlases.mapicon,rect=atlas.rects[boosted?16:index+(enabled?0:6)];
   const label=esc(item.name+(index===0&&enabled?' '+speed+'倍':'')+(enabled?'：有効':'：無効'));
-  // 3倍の80px枠を41pxで描き、余白を含めたまま通常の36pxアイコンと実画の大きさを揃える。
-  const size=boosted?41:36;
-  return '<button type="button" data-item="'+item.key+'" aria-pressed="'+enabled+'" aria-label="'+label+'" title="'+label+'"><svg width="'+size+'" height="'+size+'" viewBox="'+rect.join(' ')+'" overflow="hidden" aria-hidden="true"><image href="'+atlas.url+'"/></svg></button>';
+  const size=boosted?80:58,offset=(80-size)/2;
+  return '<button type="button" data-item="'+item.key+'" aria-pressed="'+enabled+'" aria-label="'+label+'" title="'+label+'"><svg width="50" height="50" viewBox="0 0 80 80" aria-hidden="true"><svg x="'+offset+'" y="'+offset+'" width="'+size+'" height="'+size+'" viewBox="'+rect.join(' ')+'" overflow="hidden"><image href="'+atlas.url+'"/></svg></svg></button>';
  }).join('');
 }
 export function toggleSortieItem(items,speed,key){

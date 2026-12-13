@@ -141,6 +141,8 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
     } else {
         crate::progression::unlock_stages(database, region)?
     };
+    let mut talent_source = None;
+    let mut unit_metadata = database.connection.prepare_cached("SELECT aliases,kind FROM unit WHERE region=? AND id=?")?;
     for summary in database.search(region, "", false)? {
         let mut forms = Vec::new();
         let mut original = None;
@@ -187,12 +189,11 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
                     .collect::<Vec<_>>(),
             );
         }
-        let (aliases, kind): (String, String) = database.connection.query_row(
-            "SELECT aliases,kind FROM unit WHERE region=? AND id=?",
+        let (aliases, kind): (String, String) = unit_metadata.query_row(
             rusqlite::params![region, summary.id],
             |row| Ok((row.get(0)?, row.get(1)?)),
         )?;
-        let talents = crate::talents::read(&database.connection, region, summary.id)?;
+        let talents = crate::talents::read_with_source(&database.connection, region, summary.id, &mut talent_source)?;
         for talent in &talents {
             if let Some(label) = &talent.effect.label {
                 abilities

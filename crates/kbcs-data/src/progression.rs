@@ -422,12 +422,12 @@ pub(crate) fn unlock_stages(
 }
 
 pub fn read(connection: &Connection, region: &str, id: u32) -> Result<Vec<Progression>> {
-    let mut statement = connection.prepare("SELECT form_index,description,level,xp FROM progression WHERE region=? AND unit_id=? ORDER BY form_index")?;
+    let mut statement = connection.prepare_cached("SELECT form_index,description,level,xp FROM progression WHERE region=? AND unit_id=? ORDER BY form_index")?;
     let mut rows = statement.query(params![region, id])?;
     let mut result = Vec::new();
     while let Some(row) = rows.next()? {
         let form: u32 = row.get(0)?;
-        let materials = connection.prepare("SELECT m.id,m.name,m.icon_path,e.count FROM evolution_material e JOIN material m ON m.region=e.region AND m.id=e.material_id WHERE e.region=? AND e.unit_id=? AND e.form_index=? ORDER BY e.position")?
+        let materials = connection.prepare_cached("SELECT m.id,m.name,m.icon_path,e.count FROM evolution_material e JOIN material m ON m.region=e.region AND m.id=e.material_id WHERE e.region=? AND e.unit_id=? AND e.form_index=? ORDER BY e.position")?
             .query_map(params![region,id,form],|row|Ok(Material{id:row.get(0)?,name:row.get(1)?,icon:row.get(2)?,count:row.get(3)?}))?.collect::<rusqlite::Result<_>>()?;
         let stages = connection.prepare_cached(
             "SELECT p.map_id,p.stage_index,p.series,p.map_name,p.stage_name,p.source_path,p.source_row,m.series,m.map_index

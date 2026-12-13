@@ -1,38 +1,44 @@
 import {mountPlanSetup} from './battle-plan.js';
-import {loadStageDatabase,loadStageVariant} from './src/shared/game/stages.js';
+import {loadStageVariant} from './src/shared/game/stages.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {escapeHtml as esc,formatNumber} from './src/shared/game/database-view.js';
 import {resolveStageRoute,applicableLimits} from './src/features/stages/model.js';
-import {loadStageScene} from './src/features/stages/native-media.js';
-import {prepareBattleScreen,startBattleScreen} from './battle-screen.js';
 import {createBattleRecording} from './battle-recording.js';
 import {createFormationView,fitFormationName} from './formation-view.js';
 import {createFormationReorder} from './formation-reorder.js';
 import {readSortiePreferences,sortieItemsHtml,toggleSortieItem,sortieLaunchHtml,sortieFixedMoney,sortieEnemyLinksHtml} from './sortie-view.js';
-import {formationDisplayName} from './formation-model.js';
+import {battleCheatNames,readBattleCheats,setBattleCheats} from './battle-cheats.js';
 import {readBattleJson,loadBattleArtwork,battleFormation,castleHealth,prepareBattleAssets,effectiveStageLimit,stageDeployment} from './battle-support.js';
 import {enterPhoneFullscreen,phoneConnection} from './phone-connection.js';
 import {loadStageSearchIndex} from './search-index.js';
-import {sendPhoneControl,startPhoneBattle} from './phone-battle.js';
+import {checkStageSnapshot,loadStageRouteCatalog,needsStageIndex,stageDisplayDatabase} from './stage-detail-data.js';
 
 const node=id=>document.getElementById('sortie-'+id),route=new URLSearchParams(location.search);
 const largeStart=node('large-start');
 const phone=route.get('phone')==='1',desktop=typeof window.ipc?.postMessage==='function';
 const phonePolling=new AbortController();
-let phoneLinked=false,phoneLoading=false,phoneMirror,phoneTimer,phoneDisconnect;
+let phoneLinked=false,phoneChecking=desktop&&!phone,phoneLoading=false,phoneMirror,phoneTimer,phoneDisconnect;
 function stopPhonePolling(){phonePolling.abort();clearTimeout(phoneTimer);phoneMirror?.stop();}
 window.addEventListener('pagehide',stopPhonePolling,{once:true});
 if(phone)node('enemies').inert=true;
 let artwork,battleArtwork,paintFormation,formationIndex=1,deployment,deployVersion=0,battle;
 let database,enemies,units,map,stages=[],stage,entry,health,choiceVersion=0,controller,loadedAssets,prepared;
-let reorder,formationSaving=false,formationSelected=-1;
+let reorder,formationSaving=false,formationSelected=-1,choiceLoading=false;
 if(phone)window.addEventListener('kbcs:phone-leave',()=>{
  stopPhonePolling();controller?.abort();
  battle?.stop();
 });
 let saved={items:{},speed:2};try{saved=readSortiePreferences(localStorage,sessionStorage);}catch{}
 largeStart.checked=saved.large===true;
+const cheatOptions=node('cheats').querySelector('.battle-cheats');
+setBattleCheats(cheatOptions,saved.cheats);
+function showCheatCount(){
+  const count=battleCheatNames(cheatOptions).length;
+  node('cheats').querySelector('summary').textContent=count?'チート '+count+'件オン':'チート';
+}
+showCheatCount();
+cheatOptions.addEventListener('change',()=>{saved.cheats=readBattleCheats(cheatOptions);showCheatCount();store();});
 let crown=Math.max(1,Number(route.get('crown'))||1),items={...saved.items},speed=saved.speed;
 let sidebar,sidebarRequest,sidebarDatabase;
 const variantRequests=new Map();
@@ -49,21 +55,35 @@ node('items').before(moneyControls);
 const moneyInput=moneyControls.querySelector('input');
 moneyInput.addEventListener('change',()=>{try{const value=sortieFixedMoney(map,moneyInput.valueAsNumber);saved.fixedMoney={...saved.fixedMoney,[map.key]:value};moneyInput.setCustomValidity('');store();}catch(error){moneyInput.setCustomValidity(error.message);moneyInput.reportValidity();}});
 moneyControls.querySelector('button').onclick=()=>{if(saved.fixedMoney)delete saved.fixedMoney[map.key];moneyInput.value=sortieFixedMoney(map);moneyInput.setCustomValidity('');store();};
-function ready(){node('launch').disabled=!!controller||phoneLoading||!!phoneMirror||formationSaving||!!reorder?.active||!entry||!health||!deployment||!stage||variantRequests.has(stage.index)||!!(stage.variants?.length&&!stage.patternSource)||!(stage.width>0)||stage.background==null;}
+function ready(){
+  if(phoneDisconnect)phoneDisconnect.disabled=phoneChecking||!!controller;
+  node('launch').disabled=!!controller||phoneChecking||phoneLoading||!!phoneMirror||choiceLoading||formationSaving||!!reorder?.active||!entry||!health||!deployment||!stage||variantRequests.has(stage.index)||!!(stage.variants?.length&&!stage.patternSource)||!(stage.width>0)||stage.background==null;
+}
 function drawFormation(){
-  if(!entry){node('formation-preview').innerHTML=phone?'PCで編成を作成してください':'<a href="/pages/formation/">編成を作成</a>';return;}
+  if(!paintFormation)return;
+  const preview=node('formation-preview'),edit=node('formation-edit');
+  edit.hidden=!entry;
+  if(!entry){preview.innerHTML=phone?'PCで編成を作成してください':'<a href="/pages/formation/">編成を作成</a>';return;}
   const document=battleFormation(units,entry.document);
-  node('formation-edit').href='/pages/formation/?'+new URLSearchParams({id:entry.id,map:map.key,stage:stage.index,crown});
-  node('formation-preview').innerHTML=paintFormation(document,{index:formationIndex,selected:formationSelected,deployment,preview:true,...reorder?.view});fitFormationName(node('formation-preview'),artwork);reorder?.renderFloating();ready();
+  edit.href='/pages/formation/?'+new URLSearchParams({id:entry.id,map:map.key,stage:stage.index,crown});
+  const focus=preview.contains(preview.ownerDocument.activeElement)?preview.ownerDocument.activeElement.dataset:null;
+  preview.innerHTML=paintFormation(document,{index:formationIndex,selected:formationSelected,deployment,preview:true,...reorder?.view});
+  fitFormationName(preview,artwork);reorder?.renderFloating();ready();
+  if(focus?.action)preview.querySelector('[data-action="'+focus.action+'"]')?.focus({preventScroll:true});
+  else if(focus?.slot)preview.querySelector('[data-slot="'+focus.slot+'"]')?.focus({preventScroll:true});
 }
 async function refreshFormationStats(version){
   const current=entry,value=await castleHealth(units,battleFormation(units,current.document));
   if(version!==choiceVersion||entry!==current)return;
-  health=value;node('health-breakdown').innerHTML=[['施設',value.facility],['城開発',value.development],['お宝',value.beforeCombo-value.facility-value.development],['コンボ加算',value.maximum-value.beforeCombo]].map(([name,amount])=>'<tr><th scope="row">'+name+'</th><td class="data-align-right">'+formatNumber(amount)+'</td></tr>').join('');node('castle-health').textContent=formatNumber(value.maximum);node('sniper-damage').textContent=formatNumber(value.sniper);store();status('');await refreshDeployment();
+  health=value;node('health-breakdown').innerHTML=[['施設',value.facility],['城開発',value.development],['お宝',value.beforeCombo-value.facility-value.development],['コンボ加算',value.maximum-value.beforeCombo]].map(([name,amount])=>'<tr><th scope="row">'+name+'</th><td class="data-align-right">'+formatNumber(amount)+'</td></tr>').join('');
+  const castle=formatNumber(value.maximum),sniper=formatNumber(value.sniper);
+  node('castle-health').textContent=castle;node('sniper-damage').textContent=sniper;
+  node('sniper-castle-health').textContent=castle;node('sniper-formula').textContent='⌊'+castle+' ÷ 20⌋ = '+sniper;
+  store();status('');await refreshDeployment();
 }
 async function saveFormationOrder(before){
   const current=entry,version=++choiceVersion;formationSaving=true;health=null;deployment=null;++deployVersion;
-  node('formation').disabled=true;node('formation-edit').inert=true;drawFormation();status('編成を保存中');
+  node('formation-edit').inert=true;drawFormation();status('編成を保存中');
   try{
     const result=await readBattleJson('/api/formations',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:current.id,revision:current.revision,document:structuredClone(current.document)})});
     current.revision=result.entry.revision;
@@ -75,7 +95,7 @@ async function saveFormationOrder(before){
     reorder.cancel();
     try{if(entry)await refreshFormationStats(version);}catch{}
     drawFormation();status(error.message,true);
-  }finally{formationSaving=false;node('formation').disabled=false;node('formation-edit').inert=false;ready();}
+  }finally{formationSaving=false;node('formation-edit').inert=false;ready();}
 }
 async function refreshDeployment(){
   if(!entry||!stage||!artwork)return;
@@ -87,28 +107,27 @@ async function refreshDeployment(){
     node('restricted').textContent=count?count+'枠が出撃不可':'';
   }catch(error){if(version===deployVersion)status(error.message,true);}finally{if(version===deployVersion)ready();}
 }
-async function refreshFormationList(preferred=entry?.id??saved.formation){
-  preferred=Number(preferred);
-  const list=await readBattleJson('/api/formations?list=1');
-  if(formationSaving||reorder?.active)return;
-  node('formation').innerHTML=list.entries.map((value,index)=>'<option value="'+value.id+'">'+esc(formationDisplayName(value,index+1))+'</option>').join('');
-  const id=list.entries.some(value=>value.id===preferred)?preferred:list.entries[0]?.id;
-  await chooseFormation(id);
+function readFormation(id,direction=0){
+  const query=new URLSearchParams();
+  if(Number.isSafeInteger(Number(id))&&Number(id)>0)query.set('current',id);
+  if(direction)query.set('direction',direction);
+  return readBattleJson('/api/formations?'+query);
 }
-async function chooseFormation(id){
+async function chooseFormation(id,direction=0,loaded){
   if(formationSaving)return;reorder?.cancel();formationSelected=-1;
-  const version=++choiceVersion;++deployVersion;health=null;deployment=null;ready();status('編成を読み込み中');
+  const version=++choiceVersion;++deployVersion;choiceLoading=true;health=null;deployment=null;ready();status('編成を読み込み中');
   try{
-    const result=await readBattleJson('/api/formations'+(id?'?current='+encodeURIComponent(id):''));
+    const result=loaded??await readFormation(id,direction);
     if(version!==choiceVersion)return;entry=result.entry;formationIndex=result.index;
     drawFormation();
-    if(entry){node('formation').value=entry.id;await refreshFormationStats(version);}
+    if(entry)await refreshFormationStats(version);
     else status('使用する編成を作成してください');
-  }catch(error){status(error.message,true);}finally{if(version===choiceVersion)ready();}
+  }catch(error){if(version===choiceVersion)status(error.message,true);}
+  finally{if(version===choiceVersion){choiceLoading=false;ready();}}
 }
 function showSidebarMessage(message){node('details-message').textContent=message;}
 function refreshStageDetails(){
-  if(phone||!stage||!node('initial').hidden)return;
+  if(phone||!stage||!sidebarDatabase||!units||!node('initial').hidden)return;
   if(!sidebar){
     if(!sidebarRequest)sidebarRequest=import('./sortie-stage-detail.js').then(({mountSortieStageDetail})=>
       mountSortieStageDetail(node('details'),{onCrown:selectCrown,onPattern:selectPattern,onMessage:showSidebarMessage})
@@ -148,25 +167,30 @@ function battleMode(active){
   document.dispatchEvent(new CustomEvent('kbcs:battle-mode',{detail:active}));
   if(!active)refreshStageDetails();
 }
-async function sortieSnapshot(signal){
-  // 出撃時点の保存版を固定し、編集タブで変更された設定を黙って使わない。
+// 編成の再取得に加え、スマホ接続確認・画面モジュールの読み込み中の操作も照合する。
+function watchSelection(){
   const selected=entry,revision=entry.revision,selectedStage=stage,selectedCrown=crown,selectedDeployment=deployment;
-  function checkSelection(){
-    if(selected!==entry||revision!==entry?.revision||selectedStage!==stage||selectedCrown!==crown||selectedDeployment!==deployment)
+  const options=JSON.stringify(items),rate=speed,money=moneyInput.value,flags=readBattleCheats(cheatOptions),plan=planSetup.revision;
+  return ()=>{
+    if(selected!==entry||revision!==entry?.revision||selectedStage!==stage||selectedCrown!==crown||
+       selectedDeployment!==deployment||variantRequests.has(stage.index)||options!==JSON.stringify(items)||
+       rate!==speed||money!==moneyInput.value||flags!==readBattleCheats(cheatOptions)||plan!==planSetup.revision)
       throw Error('出撃条件が変更されました。現在の設定を確認してください。');
-  }
+  };
+}
+async function sortieSnapshot(signal,checkSelection=watchSelection()){
   const latest=await readBattleJson('/api/formations?current='+entry.id,{signal});
   checkSelection();
-  if(latest.entry?.revision!==entry.revision){await chooseFormation(entry.id);throw Error('編成が更新されました。設定を確認してから出撃してください');}
+  if(latest.entry?.id!==entry.id||latest.entry.revision!==entry.revision){await chooseFormation(entry.id,0,latest);throw Error('編成が更新されました。設定を確認してから出撃してください');}
   const formation=battleFormation(units,entry.document),currentHealth=await castleHealth(units,formation);
   checkSelection();
   const seed=new Uint32Array(1);while(!seed[0])crypto.getRandomValues(seed);
-  const snapshot={schemaVersion:1,version:database.gameVersion,buildId:database.buildId,stage:structuredClone(stage),map:structuredClone(map),crown,formationId:entry.id,formationRevision:entry.revision,formation,fixedMoney:sortieFixedMoney(map,saved.fixedMoney?.[map.key]),items:structuredClone(items),speed:items.speedup?speed:1,seed:seed[0],limits:applicableLimits(map,stage,crown),castle:currentHealth,deployment:structuredClone(deployment),frame:0};
+  const snapshot={schemaVersion:1,version:database.gameVersion,buildId:database.buildId,stage:structuredClone(stage),map:structuredClone(map),crown,formationId:entry.id,formationRevision:entry.revision,formation,fixedMoney:sortieFixedMoney(map,saved.fixedMoney?.[map.key]),items:structuredClone(items),cheats:readBattleCheats(cheatOptions),speed:items.speedup?speed:1,seed:seed[0],limits:applicableLimits(map,stage,crown),castle:currentHealth,deployment:structuredClone(deployment),frame:0};
   snapshot.stage.musicTracks=(stage.musicTracks||[]).map(track=>({...track,loop:database.musicCatalog?.tracks?.[track.id]?.loop!==false}));
   return snapshot;
 }
 const planSetup=mountPlanSetup(document.getElementById('battle-plan-setup'),{
-  isPhone:phone,
+  isPhone:phone,cheatOptions,
   getSnapshot:async()=>{
     if(node('launch').disabled||!moneyInput.reportValidity())
       throw Error('出撃できるステージ・編成を選択してから確認してください。');
@@ -182,15 +206,25 @@ async function depart(assigned){
   const active=new AbortController();controller=active;ready();
   let entering=false;
   try{
+    const checkSelection=assigned?null:watchSelection();
     const paired=phoneLinked&&(await phoneConnection()).paired;
+    checkSelection?.();
     if(assigned&&Object.hasOwn(assigned,'battleOrders'))throw Error('スマホ出撃ではプランを使えません。');
-    const snapshot=assigned??planSetup.apply(await sortieSnapshot(active.signal),{phone:phone||paired});
+    // PC/スマホで必要な側だけを、編成の再照合と並行して読み込む。
+    const [current,modules]=await Promise.all([
+      assigned??sortieSnapshot(active.signal,checkSelection),
+      paired?import('./phone-battle.js'):Promise.all([import('./src/features/stages/native-media.js'),import('./battle-screen.js')]),
+    ]);
     active.signal.throwIfAborted();
+    checkSelection?.();
+    const snapshot=assigned??planSetup.apply(current,{phone:phone||paired});
     if(paired){
+      const {sendPhoneControl}=modules;
       await sendPhoneControl({type:'launch',snapshot});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
     }
     entering=true;node('initial').hidden=false;node('setup').hidden=true;battleMode(true);node('blackout').hidden=false;node('load-info').hidden=false;report('ステージを準備中',0,1);
     if(phone)window.top.document.documentElement.classList.add('phone-playing');
+    const [{loadStageScene},{prepareBattleScreen,startBattleScreen}]=modules;
     if(snapshot.buildId!==database.buildId)throw Error('DBが更新されました。出撃準備を開き直してください');
     const scene=await loadStageScene(snapshot.stage,{frame:0,showEnemy:true,showPlayer:true,showEffects:true},active.signal);
     if(scene.missing?.length)throw Error('ステージ素材が未収録です：'+scene.missing.join(', '));
@@ -211,7 +245,6 @@ function returnToPreparation(){
  if(phone)window.top.document.documentElement.classList.remove('phone-playing');
  document.body.classList.remove('phone-battle-monitor');prepared=null;loadedAssets=null;node('initial').hidden=true;node('setup').hidden=false;battleMode(false);ready();
 }
-node('formation').addEventListener('change',event=>chooseFormation(event.target.value));
 node('stages').addEventListener('click',event=>{const target=event.target.closest('[data-stage]');if(target){stage=stages.find(value=>value.index===Number(target.dataset.stage));renderStage();}});
 function selectCrown(value){crown=value;renderStage();}
 async function selectPattern(target,source){
@@ -242,29 +275,31 @@ node('formation-preview').addEventListener('click',event=>{
  const target=event.target.closest('[data-action],[data-slot]');if(!target)return;
  const action=target.dataset.action;
  if(action==='previous'||action==='next'){
-  const select=node('formation'),count=select.options.length;
-  if(count)chooseFormation(Number(select.options[(select.selectedIndex+(action==='next'?1:-1)+count)%count].value));
- }else if(action==='menu'){node('formation').focus();try{node('formation').showPicker?.();}catch{}}
- else if(target.dataset.slot!=null){formationSelected=Number(target.dataset.slot);drawFormation();}
+  if(entry)void chooseFormation(entry.id,action==='next'?1:-1);
+ }else if(target.dataset.slot!=null){formationSelected=Number(target.dataset.slot);drawFormation();}
 });
 node('formation-preview').addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){const button=event.target.closest('[role=button]');if(button){event.preventDefault();button.dispatchEvent(new MouseEvent('click',{bubbles:true}));}}});
 node('items').addEventListener('click',event=>{const button=event.target.closest('[data-item]'),key=button?.dataset.item;if(key){const focused=document.activeElement===button;speed=toggleSortieItem(items,speed,key);node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed);if(focused)node('items').querySelector('[data-item="'+key+'"]').focus({preventScroll:true});store();}});
 async function load(){
   try{
     if(!phone&&!recording)recording=createBattleRecording();
-    const readMap=key=>readBattleJson('/api/stages?'+new URLSearchParams({map:key}));
-    const detailRequest=phone&&route.get('map')?readMap(route.get('map')):null;
-    let detail;
-    [database,enemies,units,artwork,battleArtwork,detail]=await Promise.all([(phone?loadStageSearchIndex:loadStageDatabase)(),loadEnemyDatabase(),loadUnitDatabase(),readBattleJson('/images/native-formation/manifest.json'),loadBattleArtwork(),detailRequest]);
-    if(database.buildId!==units.buildId)throw Error('DBが更新されました。画面を再読み込みしてください');
-    const routeResult=resolveStageRoute(database,route);
-    detail??=await readMap(routeResult.map.key);
-    if(detail.buildId!==database.buildId||detail.revision!==database.revision)throw Error('DBが更新されました。画面を再読み込みしてください');
-    if(phone)database={...database,musicCatalog:detail.musicCatalog};
-    else sidebarDatabase={...database,musicCatalog:detail.musicCatalog,
-      rewards:detail.rewardCatalogVersion===1?{...database.rewards,...detail.rewards}:database.rewards};
-    map=detail.maps.find(value=>value.key===routeResult.map.key);stages=detail.stages;stage=stages.find(value=>value.id===routeResult.selected)||stages[0];crown=Math.min(map.stars.length,crown);
-
+    const stageRequest=Promise.all([loadStageRouteCatalog(route,loadStageSearchIndex),loadEnemyDatabase()]).then(([detail,enemyData])=>{
+      checkStageSnapshot(detail,enemyData);
+      database=detail;enemies=enemyData;
+      const resolved=resolveStageRoute(detail,route);
+      map=resolved.map;stages=detail.stages;stage=stages.find(value=>value.id===resolved.selected)||stages[0];crown=Math.min(map.stars.length,crown);
+      renderStage();node('status').hidden=true;
+      if(!phone)void (needsStageIndex(detail,map)?loadStageSearchIndex():Promise.resolve(null)).then(index=>{
+        sidebarDatabase=stageDisplayDatabase(detail,index);refreshStageDetails();
+      }).catch(error=>{showSidebarMessage(error.message);node('details').setAttribute('aria-busy','false');});
+    });
+    const formationData=Promise.all([loadUnitDatabase(),readBattleJson('/images/native-formation/manifest.json'),loadBattleArtwork(),readFormation(saved.formation)]);
+    const [display,resources]=await Promise.allSettled([stageRequest,formationData]);
+    if(display.status==='rejected')throw display.reason;
+    if(resources.status==='rejected')throw resources.reason;
+    const [unitData,formationArtwork,itemsArtwork,formation]=resources.value;
+    checkStageSnapshot(database,unitData);
+    units=unitData;artwork=formationArtwork;battleArtwork=itemsArtwork;
     paintFormation=createFormationView(units,artwork);
     reorder=createFormationReorder(node('formation-preview'),{
       getDocument:()=>entry?.document,getDeployment:()=>deployment,paint:paintFormation,allowRemove:false,
@@ -272,21 +307,31 @@ async function load(){
       onSelect:slot=>{formationSelected=slot;},onDraw:drawFormation,onCommit:saveFormationOrder
     });
     node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed);node('launch').innerHTML=sortieLaunchHtml(battleArtwork.atlas);
-    renderStage();node('status').hidden=true;node('content').hidden=false;
-    node('options').inert=false;
-    await refreshFormationList(saved.formation);
-  }catch(error){node('status').textContent=error.message;}
+    node('options').inert=false;refreshStageDetails();
+    await chooseFormation(saved.formation,0,formation);
+  }catch(error){if(stage)status(error.message,true);else node('status').textContent=error.message;}
   finally{node('content').setAttribute('aria-busy','false');}
 }
-let refreshTime=0;
-function refreshSavedFormation(){if(!map||!units||controller||battle||phoneMirror||formationSaving||reorder?.active||Date.now()-refreshTime<300)return;refreshTime=Date.now();refreshFormationList().catch(error=>status(error.message,true));}
+let refreshTime=0,refreshVersion=0;
+async function refreshSavedFormation(event){
+  if(!paintFormation||controller||battle||phoneMirror||choiceLoading||formationSaving||reorder?.active)return;
+  if(event?.type!=='storage'&&Date.now()-refreshTime<300)return;
+  refreshTime=Date.now();
+  const version=choiceVersion,request=++refreshVersion;
+  try{
+    const result=await readFormation(entry?.id??saved.formation);
+    if(request!==refreshVersion||version!==choiceVersion||controller||battle||phoneMirror||formationSaving||reorder?.active)return;
+    if(result.entry?.id!==entry?.id||result.entry?.revision!==entry?.revision||result.index!==formationIndex)
+      await chooseFormation(result.entry?.id,0,result);
+  }catch(error){if(request===refreshVersion&&version===choiceVersion)status(error.message,true);}
+}
 window.addEventListener('pageshow',event=>{if(event.persisted)refreshSavedFormation();});
 window.addEventListener('focus',refreshSavedFormation);
 window.addEventListener('kbcs:simulation-change',refreshStageDetails);
 window.addEventListener('storage',event=>{
   if(event.key==='kbcs:database-display:stages'||event.key===null)refreshStageDetails();
 });
-window.addEventListener('storage',event=>{if(event.key==='kbcs:formation-update')refreshSavedFormation();});
+window.addEventListener('storage',event=>{if(event.key==='kbcs:formation-update')refreshSavedFormation(event);});
 async function listenToPc(){
  if(phonePolling.signal.aborted)return;
  let delay=0;
@@ -308,26 +353,38 @@ function phoneBattleEnded(disconnected=false){
 async function pollPhoneBattle(){
  if(phonePolling.signal.aborted||phoneMirror||!phoneLinked)return;
  try{
+  if(controller||battle||phoneChecking)return;
+  const loading=phoneLoading;
   const value=await readBattleJson('/api/phone/battle',{signal:phonePolling.signal});
-  if(phonePolling.signal.aborted)return;
+  if(phonePolling.signal.aborted||!phoneLinked||phoneChecking||controller||battle||phoneMirror||loading!==phoneLoading)return;
   if(value.id&&value.start&&units&&!battle&&!controller){
+   const {startPhoneBattle}=await import('./phone-battle.js');
+   if(phonePolling.signal.aborted||phoneMirror||battle||controller||!phoneLinked||phoneChecking||loading!==phoneLoading)return;
    document.body.classList.add('phone-battle-monitor');node('initial').hidden=false;node('setup').hidden=true;battleMode(true);
    phoneMirror=startPhoneBattle(value.id,value.start,units,enemies,phoneBattleEnded);return;
   }
   if(value.loading!==phoneLoading||value.error&&node('message').textContent!==value.error){
    phoneLoading=value.loading;status(value.error||(phoneLoading?'スマホで戦闘素材を準備しています…':''),!!value.error);ready();
   }
- }catch(error){if(!phonePolling.signal.aborted)status(error.message,true);}
- if(!phonePolling.signal.aborted)phoneTimer=setTimeout(pollPhoneBattle,240);
+ }catch(error){if(!phonePolling.signal.aborted&&phoneLinked&&!phoneChecking&&!controller&&!battle)status(error.message,true);}
+ finally{if(!phonePolling.signal.aborted&&phoneLinked&&!phoneMirror)phoneTimer=setTimeout(pollPhoneBattle,240);}
 }
 async function openSortie(){
  const validate=desktop&&!phone?phoneConnection().catch(()=>null):null;
  await load();
  if(phone&&map)void listenToPc();
- if((await validate)?.active){
+ const connection=await validate;
+ phoneChecking=false;ready();
+ if(connection?.active){
   phoneLinked=true;
   phoneDisconnect=document.createElement('button');phoneDisconnect.textContent='スマホ接続を終了';phoneDisconnect.type='button';node('launch').after(phoneDisconnect);
-  phoneDisconnect.onclick=async()=>{try{await phoneConnection('DELETE');phoneBattleEnded(true);}catch(error){status(error.message,true);}};
+  phoneDisconnect.onclick=async()=>{
+   if(controller||phoneChecking||battle||phoneMirror)return;
+   phoneChecking=true;ready();
+   try{await phoneConnection('DELETE');phoneBattleEnded(true);}
+   catch(error){status(error.message,true);}
+   finally{phoneChecking=false;ready();}
+  };
   void pollPhoneBattle();
  }
 }

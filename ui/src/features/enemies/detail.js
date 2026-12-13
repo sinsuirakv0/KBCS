@@ -5,7 +5,7 @@ import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {defaultEnemySettings} from '../../shared/game/enemy-stats.js';
 import {saveElementImage} from '../../shared/browser/capture.js';
 import {bindStatHelp} from '../../shared/browser/stat-help.js';
-import {deferActionPreview} from '../motion/deferred-action-preview.js';
+import {deferActionPreview,deferDetailSource} from '../motion/deferred-action-preview.js';
 import {createUnitGrowth} from '../units/growth.js';
 import {matchesEnemyQuery} from './model.js';
 import {enemySheetHtml,enemyConditionControls,enemyComparisonHtml,enemyRadarHtml,enemyStatHelp} from './view.js';
@@ -118,6 +118,8 @@ async function render() {
   if(current!==revision)return;
   currentSettings={...settings};
   element('enemy-sheet-output').innerHTML=enemySheetHtml(database,enemy,calculateEnemyStats(enemy,currentSettings),currentSettings);
+  if(finishLoading)deferDetailSource(element('enemy-source-panel'),element('enemy-source-text'),
+    element('enemy-source-metadata'),'/api/source?kind=enemy&id='+enemy.id);
   settleLoading();element('enemy-content').hidden=false;
   document.querySelector('[data-capture="enemy-sheet-output"]').disabled=false;
   // 未使用の比較欄に敵全件の option を先に作らない。保存状態からの復元もここを通す。
@@ -184,15 +186,6 @@ element('workspace-body').addEventListener('click',async event=>{
   const button=event.target.closest('[data-capture]');if(!button)return;
   button.disabled=true;const status=element('enemy-capture-status');status.textContent='画像を作成しています。';
   try{await saveElementImage(element(button.dataset.capture),'KBC-'+enemy.id+'-'+button.dataset.capture);status.textContent='画像を保存しました。';}catch(error){status.textContent=error.message;}finally{button.disabled=false;}
-});
-element('enemy-source-panel').addEventListener('toggle',async()=>{
-  const body=element('enemy-source-text');
-  if(!element('enemy-source-panel').open||!enemy||body.dataset.ready)return;
-  try{
-    const source=await request('/api/source?kind=enemy&id='+enemy.id);
-    element('enemy-source-metadata').textContent=source.metadata.version+' / '+source.original+' / SHA-256 '+source.sha256;
-    body.textContent=source.text;body.dataset.ready='true';
-  }catch(error){body.textContent=error.message;}
 });
 document.addEventListener('error',event=>{if(event.target.matches?.('[data-enemy-image]')){event.target.hidden=true;event.target.parentElement.title='画像未収録';}},true);
 async function load(){

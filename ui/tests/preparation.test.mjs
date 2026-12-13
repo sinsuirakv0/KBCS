@@ -29,8 +29,9 @@ assert.equal(fallback.atlas.atlases.img015.url,manifest.atlases.img015.url);
 assert.ok(fallback.differences.some(({path,missing})=>path==='ImageData/img015.imgcut'&&missing));
 for(const [on,speed,cut] of [[false,2,6],[true,2,0],[true,3,16]]){
  const rect=manifest.atlases.mapicon.rects[cut],markup=sortieItemsHtml(manifest,{speedup:on},speed).split('</button>')[0];
- const size=cut===16?41:36;
- assert.ok(markup.includes('width="'+size+'" height="'+size+'"'));
+ const size=cut===16?80:58,offset=(80-size)/2;
+ assert.ok(markup.includes('width="50" height="50" viewBox="0 0 80 80"'));
+ assert.ok(markup.includes('x="'+offset+'" y="'+offset+'" width="'+size+'" height="'+size+'"'));
  assert.ok(markup.includes('viewBox="'+rect.join(' ')+'" overflow="hidden"'));
  assert.ok(markup.includes('aria-label="スピードアップ'));
  assert.doesNotMatch(markup,/>[^<]*スピードアップ/);
@@ -83,12 +84,12 @@ bindDetailNavigation('unit-detail','/pages/unit-detail/',()=>new URLSearchParams
 handlers[0]({target:{closest:()=>({href:'kbcs://localhost/pages/unit-detail/?id=42'})}});
 assert.equal(saved.get('kbcs:view:unit-detail:42'),'id=42');
 const spawn={enemy:61,health:200,attack:225};
-const sortieEnemies=sortieEnemyLinksHtml({enemies:[61],spawns:[spawn,spawn,{...spawn,attack:250}]},{stars:[100,150]},2,{imageBase:'/api/asset/',enemies:[{id:61,name:'敵',icon:'enemy.png'}]});
+const sortieEnemies=sortieEnemyLinksHtml({enemies:[61],spawns:[spawn,spawn,{...spawn,attack:250},{...spawn,enemy:62}]},{stars:[100,150]},2,{imageBase:'/api/asset/',enemies:[{id:61,name:'敵',icon:'enemy.png'},{id:62,name:'敵2',icon:'enemy2.png'}]});
 const links=[...sortieEnemies.matchAll(/href="([^"]+)"/g)].map(([,href])=>href.replaceAll('&amp;','&'));
-assert.equal(links.length,2);
+assert.deepEqual(links,['/pages/tunit-detail/?id=61','/pages/tunit-detail/?id=62&health=200&attack=225&nativeCrown=150']);
 const oldHistory=globalThis.history;
 globalThis.history={replaceState(){}};
-globalThis.location=new URL(links[0],'kbcs://localhost/');
+globalThis.location=new URL(links[1],'kbcs://localhost/');
 globalThis.sessionStorage.getItem=()=>'?health=100&attack=100&nativeCrown=100&same=true';
 const rates=readPageParams('enemy-detail');
 assert.deepEqual(['health','attack','nativeCrown','same'].map(key=>rates.get(key)),['200','225','150','false']);
