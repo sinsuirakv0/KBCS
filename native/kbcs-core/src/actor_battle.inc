@@ -9,14 +9,23 @@ extern "C" uint32_t kbcs_core_actor_boss(KbcsActor actors[2][51],const KbcsActor
   w[65]=std::min(w[65]+1,frames);
  }return 0;
 }
+// 005e49f8: 召喚を許可するには、行動4でない同種の親が少なくとも1体必要。
+static bool hasSummonParent(const KbcsActor actors[2][51],int raw){
+ for(int i=0;i<actorCount(actors);++i){
+  const auto &w=actorAt(actors,0,i).words;
+  if(w[0]==raw&&w[1]!=4)return true;
+ }
+ return false;
+}
 // actor.cppの原本getterと所有効果を共有し、フレーム中に個体配列を複製しない。
 extern "C" uint32_t kbcs_core_actor_summon(const KbcsSummonInput *input,KbcsSummonState *state,KbcsActor actors[2][51],
  const KbcsActorEnvironment *environment,uint32_t *seed,KbcsSpawnConstructor construct,void *user,KbcsSummonOutput *out){
  if(!input||!state||!actors||!environment||!seed||!*seed||!construct||!out||input->slot<0||input->slot>9||input->parent_raw<2||input->child.side!=0)return 1;
  try{
   const int slot=input->slot;KbcsSummonOutput result{0,-1,-1,15,-1};
-  if(!state->active[slot]||state->wait[slot]>0||state->used[slot]){*out=result;return 0;}
-  for(int parent=1;parent<actorEnd();++parent){const auto &source=actorAt(actors,0,parent).words;if(source[0]!=input->parent_raw||source[1]==4)continue;
+  if(!state->active[slot]||state->wait[slot]>0||state->used[slot]||!hasSummonParent(actors,input->parent_raw)){*out=result;return 0;}
+  // 00a53828..00a53850: 受付後は使用中の枠と親IDだけを比較し、行動4を再判定しない。
+  for(int parent=1,end=actorCount(actors);parent<end;++parent){const auto &source=actorAt(actors,0,parent).words;if(source[0]!=input->parent_raw)continue;
    const int child=construct(user,&input->child,seed);result.last_slot=child;
    if(child== -1){result.failure_sound=15;*out=result;return 0;}if(child<1||child>=actorEnd()||!*seed)return 1;
    state->used[slot]=1;if(!result.count)result.sound=162;
@@ -172,16 +181,22 @@ struct KbcsBattle {
  bool productionCondition(int slot) const {
   return productionOrb(production.produced[slot],config.rules.production_kind,config.rules.production_periods[config.rules.slot_rarity[slot]]);
  }
+ int productionBlock(const KbcsBattleScreenState &screen,const KbcsBattleProfile &p,const KbcsBattleDeployment &limits) const {
+  const int rarity=config.rules.slot_rarity[p.deployment_slot],price=cost(p);
+  KbcsBattleLimit in{config.screen.fixed_money>=0,(cheats&KBCS_BATTLE_MONEY)?std::max(screen.money,price):screen.money,price,
+   (cheats&KBCS_BATTLE_NO_LIMIT)?0:config.rules.rarity_limits[rarity],limits.active[rarity],
+   (cheats&KBCS_BATTLE_NO_LIMIT)?-1:config.rules.total_limit,production.total};
+  int32_t reason=0;const auto code=kbcs_core_battle_limit(&in,&reason);if(code)throw AttackFailure{code};return reason;
+ }
  KbcsBattleDeployment deployment(const KbcsBattleScreenState &screen) const {
   KbcsBattleDeployment out{};out.total=production.total;std::copy_n(warning,2,out.warning);
   for(int j=1;j<actorEnd();++j){if(actorAt(actors,0,j).words[0]<2||profileIndex(0,j)<0)continue;const int slot=profile(0,j).deployment_slot;
    if(slot>=0&&slot<10)++out.active[config.rules.slot_rarity[slot]];
   }
   const bool full=unitLimit();
-  for(const auto &p:definitions)if(!p.spawn.side&&p.deployment_slot>=0&&p.deployment_slot<10){const int i=p.deployment_slot,rarity=config.rules.slot_rarity[i];
+  for(const auto &p:definitions)if(!p.spawn.side&&p.deployment_slot>=0&&p.deployment_slot<10){const int i=p.deployment_slot;
    out.blocked[i]=config.screen.blocked[i]|(full?128:0);
-   if(!config.screen.blocked[i]&&!summonActive(i)){KbcsBattleLimit in{config.screen.fixed_money>=0,(cheats&KBCS_BATTLE_MONEY)?std::max(screen.money,cost(p)):screen.money,cost(p),(cheats&KBCS_BATTLE_NO_LIMIT)?0:config.rules.rarity_limits[rarity],out.active[rarity],(cheats&KBCS_BATTLE_NO_LIMIT)?-1:config.rules.total_limit,production.total};
-    int32_t reason=0;const auto code=kbcs_core_battle_limit(&in,&reason);if(code)throw AttackFailure{code};out.blocked[i]|=reason;}
+   if(!config.screen.blocked[i]&&!summonActive(i))out.blocked[i]|=productionBlock(screen,p,out);
   }
   return out;
  }
@@ -629,6 +644,10 @@ struct KbcsBattle {
   const auto limits=deployment(screen);const bool root_allowed=!config.screen.blocked[slot]&&!unitLimit();
   if(!root_allowed){warning[0]=30;warning[1]=2;sound(screen.frame,15);return;}
   if(summonActive(slot)){
+   // 00a53410/00a53614: 召喚済みの再押下。動的制限と再生産待ちの間は警告3を出さない。
+   if(summons.wait[slot]<=0&&summons.used[slot]&&!production.wait[slot]&&!productionBlock(screen,*found,limits)){
+    warning[0]=30;warning[1]=3;
+   }
    const int raw=found->definition.cells[110]+2;
    const auto child=std::find_if(definitions.begin(),definitions.end(),[&](const auto &p){return p.spawn.side==0&&p.spawn.raw==raw&&p.spawn.form==0;});
    if(child==definitions.end())throw std::out_of_range("summon profile");
@@ -936,7 +955,8 @@ extern "C" uint32_t kbcs_core_battle_hud(const KbcsBattle *battle,const KbcsScen
  KbcsBattleHud value{};value.title[0]=62;value.title[1]=10;value.scale=scene->zoom;
 
  for(int i=0;i<10;++i){auto &s=value.summons[i];s[0]=battle->summonActive(i);s[2]=battle->summons.wait[i];s[3]=battle->summons.used[i];
-  s[4]=int(float(std::cos(double(s[2]*10)*3.141592653589793/180.))*31.f+224.f);if(!s[0]||s[3])continue;for(const auto &p:battle->definitions)if(p.deployment_slot==i)for(int j=1;j<actorEnd();++j)if(actorAt(battle->actors,0,j).words[0]==p.spawn.raw&&actorAt(battle->actors,0,j).words[1]!=4)s[1]=1;
+  s[4]=int(float(std::cos(double(s[2]*10)*3.141592653589793/180.))*31.f+224.f);if(!s[0]||s[3])continue;
+  for(const auto &p:battle->definitions)if(p.deployment_slot==i&&hasSummonParent(battle->actors,p.spawn.raw))s[1]=1;
  }
  // 005d18a4: 押下時のアイコン拡縮とは別の、元の枠座標へゲージを置く。
  for(const auto &p:battle->definitions)if(p.deployment_slot>=0&&p.deployment_slot<10){

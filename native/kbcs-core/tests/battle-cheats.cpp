@@ -47,6 +47,54 @@ static void checkComputerTargets(KbcsBattleConfig c,const KbcsBattleProfile *pro
   kbcs_core_battle_destroy(battle);
  }
 }
+// チートなしの手動入力。精霊の準備と親の再生産は別々に判定する。
+static void checkSummonWarning(KbcsBattleConfig c){
+ auto parent=profile(0),child=profile(0);parent.definition.cells[110]=1;parent.cost=10000;parent.recharge=30;
+ child.spawn.raw=3;child.deployment_slot=-1;const KbcsBattleProfile profiles[]={parent,child};
+ for(int rule:{-1,0,3,7}){
+  c.state.money=parent.cost;c.screen.fixed_money=rule==0?parent.cost:-1;c.rules.rarity_limits[0]=rule==3?1:0;c.rules.total_limit=rule==7?1:-1;
+  KbcsBattle *battle=nullptr;assert(!kbcs_core_battle_create(&c,profiles,2,nullptr,0,&battle));
+  KbcsBattleScreenState state{};KbcsBattleScreenLayout view{};KbcsBattleDeployment status{};int32_t message[3]{};
+  auto step=[&](int ticks,bool press=false){
+   KbcsBattleScreenInput input{ticks,press?2:0,view.slots[0][0]+20,view.slots[0][1]+20,0};
+   assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
+   assert(!kbcs_core_battle_deployment(battle,&status));assert(!kbcs_core_battle_warning(battle,message));
+  };
+  step(0);step(6,true);assert(status.total==1);
+  step(6,true);assert(status.warning[1]!=3); // 召喚準備中
+  step(9);step(6,true);assert(status.total==1);
+  KbcsSceneLayout scene{};scene.zoom=1;scene.viewport_width=960;const int point[2]{};KbcsBattleHud hud{};
+  assert(!kbcs_core_battle_hud(battle,&scene,point,&hud));assert(hud.summons[0][3]==1);
+  step(2);step(1,true);step(4);
+  KbcsProductionState production{};uint32_t seed=0;
+  assert(!kbcs_core_battle_production(battle,&production,&seed));assert(production.wait[0]==1);
+  step(1);assert(status.warning[1]!=3); // 受付時点で再生産残り1F
+  assert(!kbcs_core_battle_production(battle,&production,&seed));assert(!production.wait[0]);
+  step(6,true);assert(status.total==1&&state.money<parent.cost);
+  const KbcsBattleSound *sounds=nullptr;int count=0;assert(!kbcs_core_battle_sounds(battle,&sounds,&count));
+  assert(count>0&&sounds[count-1].id==15);
+  if(rule<0){
+   assert(status.warning[0]==29&&status.warning[1]==3&&!message[0]);
+   step(1);assert(status.warning[0]==28&&message[0]==3&&message[1]==480&&message[2]==220);
+   step(28);assert(!status.warning[0]&&!status.warning[1]&&!message[0]);
+  }else assert(status.warning[1]==(rule==7?1:0));
+  kbcs_core_battle_destroy(battle);
+ }
+}
+// 行動4の親しかいなければ不成立。別の同種親が生存していれば生成は両方が対象。
+static void checkSummonParents(const KbcsActorEnvironment &environment){
+ for(int action:{0,4}){
+  KbcsActor actors[2][51]{};actors[0][1].words[0]=actors[0][2].words[0]=2;
+  actors[0][1].words[1]=4;actors[0][2].words[1]=action;
+  actors[0][1].words[3]=6000;actors[0][2].words[3]=9000;
+  KbcsSummonState state{};state.active[0]=1;KbcsSummonInput input{{0,3,0,0,0,0,0},0,2,0};KbcsSummonOutput out{};
+  int next=2;uint32_t seed=1572;
+  auto create=[](void *ctx,const KbcsSpawnRequest*,uint32_t*)->int32_t{return ++*static_cast<int*>(ctx);};
+  assert(!kbcs_core_actor_summon(&input,&state,actors,&environment,&seed,create,&next,&out));
+  if(action==4)assert(!out.count&&out.failure_sound==15&&!state.used[0]);
+  else assert(out.count==2&&actors[0][3].words[3]==6000&&actors[0][4].words[3]==9000&&state.used[0]);
+ }
+}
 int main(int argc,char **argv){
  if(argc>1)effect=std::atoi(argv[1]);
  KbcsBattleConfig c{};c.environment.unit_modes[0]=1;c.environment.stage_width=16000;c.environment.castle_slot=-1;c.environment.castle_x=3200;c.environment.castle_scale=100;
@@ -57,7 +105,7 @@ int main(int argc,char **argv){
  c.rules.total_limit=2;c.rules.rarity_limits[0]=1;c.seed=1572;c.cannon.encoded[0]=c.cannon.encoded[1]=c.cannon.encoded[2]=-1;
  const int phases[]={0x1040,0x10e8,0x2248,0x35b8,0x3628,0x16480};for(int i=0;i<6;++i){c.effect_clocks[i][0]=phases[i];c.effect_clocks[i][1]=c.effect_clocks[i][2]=33;}
  KbcsBattleProfile profiles[]={profile(0),profile(1)};KbcsStageRow row{{2,1,100,1000,1000,100,0,0,0,100,0,100,0,0}};
- if(effect==0)checkComputerTargets(c,profiles);
+ if(effect==0){checkComputerTargets(c,profiles);checkSummonWarning(c);checkSummonParents(c.environment);}
  KbcsBattle *battle=nullptr;assert(!kbcs_core_battle_create(&c,profiles,2,&row,1,&battle));
  KbcsBattleScreenState state{};KbcsBattleScreenLayout view{};KbcsBattleScreenInput input{};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));
  input={1,2,view.slots[0][0]+20,view.slots[0][1]+20,0};assert(!kbcs_core_battle_advance(battle,&input,&state,&view));assert(state.guard==1);
