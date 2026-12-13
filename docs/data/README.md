@@ -8,6 +8,8 @@
 
 ローカルのGitフォルダまたは公開GitHubリポジトリから取得する。ローカルはHEADと未コミット追跡ファイルの有無を確認。HTTPはHEADを最初に40桁SHAへ固定して以後すべて同じrevisionから取得する。manifestと採用元hashが保証する範囲を検証し、信用の起点となるcurrent自体の外部署名検証は行わない。
 
+Git原本は `storageVersion` 未指定または1なら下記の配置。2では `generated/jp/datasets/<versionCode>/` と `jp/Local/<versionCode>/` を使い、照合・保存するbuildId、datasetId自体は変更しない。2の音源は `sourceKind=music` の論理名 `music/…` に一致する `overrides/jp/music/…` と、manifest入力 `overrides/jp/music-sources.json` を検証する。未知の配置や別の版のLocalは採用せず、統合ZIPの配置・変換器版は変えない。
+
 - `jp/Local/<datasetId>/`: APK由来原本。
 - `jp/server/`: Server由来原本。採用優先度の決定は上流に委譲。
 - `overrides/jp/characters/{data,aliases}.json`: 表示名・形態・別称などの手動補完。

@@ -375,10 +375,13 @@ fn build(
         )?;
     }
     for (name, descriptor) in &dataset.manifest.inputs {
-        ensure!(
-            descriptor.path == format!("overrides/{region}/characters/{name}"),
-            "補完の参照元が不正です"
-        );
+        let expected = if dataset.current.storage_version == Some(2) && name == "music-sources.json"
+        {
+            format!("overrides/{region}/music-sources.json")
+        } else {
+            format!("overrides/{region}/characters/{name}")
+        };
+        ensure!(descriptor.path == expected, "補完の参照元が不正です");
         let bytes = source.checked(descriptor)?;
         retain(
             connection,

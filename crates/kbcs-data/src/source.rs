@@ -28,6 +28,7 @@ pub struct Header {
 pub struct Current {
     #[serde(flatten)]
     pub header: Header,
+    pub storage_version: Option<u32>,
     pub generated_path: String,
     pub manifest_sha256: String,
     pub status: String,
@@ -579,8 +580,15 @@ impl Source {
             !header.build_id.contains('/') && !header.dataset_id.contains('/'),
             "不正なデータ識別子"
         );
+        // storageVersion=2では配置だけを版コードに切り替え、内容の識別子は保持する。
+        let version_code = header.version_code.to_string();
+        let (generated, local) = match current.storage_version {
+            None | Some(1) => (header.build_id.as_str(), header.dataset_id.as_str()),
+            Some(2) if header.version_code > 0 => (version_code.as_str(), version_code.as_str()),
+            _ => bail!("未対応の原本配置です"),
+        };
         ensure!(
-            current.generated_path == format!("generated/{region}/datasets/{}", header.build_id),
+            current.generated_path == format!("generated/{region}/datasets/{generated}"),
             "生成物パス不一致"
         );
         let manifest_path = format!("{}/manifest.json", current.generated_path);
@@ -610,17 +618,22 @@ impl Source {
             "索引の版不一致"
         );
         let prefixes = [
-            format!("{region}/Local/{}/", header.dataset_id),
+            format!("{region}/Local/{local}/"),
             format!("{region}/server/"),
             format!("overrides/{region}/assets/"),
         ];
         for (logical, descriptor) in &assets.files {
             safe_path(logical)?;
             safe_path(&descriptor.path)?;
+            let music = current.storage_version == Some(2)
+                && descriptor.source_kind == "music"
+                && logical.starts_with("music/")
+                && descriptor.path == format!("overrides/{region}/{logical}");
             ensure!(
-                prefixes
-                    .iter()
-                    .any(|prefix| descriptor.path.starts_with(prefix)),
+                music
+                    || prefixes
+                        .iter()
+                        .any(|prefix| descriptor.path.starts_with(prefix)),
                 "採用元が対象版の外です"
             );
         }
@@ -736,6 +749,7 @@ impl Source {
         Ok(Dataset {
             current: Current {
                 header: manifest.header.clone(),
+                storage_version: None,
                 generated_path: format!("integrated/{}", manifest.tag),
                 manifest_sha256: hash(&proof),
                 status: "verified".into(),

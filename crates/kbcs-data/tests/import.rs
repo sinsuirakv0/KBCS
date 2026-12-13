@@ -59,6 +59,10 @@ fn commit(root: &Path) {
 }
 
 fn source(root: &Path, region: &str) -> Result<()> {
+    source_layout(root, region, None, "fixture")
+}
+
+fn source_layout(root: &Path, region: &str, storage: Option<u32>, local: &str) -> Result<()> {
     let header = json!({"schemaVersion":1,"datasetId":"fixture","buildId":"fixture-build","sourceRegion":region,"versionCode":1,"versionName":"fixture"});
     let mut settings = vec!["0"; 63];
     for (column, value) in [
@@ -197,7 +201,7 @@ fn source(root: &Path, region: &str) -> Result<()> {
     ]);
     let mut files = serde_json::Map::new();
     for (logical, content) in data {
-        let path = format!("{region}/Local/fixture/{logical}");
+        let path = format!("{region}/Local/{local}/{logical}");
         write(root, &path, content.as_bytes())?;
         files.insert(logical.into(),json!({"path":path,"size":content.len(),"sha256":hash(content.as_bytes()),"sourceKind":"local"}));
     }
@@ -209,13 +213,26 @@ fn source(root: &Path, region: &str) -> Result<()> {
         "Image/bg_alias.png",
         "Image/gatyaitemD_08_f.png",
     ] {
-        let path = format!("{region}/Local/fixture/{logical}");
+        let path = format!("{region}/Local/{local}/{logical}");
         let bytes = include_bytes!("fixtures/pixel.png");
         write(root, &path, bytes)?;
         files.insert(
             logical.into(),
             json!({"path":path,"size":bytes.len(),"sha256":hash(bytes),"sourceKind":"local"}),
         );
+    }
+    let mut inputs = json!({});
+    if storage == Some(2) {
+        let audio = b"fixture";
+        let path = format!("overrides/{region}/music/snd001.ogg");
+        write(root, &path, audio)?;
+        files.insert(
+            "music/snd001.ogg".into(),
+            json!({"path":path,"size":audio.len(),"sha256":hash(audio),"sourceKind":"music"}),
+        );
+        let path = format!("overrides/{region}/music-sources.json");
+        write(root, &path, b"{}")?;
+        inputs["music-sources.json"] = json!({"path":path,"size":2,"sha256":hash(b"{}")});
     }
     let artifacts = [
         (
@@ -227,7 +244,12 @@ fn source(root: &Path, region: &str) -> Result<()> {
             json!({"header":header,"units":[{"id":"000","forms":[{"name":"ネコ","description":"検証用"},{"name":"ネコ2","description":"第2"},{"name":"ネコ3","description":"第3"}]}]}),
         ),
     ];
-    let generated = format!("generated/{region}/datasets/fixture-build");
+    let folder = if storage == Some(2) {
+        "1"
+    } else {
+        "fixture-build"
+    };
+    let generated = format!("generated/{region}/datasets/{folder}");
     let mut descriptors = serde_json::Map::new();
     for (name, value) in artifacts {
         let bytes = serde_json::to_vec(&value)?;
@@ -238,9 +260,12 @@ fn source(root: &Path, region: &str) -> Result<()> {
         );
     }
     let manifest =
-        serde_json::to_vec(&json!({"header":header,"artifacts":descriptors,"inputs":{}}))?;
+        serde_json::to_vec(&json!({"header":header,"artifacts":descriptors,"inputs":inputs}))?;
     write(root, &format!("{generated}/manifest.json"), &manifest)?;
     let mut current = header;
+    if let Some(version) = storage {
+        current["storageVersion"] = json!(version);
+    }
     current["status"] = json!("verified");
     current["generatedPath"] = json!(generated);
     current["manifestSha256"] = json!(hash(&manifest));
@@ -495,6 +520,44 @@ fn import_is_offline_repeatable_region_safe_and_preserves_old_db_on_failure() ->
     assert_eq!(old.form("jp", 0, 0)?.hp, 100);
     fs::rename(&assets, temporary.0.join("assets-offline"))?;
     assert_eq!(Database::open(&root, "jp")?.form("jp", 0, 0)?.hp, 100);
+    Ok(())
+}
+
+#[test]
+fn git_import_checks_storage_layout_and_music_provenance() -> Result<()> {
+    let temporary = Fixture(std::env::temp_dir().join(format!(
+        "kbcs-layout-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+    )));
+    let assets = temporary.0.join("assets");
+    let root = temporary.0.join("data");
+    fs::create_dir_all(&assets)?;
+    git(&assets, &["init", "-q"]);
+    let location = assets.to_str().unwrap();
+    source_layout(&assets, "jp", Some(2), "1")?;
+    commit(&assets);
+    import::import(location, &root, "jp", |_| {})?;
+    let db = Database::open(&root, "jp")?;
+    assert_eq!(db.metadata()?["build_id"], "fixture-build");
+    assert_eq!(db.metadata()?["dataset_id"], "fixture");
+    assert_eq!(db.source("music/snd001.ogg")?.3, b"fixture");
+    assert_eq!(db.source("overrides/jp/music-sources.json")?.3, b"{}");
+    let before = fs::read(root.join("current.json"))?;
+    for (version, local, reason) in [
+        (2, "2", "採用元が対象版の外です"),
+        (3, "fixture", "未対応の原本配置です"),
+    ] {
+        source_layout(&assets, "jp", Some(version), local)?;
+        commit(&assets);
+        let error = kbcs_data::source::Source::open(location)?
+            .dataset("jp")
+            .err()
+            .unwrap();
+        assert!(error.to_string().contains(reason));
+        assert!(import::import(location, &root, "jp", |_| {}).is_err());
+        assert_eq!(before, fs::read(root.join("current.json"))?);
+    }
     Ok(())
 }
 
