@@ -165,9 +165,7 @@ export function parseMaAnim(text) {
     const keys = Array.from({ length: keyCount }, (_, keyIndex) => {
       const row = readIntegerColumns(lines[cursor++] ?? "", version < 1 ? 3 : 4, `maanim track #${index} key #${keyIndex}`);
       const [frame, value, easing, easingPower = 0] = row.values;
-      if (easing < 0 || easing > 3) {
-        throw new Error(`maanim track #${index} key #${keyIndex} の補間 ${easing} はv15.5.0で未対応です`);
-      }
+      // 0046ece0は補間番号をそのまま保存する。未知の番号はevaluateTrackで区間値0。
       return { frame, value, easing, easingPower };
     });
 
