@@ -138,7 +138,11 @@ export function mountEasyEditor({el,listen,select,edit,getFrame,undo}){
   });
   listen(fields,'keydown',event=>{
     const input=event.target;if(!input.matches('input')||event.isComposing)return;
-    if(event.key==='Escape'){event.preventDefault();input.value=row.values[input.dataset.easyCell];}
+    // 入力途中の値だけを先に戻す。変更がなければEscを狭幅のパネルへ渡す。
+    if(event.key==='Escape'&&input.value!==String(row.values[input.dataset.easyCell])){
+      event.preventDefault();
+      input.value=row.values[input.dataset.easyCell];
+    }
     if(event.key==='Enter'){event.preventDefault();change({[input.dataset.easyCell]:input.valueAsNumber});}
   });
   listen(fields,'click',event=>{

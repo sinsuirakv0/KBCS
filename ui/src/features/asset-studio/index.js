@@ -230,7 +230,12 @@ export function mountAssetStudio(root,{onChange=()=>{},onStatus=()=>{},onFrame=(
     const style=getComputedStyle(root),packets=assetPose(project,frame);
     const transform={x:width/2-view.x*zoom,y:height/2-view.y*zoom,zoom};
     ctx.strokeStyle=style.getPropertyValue('--color-primary');
-    paintPackets(ctx,packets,image,{...transform,outline:el('outline').checked});
+    // 分割境界の外の画素が混ざらないよう、素材の拡大表示中だけ補間を切る。
+    ctx.save();
+    try{
+      if(zoom>1)ctx.imageSmoothingEnabled=false;
+      paintPackets(ctx,packets,image,{...transform,outline:el('outline').checked});
+    }finally{ctx.restore();}
     if(!detail&&valid&&type==='mamodel'&&project.model.parts.length>1){
       screen={packets,...transform};
       const chosen=packets.find(packet=>packet.partIndex===record);
