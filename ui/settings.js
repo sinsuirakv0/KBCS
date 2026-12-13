@@ -1,7 +1,7 @@
 import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
 import {readBattleSettings,saveBattleSettings} from './battle-settings.js';
-import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,dataDownloadLabel} from './updates.js';
+import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,dataDownloadLabel,dataTaskStatus} from './updates.js';
 import {copyText} from './src/shared/browser/clipboard.js';
 const element=id=>document.getElementById(id),bytes=value=>value==null?'—':new Intl.NumberFormat('ja',{maximumFractionDigits:1}).format(value/1024**(value>=2**30?3:value>=2**20?2:1))+(value>=2**30?' GiB':value>=2**20?' MiB':' KiB');
 let section='',updates,busy=false,manual=false,statusValue,folder='',entries=[],page=0,listening=null,keys=readBattleKeys(),diagnostics;
@@ -46,11 +46,13 @@ async function refreshStatus(){
  element('settings-task').textContent=updates?.busy?updates.message:busy?statusValue.message:'';
  if(!element('asset-source').value)element('asset-source').value=statusValue.source;
  element('storage-state').textContent=statusValue.dataDir;
- const useUpdate=updates?.job&&!manual;
- element('import-state').textContent=useUpdate?updates.message:statusValue.message;
- const error=useUpdate?updates.error:statusValue.error;element('import-error').hidden=!error;element('import-error').textContent=error||'';
+ const task=dataTaskStatus(statusValue,updates,manual);
+ element('import-state').textContent=task.message;
+ const error=task.error;element('import-error').hidden=!error;element('import-error').textContent=error||'';
  for(const id of ['import-button','manual-import-button','data-rebuild','data-verify','data-repair']){const node=element(id);if(node)node.disabled=busy||!!updates?.busy;}
- if(statusValue.verification){element('verification-output').hidden=false;element('verification-output').textContent=JSON.stringify(statusValue.verification,null,2);}
+ const report=element('verification-output');
+ report.hidden=!task.verification;
+ report.textContent=report.hidden?'':JSON.stringify(task.verification,null,2);
 }
 async function refreshData(){
  const value=await request('/api/data/summary');
@@ -65,10 +67,11 @@ element('data-verify').onclick=()=>{manual=true;return request('/api/data/verify
 element('data-rebuild').onclick=async()=>{try{
  if(!await confirmAction('DBを作り直します','保存済みの原本から、新しいDBを生成して切り替えます。編成・持ち物は保持します。'))return;
  manual=true;await refreshStatus();const metadata=statusValue.metadata;if(!metadata)throw Error('先にデータ取得・更新を実行してください');
- const source=metadata.release_tag?statusValue.assetDir+'/releases/'+metadata.release_tag:metadata.origin;
+ const managed=metadata.release_tag&&metadata.origin?.replaceAll('\\','/').endsWith('/assets/releases/'+metadata.release_tag);
+ const source=managed?statusValue.assetDir+'/releases/'+metadata.release_tag:metadata.origin;
  await request('/api/import',{source,rebuild:true});await refreshStatus();
  }catch(error){showError(error);}};
-const repair=document.createElement('button');repair.id='data-repair';repair.textContent='原本を再取得・修復';repair.onclick=async()=>{if(await confirmAction('原本を再取得します','全ZIPを再ダウンロードし、原本とDBを作り直します。通信量が大きいため、通常のDB再生成で直らない場合に使用してください。')){manual=false;downloadUpdate('repair').catch(showError);}};element('data-rebuild').after(repair);
+const repair=document.createElement('button');repair.id='data-repair';repair.textContent='原本を再取得・修復';repair.onclick=async()=>{if(await confirmAction('原本を再取得します','配布版の全ZIPを再ダウンロードし、原本とDBを作り直します。通信量が大きくなります。手動取り込みのデータを使用中の場合も、配布版に切り替わります。')){manual=false;downloadUpdate('repair').catch(showError);}};element('data-rebuild').after(repair);
 function renderFiles(){
  const list=element('storage-files');list.replaceChildren();
  for(const entry of entries.slice(page*150,(page+1)*150)){

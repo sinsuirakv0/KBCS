@@ -44,6 +44,10 @@ function ask(title,message,positive='ダウンロード',negative='いいえ'){
     actions.append(no,yes);dialog.append(heading,text,actions);document.body.append(dialog);dialog.showModal();
   });
 }
+// 取得・修復中に前の検査結果を今回の結果として表示しない。
+export function dataTaskStatus(status,updates,manual){
+  return updates?.job&&!manual?updates:status;
+}
 export function dataDownloadLabel(data){
   if(data.size===0)return 'ダウンロード不要';
   if(!Number.isFinite(data.size))return '容量不明';

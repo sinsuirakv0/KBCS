@@ -24,6 +24,14 @@ async function settle(check){for(let i=0;i<100;i++){await tick();if(check())retu
 const originalFetch=globalThis.fetch;
 globalThis.requestAnimationFrame=callback=>callback();globalThis.Image=class{decode(){return Promise.resolve();}};
 try{
+  {
+    const {dataTaskStatus}=await import('../updates.js');
+    const status={message:'検査完了',verification:{ok:false}},repair={job:'repair',message:'再取得中'};
+    assert.equal(dataTaskStatus(status,null,false).verification.ok,false);
+    assert.equal(dataTaskStatus(status,repair,false).verification,undefined);
+    assert.equal(dataTaskStatus(status,repair,true).verification.ok,false);
+    assert.equal(dataTaskStatus({message:'再生成中'},repair,true).verification,undefined);
+  }
   for(const accept of [false,true]){
     const {document}=makePage();
     const value={checking:false,checked:true,startupPending:true,busy:false,desktop:true,currentVersion:'0.1.35',data:{version:'15.7.4',size:5*1048576,usesDelta:true,available:true,missing:false},app:{available:false}};

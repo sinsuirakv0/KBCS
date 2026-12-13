@@ -81,6 +81,39 @@ struct Progress {
     error: Option<String>,
 }
 
+fn verification_message(value: &Value) -> &'static str {
+    if value["ok"] == true {
+        return "検査が完了しました";
+    }
+    let metadata = &value["metadata"];
+    // 手動取り込みの原本は配布版に切り替えず、元の取得先から復旧する。
+    if let (Some(tag), Some(origin)) = (
+        metadata["release_tag"].as_str(),
+        metadata["origin"].as_str(),
+    ) && !tag.is_empty()
+        && std::path::Path::new(origin).ends_with(std::path::Path::new("assets/releases").join(tag))
+    {
+        "不足・破損を検出しました。「原本を再取得・修復」で配布版を再取得し、修復後にもう一度検査してください。"
+    } else {
+        "不足・破損を検出しました。手動取り込み元の原本を確認・復元し、「原本からDBを作り直す」で再生成後、もう一度検査してください。"
+    }
+}
+
+#[test]
+fn verification_guidance_distinguishes_managed_and_manual_sources() {
+    assert_eq!(
+        verification_message(&json!({"ok":true})),
+        "検査が完了しました"
+    );
+    let mut result = json!({"ok":false, "issues":[{"reason":"サイズ・SHA不一致"}],
+        "metadata":{"origin":"data/assets/releases/jp-test","release_tag":"jp-test"}});
+    assert!(verification_message(&result).contains("原本を再取得・修復"));
+    result["metadata"]["origin"] = json!("manual/jp-test");
+    assert!(verification_message(&result).contains("手動取り込み元"));
+    result["metadata"] = json!({"origin":"manual/git"});
+    assert!(verification_message(&result).contains("原本からDBを作り直す"));
+}
+
 #[derive(Clone)]
 pub struct Service {
     started: std::time::Instant,
@@ -454,12 +487,7 @@ impl Service {
                 let mut progress = service.progress.lock().unwrap();
                 match result {
                     Ok(value) => {
-                        progress.message = if value["ok"] == true {
-                            "検査が完了しました"
-                        } else {
-                            "不足・破損を検出しました。データ取得・更新を実行してください"
-                        }
-                        .into();
+                        progress.message = verification_message(&value).into();
                         progress.verification = Some(value);
                     }
                     Err(error) => progress.error = Some(format!("{error:#}")),
