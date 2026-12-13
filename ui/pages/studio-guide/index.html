@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>素材ガイド | KBCS</title>
+  <link rel="icon" href="/images/kbc-logo.png">
+  <link rel="stylesheet" href="/src/shared/ui/site.css">
+  <link rel="stylesheet" href="/native.css">
+  <link rel="stylesheet" href="/src/shared/ui/studio.css">
+  <link rel="stylesheet" href="/studio-guide.css">
+  <script type="module" src="/src/app/main.js"></script>
+  <script type="module" src="/studio-guide.js"></script>
+</head>
+<body data-page="studio-guide">
+<div class="site-shell">
+  <a class="skip-link" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a>
+    <nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a></nav>
+    <button type="button" class="site-settings-trigger" data-site-settings>設定</button>
+  </header>
+  <main id="main" class="page-main studio-page">
+    <header class="guide-title">
+      <h1>素材ガイド</h1>
+      <a href="/pages/character-studio/">キャラ作成を開く</a>
+    </header>
+    <nav id="studio-guide-outline" class="workspace-outline" aria-label="素材ガイドの目次">
+      <a href="#quickstart">動く作例</a>
+      <a href="#easy">かんたん編集</a>
+      <a href="#catalog">既存キャラの素材</a>
+      <a href="#png">画像の準備・PNG</a>
+      <a href="#imgcut">分割・.imgcut</a>
+      <a href="#mamodel">部位・.mamodel</a>
+      <a href="#maanim">動き・.maanim</a>
+      <a href="#preview">再生と保存</a>
+      <a href="#errors">エラーの直し方</a>
+      <a href="/pages/character-studio/">キャラ作成に戻る</a>
+    </nav>
+    <article id="studio-guide-content" aria-label="キャラ素材の書き方">
+      <section class="table-section">
+        <h2 id="quickstart" tabindex="-1">四角に棒をつないで動かす</h2>
+        <div class="table-section-body guide-start">
+          <div>
+            <p>画像を切り分け、つなぎ目を決めてから動きを付けます。作例では、四角の右端を軸に棒だけが90°回って戻ります。</p>
+            <ol>
+              <li><a href="#png">PNG</a>　1枚の画像に四角と棒を描く</li>
+              <li><a href="#imgcut">分割 .imgcut</a>　2つの長方形を切り出す</li>
+              <li><a href="#mamodel">部位 .mamodel</a>　棒の左端を四角の右端に付ける</li>
+              <li><a href="#maanim">動き .maanim</a>　棒の角度を0° → 90° → 0°にする</li>
+              <li><a href="#preview">プレビュー</a>　0F・15F・30Fの姿勢を比べる</li>
+            </ol>
+            <p><a href="#easy">かんたん編集</a> ／ <a href="#catalog">既存キャラの素材</a> ／ <a href="#errors">エラーの直し方</a></p>
+            <div class="guide-actions">
+              <button type="button" data-guide-save>作例JSONを保存</button>
+              <span>画像なし。キャラ作成の「JSON読込」で試せます。</span>
+              <span role="status"></span>
+            </div>
+          </div>
+          <figure class="guide-demo" hidden>
+            <svg viewBox="-22 -20 68 48" role="img" aria-label="四角の右辺中央にある丸印を軸に、棒だけが回転する図">
+              <polygon class="guide-base"></polygon>
+              <polygon class="guide-bar"></polygon>
+              <circle cx="16" cy="0" r="1.6"></circle>
+            </svg>
+            <figcaption>
+              <span>作例のフレーム</span><output for="guide-frame"></output>
+              <input id="guide-frame" type="range" min="0" max="30" value="5" step="1" aria-label="作例のフレーム">
+              <div class="guide-actions">
+                <button type="button" data-guide-frame="0">0F</button>
+                <button type="button" data-guide-frame="15">15F</button>
+                <button type="button" data-guide-frame="30">30F</button>
+              </div>
+            </figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="easy" tabindex="-1">かんたん編集で始める</h2>
+        <div class="table-section-body">
+          <p>「キャラ作成」で味方か敵を選び、「素材編集」を開きます。「素材を開く」で自作PNGを選び、回転・上下移動・静止画のいずれかを選んで「ひな形を作成」を押します。ひな形は編集中の3形式を置き換えるので、必要な作品は先に別名保存してください。</p>
+          <p>左の「作品・素材」で対象を選び、右の「設定・編集」で値を調整します。中央のプレビューで動きを確認し、狭い画面では左右のサイドバーを切り替えます。</p>
+          <table class="data-sheet" aria-label="かんたん編集の操作">
+            <colgroup><col class="guide-key"><col></colgroup>
+            <thead><tr><th scope="col">編集対象</th><th scope="col">操作</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">分割</th><td>PNG上で範囲をドラッグ。Escで取り消せます。左端・上端・幅・高さを数値でも調整できます。</td></tr>
+              <tr><th scope="row">部位</th><td>プレビューで部位を選びます。重なっていれば手前が優先です。回転軸は「中央に合わせる」か「下辺に合わせる」で配置。角度と拡縮、親がある場合は位置も変えられます。</td></tr>
+              <tr><th scope="row">動き</th><td>トラックとキーを選び、フレームと値を変更。「表示中のFを使う」で今の時刻に合わせます。操作番号4〜12が対象です。</td></tr>
+            </tbody>
+          </table>
+          <p>「直前の調整を戻す」は1回分です。編集対象の切替や詳細での変更、素材の読み込みで履歴が消えます。行の追加や他の操作番号の編集には「詳細（元テキスト）」を使います。各形式の例は対応する元テキスト欄に貼り付けられます。まとめて試すなら<a href="#quickstart">作例JSON</a>を使います。</p>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="catalog" tabindex="-1">既存キャラの素材を使う</h2>
+        <div class="table-section-body">
+          <p>統合データを導入した端末で、左の「既存キャラの素材」を開きます。味方・敵を選んで名前かIDで検索し、キャラと形態を選びます。「素材を確認」で動きか静止画を選び、内容を見てから「編集中の素材に反映」を押します。</p>
+          <p>キャラ名・能力値や元の統合データは変わりません。既存素材を編集したテキストは端末の下書きに残ります。JSONや作品パックに入るのは既存素材の参照情報だけで、その編集内容は移りません。別に開いた自作テキストは含まれます。</p>
+          <p>再び開いたときは「参照素材を補う」で、同じ版・形態・動きのデータからPNGなど不足分だけを読み込めます。統合データがない端末でも自作素材は使えます。</p>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="png" tabindex="-1">PNG｜画像を用意する</h2>
+        <div class="table-section-body">
+          <p>作例は64×32px。左上に32×32pxの四角、その右隣の上端に24×8pxの棒を描きます。余白を透明にすると重なりを確認しやすくなります。<strong>PNGなしでも輪郭を確認できます。</strong></p>
+          <p>「素材を開く」では各形式1ファイルずつ選べます。PNGは8 MiB以下、一辺8,192px以下、合計16,777,216画素以下。3形式のテキストはUTF-8、合計1 MiBまでです。</p>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="imgcut" tabindex="-1">.imgcut｜画像を切り分ける</h2>
+        <div class="table-section-body">
+          <p>上からヘッダー、バージョン、画像名、分割数、分割の各行です。画像名は空にできません。ここに書いたファイルをKBCSが自動で開くことはありません。</p>
+          <div class="guide-pair">
+            <div class="guide-example">
+              <div class="guide-actions"><button type="button" data-guide-copy aria-label=".imgcut の例をコピー">例をコピー</button><span role="status"></span></div>
+              <pre><code data-guide-example="imgcut">[imgcut]
+0
+demo.png
+2
+0,0,32,32,base
+32,0,24,8,bar</code></pre>
+            </div>
+            <div>
+              <p><strong>左端,上端,幅,高さ</strong> の4列。原点はPNGの左上で、右と下が正です。番号は記述順に0から付きます。</p>
+              <p>分割#0の四角は (0, 0) から32×32px。分割#1の棒は (32, 0) から24×8pxです。幅と高さは1以上を推奨します。</p>
+              <p>数値と区切りのカンマは半角。最後の <code>base</code> や <code>bar</code> は省略できる名前です。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="mamodel" tabindex="-1">.mamodel｜部位をつなぐ</h2>
+        <div class="table-section-body">
+          <p>ヘッダー、バージョン、部位数に続けて、部位ごとに13個の整数を書きます。部位番号は0からです。例はバージョン1なので最後に基準値を付けます。</p>
+          <div class="guide-pair guide-model">
+            <div class="guide-example">
+              <div class="guide-actions"><button type="button" data-guide-copy aria-label=".mamodel の例をコピー">例をコピー</button><span role="status"></span></div>
+              <pre><code data-guide-example="mamodel">[mamodel]
+1
+2
+-1,0,0,0,0,0,16,16,100,100,0,255,0,base
+0,0,1,1,16,0,0,4,100,100,0,255,0,bar
+100,360,255</code></pre>
+            </div>
+            <div>
+              <p><strong>四角（#0）</strong>の基準点は中央 (16, 16)。親がないので最初の列は −1 にします。</p>
+              <p><strong>棒（#1）</strong>の親は四角の#0。四角の中央から右に16px移った場所に、棒の左端中央 (0, 4) を合わせます。ここが<a href="#quickstart">作例の丸印</a>です。</p>
+              <p>最後の行で等倍を100、1周を360、不透明を255と決めます。</p>
+            </div>
+          </div>
+          <table class="data-sheet" aria-label="mamodelの部位行13列">
+            <colgroup><col class="guide-key"><col></colgroup>
+            <thead><tr><th scope="col">列・項目</th><th scope="col">指定する値</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">1　親</th><td>親なしは −1。子には親の部位番号を指定。自分自身や、親をたどると元に戻る組み合わせは不可です。</td></tr>
+              <tr><th scope="row">2　画像ID</th><td>このエディターの1枚の画像には0を使います。−1ならその部位は描かず、子を動かす親として使えます。</td></tr>
+              <tr><th scope="row">3　分割</th><td><a href="#imgcut">.imgcut</a>の分割番号。表示する部位には実在する番号を指定します。</td></tr>
+              <tr><th scope="row">4　重なり</th><td>小さい値から描画し、同じ値なら後の部位が手前になります。</td></tr>
+              <tr><th scope="row">5・6　X・Y</th><td>親の基準点からの位置。親の回転や拡縮に従います。親なしの部位は初期位置を差し引くため、移動には動きの操作4・5を使います。</td></tr>
+              <tr><th scope="row">7・8　基準X・Y</th><td>切り出した長方形の左上から回転軸までの距離。PNG全体での座標ではありません。</td></tr>
+              <tr><th scope="row">9・10　拡縮X・Y</th><td>例では100が等倍、50が半分。親の拡縮も引き継ぎます。</td></tr>
+              <tr><th scope="row">11　角度</th><td>角度単位で1周します。例では90が4分の1回転。角度単位が3,600なら同じ回転は900です。</td></tr>
+              <tr><th scope="row">12　不透明度</th><td>0は透明。例では255が不透明です。親の不透明度も反映されます。</td></tr>
+              <tr><th scope="row">13　合成</th><td>編集用表示では0が通常、1が加算、2が乗算、3がスクリーンです。</td></tr>
+            </tbody>
+          </table>
+          <details>
+            <summary>バージョン別の基準値と設定行</summary>
+            <p>バージョン0は基準値の行なしで <code>100,360,255</code> を使います。1以上では部位の直後に <strong>拡縮単位,角度単位,不透明度単位</strong> を必ず書きます。編集画面は0を拒否し、ネイティブの姿勢計算には正の値が必要です。</p>
+            <p>3以上はさらに設定数を書き、件数分の6列を続けます。設定なしなら <code>0</code> の1行。設定があると編集用表示では最初の設定の1列目が対象部位、3・4列目がその部位に置く基準点のX・Yです。2・5・6列目はこの計算に使いません。</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="maanim" tabindex="-1">.maanim｜フレームごとに動きを決める</h2>
+        <div class="table-section-body">
+          <p>ヘッダー、バージョン、トラック数の順です。トラックは1つの部位の1項目を動かすまとまりで、キーは時刻と値を決める行です。</p>
+          <div class="guide-pair">
+            <div class="guide-example">
+              <div class="guide-actions"><button type="button" data-guide-copy aria-label=".maanim の例をコピー">例をコピー</button><span role="status"></span></div>
+              <pre><code data-guide-example="maanim">[maanim]
+1
+1
+1,11,1
+3
+0,0,0,0
+15,90,0,0
+30,0,0,0</code></pre>
+            </div>
+            <div>
+              <p><strong>部位番号,操作番号,反復</strong> の次にキー数を書きます。<code>1,11,1</code> は部位#1の角度を1回変化させる指定です。</p>
+              <p>キーは <strong>フレーム,値,補間,指数</strong> の順。バージョン0だけ指数を省いて3列です。0Fから始め、次の行は前より大きいFにします。</p>
+              <p>15Fの値を90から45に変えると、棒の振れ幅が半分になります。<a href="#quickstart">作例の動きに戻る</a></p>
+            </div>
+          </div>
+          <table class="data-sheet" aria-label="maanimの操作番号">
+            <colgroup><col class="guide-key"><col></colgroup>
+            <thead><tr><th scope="col">操作番号</th><th scope="col">キーの値が変えるもの</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">0・1・2・3</th><td>順に親・画像ID・分割番号・重なりを置き換えます。番号の切替は補間1を推奨します。</td></tr>
+              <tr><th scope="row">4・5／6・7</th><td>位置X・Y／基準X・Yに加算します。例：親の回転や拡縮がないとき、操作5で −10 とすると10px上に動きます。</td></tr>
+              <tr><th scope="row">8・9・10</th><td>拡縮に掛ける倍率。8は両軸、9はX、10はY。例では100で元の大きさ、150で1.5倍です。</td></tr>
+              <tr><th scope="row">11</th><td>元の角度に加算します。モデルの角度単位を使います。</td></tr>
+              <tr><th scope="row">12</th><td>不透明度に掛ける倍率。例では255で元の濃さを保ち、0で消えます。</td></tr>
+              <tr><th scope="row">13・14</th><td>左右・上下の反転。0は反転なし、0以外は反転です。</td></tr>
+            </tbody>
+          </table>
+          <details>
+            <summary>補間0〜3と指数の選び方</summary>
+            <p>現在のキーから次のキーまでの動きは、現在の行の「補間」で指定します。</p>
+            <ul>
+              <li><strong>0　直線</strong>：一定の割合で変化。変化分の端数は0方向に切り捨てます。</li>
+              <li><strong>1　保持</strong>：次のキーまで現在の値を固定します。</li>
+              <li><strong>2　曲線</strong>：バージョン1以上で指数を指定。2ならゆっくり始まり、−2なら素早く始まります。指数0は直線にはなりません。</li>
+              <li><strong>3　ラグランジュ補間</strong>：連続したキーとその次の点を通る曲線。途中で指定値の範囲を超えることがあります。</li>
+            </ul>
+            <p>ほかの補間番号も整数なら読み込めますが、その区間の値は0です。指数を使わない行でもバージョン1以上なら4列目に0を書きます。</p>
+          </details>
+          <details>
+            <summary>反復と最終フレームの数え方</summary>
+            <p>反復は1が単発、2以上は指定回数、−1は繰り返し続けます。0も入力できますが、単発を作るときは1を使います。最初のキーより前はそのトラックの値を適用しません。</p>
+            <p>反復の周期は「最後のF − 最初のF」です。0F〜30Fを2回なら30Fで先頭に戻り、60Fで最後の値になります。反復が終わると最後の値を保ちます。プレビュー全体のループは別です。</p>
+          </details>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="preview" tabindex="-1">プレビューと保存</h2>
+        <div class="table-section-body">
+          <p>「再生」で動きを見て、停止後に1Fずつ確認します。30Fで1秒。作例は0Fから30Fまでを含むため、<strong>「モーション長に反映」では31F</strong>です。攻撃の発生は自動で変わりません。「キャラ解析」で発生と姿勢を照らし合わせてください。</p>
+          <p>部位と分割だけなら静止画、PNGがなければ素材編集では輪郭表示です。下書きと単独JSONにはPNGを保存しません。自作PNGも一緒に渡すときは「作品パック」で選び直します。編集用の表示と戦闘時の描画は異なる場合があります。</p>
+        </div>
+      </section>
+
+      <section class="table-section">
+        <h2 id="errors" tabindex="-1">エラーの直し方</h2>
+        <div class="table-section-body">
+          <p>エラー中は直前の有効なプレビューが残ることがあります。対象の形式と行を「詳細（元テキスト）」で開き、表示中のエラーが消えたことを確認してください。</p>
+          <table class="data-sheet" aria-label="素材エラーと修正方法">
+            <colgroup><col class="guide-key"><col></colgroup>
+            <thead><tr><th scope="col">症状</th><th scope="col">確認すること</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">行や列の過不足</th><td>空行は数えません。宣言した件数を実際の行数に合わせ、空の数値欄や全角カンマを直します。キーの列数は<a href="#maanim">バージョン</a>でも変わります。</td></tr>
+              <tr><th scope="row">PNGの範囲外</th><td>「左端＋幅」が画像幅以下、「上端＋高さ」が画像の高さ以下になるように<a href="#imgcut">分割</a>を直します。</td></tr>
+              <tr><th scope="row">分割が未登録</th><td>分割が2個なら番号は0と1です。部位の3列目と、動きの操作2の値を見直します。</td></tr>
+              <tr><th scope="row">親の循環・部位がない</th><td>最初の<a href="#mamodel">部位</a>の親を −1 にし、子の親を確認します。動きのトラックの先頭は分割番号ではなく部位番号です。</td></tr>
+              <tr><th scope="row">再生しても動かない</th><td>最後のキーの時刻を0より大きくし、キーごとの値と補間を確認します。位置だけを変えた親なしの部位は<a href="#mamodel">初期位置</a>にも注意してください。</td></tr>
+              <tr><th scope="row">長さを反映できない</th><td>攻撃の最終発生をモーション長未満にします。キャラの長さは18,000Fまでなので、反映する素材の末尾は17,999F以下にします。</td></tr>
+            </tbody>
+          </table>
+          <details>
+            <summary>読み込める書式と編集画面の上限</summary>
+            <p>見出しは作例の小文字を推奨します。部位は <code>[modelanim:model]</code> と <code>[modelanim:model2]</code>、動きは <code>[modelanim:animation]</code> と <code>[modelanim:animation2]</code> でも読み込めます。</p>
+            <p>バージョン欄は0〜32、数値欄は符号付き32ビット整数です。各ファイルは32,768行、各行4,096文字まで。部位は1〜512、設定は512、分割は8,192、トラックは2,048、キーは合計16,384までです。</p>
+            <p>フレームは −18,000〜18,000Fで、同じFの連続も読めますが、作成時は重ねないでください。反復後は末尾18,000Fまで。補間3は連続48キーまでで、画像IDや分割番号の補間3を使う長い動きは短く区切る必要があります。</p>
+          </details>
+          <p><a href="#quickstart">動く作例に戻る</a></p>
+        </div>
+      </section>
+    </article>
+  </main>
+</div>
+</body>
+</html>
