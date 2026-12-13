@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <title>ステージ作成 | KBCS</title>
+  <link rel="icon" href="/images/kbc-logo.png">
+  <link rel="stylesheet" href="/src/shared/ui/site.css">
+  <link rel="stylesheet" href="/native.css">
+  <link rel="stylesheet" href="/src/shared/ui/studio.css">
+  <link rel="stylesheet" href="/src/features/stage-studio/style.css">
+  <script type="module" src="/src/app/main.js"></script>
+  <script type="module" src="/src/features/stage-studio/index.js"></script>
+</head>
+<body data-page="stage-studio">
+<div class="site-shell">
+  <a class="skip-link" href="#main">本文へ移動</a>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a>
+    <nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a></nav>
+    <button type="button" class="site-settings-trigger" data-site-settings>設定</button>
+  </header>
+  <main id="main" class="page-main studio-page">
+    <div class="scenario">
+      <div class="studio-toolbar">
+        <h1>ステージ作成</h1>
+        <button id="scenario-view" type="button" aria-controls="scenario-editor" aria-expanded="true">プレビューのみ</button>
+      </div>
+      <div id="scenario-files"></div>
+      <p id="scenario-status" class="studio-status" role="status"></p>
+      <div id="scenario-editor">
+        <section class="studio-panel">
+          <h2 class="studio-heading">基本設定</h2>
+          <div class="scenario-fields" id="scenario-basic"></div>
+          <details id="scenario-rules">
+            <summary>出撃制限・城バリア</summary>
+            <div class="scenario-fields" id="scenario-limits"></div>
+            <p class="studio-note">0 は制限を指定しません。コストは下限・上限を別々に指定できます。</p>
+          </details>
+        </section>
+        <section class="studio-panel">
+          <div class="studio-toolbar">
+            <h2 class="studio-heading">敵の出現</h2>
+            <span id="scenario-counter"></span>
+            <button type="button" id="scenario-add">行を追加</button>
+            <button type="button" id="scenario-undo" hidden>削除を戻す</button>
+          </div>
+          <div id="scenario-list" class="data-sheet-scroll" role="region" aria-label="敵の出現行を選択" tabindex="0">
+            <table class="data-sheet data-sheet-columns" aria-label="敵の出現行">
+              <thead><tr><th scope="col">行</th><th scope="col">敵名を選んで編集</th><th scope="col">出現数</th><th scope="col">初登場</th><th scope="col">再出現</th><th scope="col">敵城体力</th><th scope="col">体力 / 攻撃</th><th scope="col">ボス</th></tr></thead>
+              <tbody id="scenario-rows"></tbody>
+            </table>
+          </div>
+          <div id="scenario-selected">
+            <div class="studio-toolbar">
+              <strong id="scenario-row-title"></strong>
+              <button type="button" id="scenario-up">上へ</button>
+              <button type="button" id="scenario-down">下へ</button>
+              <button type="button" id="scenario-duplicate">複製</button>
+              <button type="button" id="scenario-remove">行を削除</button>
+            </div>
+            <div class="studio-toolbar">
+              <button type="button" id="scenario-select" aria-haspopup="dialog">保存済みの敵・DBから選択</button>
+              <span id="scenario-source"></span>
+            </div>
+            <div id="scenario-spawn" class="scenario-fields"></div>
+            <p class="studio-note">出現数 0 は無制限、1 は再出現なし。敵名を直接変えると手入力に戻ります。</p>
+          </div>
+          <p id="scenario-empty" hidden>出現設定はありません。「行を追加」で敵を指定できます。</p>
+        </section>
+        <p class="studio-note">入力時間はフレーム数です（30F＝1秒）。この画面は独自のステージ設計用で、公式DBを変更しません。</p>
+      </div>
+      <p id="scenario-error" role="alert" hidden></p>
+      <section id="scenario-preview">
+        <div class="studio-toolbar">
+          <h2 class="studio-heading">ステージ詳細プレビュー</h2>
+          <label><input id="scenario-frames" type="checkbox"> F表示</label>
+        </div>
+        <div id="scenario-sheet"></div>
+        <p class="studio-note">出現条件の確認用です。戦闘の実行・乱数による出現時刻の計算には対応していません。</p>
+      </section>
+      <dialog id="scenario-picker" aria-labelledby="scenario-picker-title">
+        <div class="studio-toolbar">
+          <strong id="scenario-picker-title">敵を選択</strong>
+          <button type="button" id="scenario-close">閉じる</button>
+        </div>
+        <div class="studio-toolbar">
+          <button type="button" id="scenario-custom" aria-pressed="true">自作の敵</button>
+          <button type="button" id="scenario-catalog" aria-pressed="false">敵DB</button>
+        </div>
+        <label>敵名・IDで検索<input type="search" id="scenario-filter" autocomplete="off"></label>
+        <p id="scenario-hits" role="status"></p>
+        <div id="scenario-results"></div>
+      </dialog>
+    </div>
+  </main>
+</div>
+</body>
+</html>

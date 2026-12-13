@@ -1,0 +1,53 @@
+/* ステージ詳細と同様、広い画面でも見出しと値を離しすぎない。 */
+.scenario { container:scenario / inline-size; min-inline-size:0; max-inline-size:60rem; margin-inline:auto; --table-max-width:60rem; }
+.scenario [hidden] { display:none !important; }
+.scenario .studio-toolbar { margin-block:4px; }
+.scenario .studio-toolbar > :is(h1,h2,strong) { margin:0; }
+.scenario .studio-toolbar > :is(h1,#scenario-picker-title,#scenario-row-title) { margin-inline-end:auto; }
+.scenario .studio-panel + .studio-panel { margin-block-start:8px; }
+.scenario .studio-heading { color:var(--color-text); }
+.scenario-fields {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr));
+  border-block-start:var(--table-line); border-inline-start:var(--table-line);
+}
+.scenario-fields label {
+  display:grid; grid-template-columns:minmax(0,1.2fr) minmax(6.25rem,1fr); align-items:center;
+  min-inline-size:0; border-block-end:var(--table-line); border-inline-end:var(--table-line);
+}
+.scenario-fields span { padding:2px 5px; overflow-wrap:anywhere; }
+.scenario-fields :is(input:not([type=checkbox]),select) {
+  min-width:0; min-height:28px; border:0; border-inline-start:var(--table-line); padding:2px 4px;
+}
+.scenario-fields input[type=checkbox] { margin-inline:6px; }
+.scenario-fields [aria-invalid=true] { box-shadow:inset 0 0 0 2px var(--color-error); }
+#scenario-rules summary { margin-block:6px 0; }
+#scenario-rules[open] summary { margin-block-end:5px; }
+#scenario-counter,#scenario-source,#scenario-hits { color:var(--color-muted); }
+#scenario-counter { margin-inline-end:auto; }
+#scenario-list { max-block-size:15rem; }
+#scenario-list th[scope=col] { position:sticky; inset-block-start:0; z-index:1; }
+.scenario .data-sheet-columns :is(th,td) { vertical-align:middle; white-space:nowrap; }
+.scenario .data-sheet-columns td:nth-child(2) { white-space:normal; min-width:9em; max-width:18em; }
+#scenario-list button { inline-size:100%; text-align:start; white-space:normal; overflow-wrap:anywhere; padding:1px 4px; }
+#scenario-list tr:has([aria-pressed=true]) > :is(th,td) { background:var(--color-control); }
+#scenario-preview { margin-block-start:10px; }
+#scenario-preview .studio-toolbar { justify-content:space-between; }
+#scenario-error { color:var(--color-error); padding-block:4px; overflow-wrap:anywhere; }
+.scenario button[aria-pressed=true] { border-color:var(--color-primary); color:var(--color-primary); font-weight:700; }
+#scenario-picker {
+  width:min(32rem,calc(100% - 1rem)); max-height:90dvh; margin:auto; padding:10px;
+  background:var(--color-surface); border:var(--table-line); color:var(--color-text);
+}
+#scenario-picker::backdrop { background:rgb(0 0 0 / 55%); }
+#scenario-hits { margin-block:5px; }
+#scenario-results { display:grid; gap:3px; max-block-size:45dvh; overflow:auto; padding:3px; }
+#scenario-results button { text-align:start; white-space:normal; overflow-wrap:anywhere; }
+@container scenario (max-width:800px) {
+  .scenario-fields { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@container scenario (max-width:535px) {
+  .scenario-fields { grid-template-columns:minmax(0,1fr); }
+  .scenario .studio-panel { padding:5px; }
+  .scenario .studio-toolbar button { padding-inline:6px; }
+  #scenario-row-title { flex-basis:100%; }
+}
