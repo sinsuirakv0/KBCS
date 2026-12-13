@@ -1,20 +1,25 @@
 // 起動通知の順序と応答、初回取得、ホームからの再取得と再起動を検証する。
 import assert from 'node:assert/strict';
 class Element {
-  constructor(tag,owner){this.tag=tag;this.owner=owner;this.children=[];this.handlers={};this.textContent='';const classes=new Set();this.classList={add:(...values)=>values.forEach(v=>classes.add(v)),contains:value=>classes.has(value)};}
+  constructor(tag,owner){this.tag=tag;this.owner=owner;this.dataset={};this.style={};this.children=[];this.handlers={};this.textContent='';const classes=new Set();this.classList={add:(...values)=>values.forEach(v=>classes.add(v)),contains:value=>classes.has(value),toggle:(name,yes)=>yes?classes.add(name):classes.delete(name),remove:name=>classes.delete(name)};}
   querySelector(selector){this.nodes??=new Map();if(!this.nodes.has(selector))this.nodes.set(selector,new Element('div',this.owner));return this.nodes.get(selector);}
   append(...children){this.children.push(...children);}
   replaceChildren(...children){this.children=children;}
   setAttribute(){}
   removeAttribute(){}
   addEventListener(event,handler){this.handlers[event]=handler;}
-  showModal(){this.owner.dialogs.push(this);}
-  close(){this.handlers.close?.();}
+  getContext(){return {putImageData(){}};}
+  getAnimations(){return [];}
+  showModal(){
+    if(this.className==='startup-screen')this.owner.splash=this;
+    else this.owner.dialogs.push(this);
+  }
+  close(){if(this.owner.splash===this)this.owner.splash=null;this.handlers.close?.();}
   remove(){this.owner.dialogs=this.owner.dialogs.filter(dialog=>dialog!==this);}
 }
 function makePage(){
   const events=new Map(),windowEvents=new Map();
-  const document={dialogs:[],createElement(tag){return new Element(tag,this);},createTextNode(text){return {textContent:text};},getElementById(){return null;},addEventListener(name,callback){events.set(name,callback);}};
+  const document={dialogs:[],dispatchEvent:event=>events.get(event.type)?.(event),createElement(tag){return new Element(tag,this);},createTextNode(text){return {textContent:text};},getElementById(){return null;},addEventListener(name,callback){events.set(name,callback);}};
   document.body=new Element('body',document);globalThis.document=document;
   globalThis.window={addEventListener(name,callback){windowEvents.set(name,callback);}};
   return {document,battle:detail=>events.get('kbcs:battle-mode')({detail}),show:()=>windowEvents.get('pageshow')({persisted:true})};
@@ -22,7 +27,7 @@ function makePage(){
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 async function settle(check){for(let i=0;i<100;i++){await tick();if(check())return;}assert.fail('更新通知が完了しませんでした');}
 const originalFetch=globalThis.fetch;
-globalThis.requestAnimationFrame=callback=>callback();globalThis.Image=class{decode(){return Promise.resolve();}};
+globalThis.requestAnimationFrame=callback=>callback();globalThis.cancelAnimationFrame=()=>{};globalThis.Image=class{decode(){return Promise.resolve();}};
 try{
   {
     const {updateCheckLabels}=await import('../updates.js');
@@ -193,17 +198,35 @@ try{
     if(url.endsWith('/startup')){first.startupPending=false;return {ok:true,json:async()=>({claimed:true})};}
     return {ok:true,json:async()=>structuredClone(first)};
   };
-  const updates=await import('../updates.js?first-run');updates.initializeUpdates();
-  await settle(()=>document.body.children.some(node=>node.className==='startup-screen'));
+  const updates=await import('../updates.js?first-run');
+  const {initializeStartup}=await import('../startup.js');
+  globalThis.matchMedia=()=>({matches:true});
+  globalThis.ImageData=class{};
+  globalThis.location={pathname:'/',hash:''};
+  document.documentElement={dataset:{},hasAttribute:()=>false,removeAttribute(){}};
+  initializeStartup(updates.observeUpdates);
+  updates.initializeUpdates();
+  for(let i=0;i<100&&document.splash?.dataset.phase!=='progress';i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(document.splash?.dataset.phase,'progress');
   assert.equal(downloads,0);
   const progress=document.body.children.find(node=>node.className==='startup-screen');
   assert.equal(progress.querySelector('h1').textContent,'初回データを準備しています');
   assert.equal(document.dialogs.length,0);
+  first.progress={phase:'download',unit:'bytes',completed:29,total:100};
+  await updates.checkUpdates();
+  assert.equal(document.splash,progress);
+  assert.equal(progress.querySelector('progress').value,29);
+  assert.match(progress.querySelector('output').textContent,/29%/);
+  first.progress=null;first.message='通信を再試行します（2/3回）';
+  await updates.checkUpdates();
+  assert.equal(progress.querySelector('output').textContent,'');
+  assert.equal(document.dialogs.length,0);
   first.busy=false;first.data={missing:false,available:false};await updates.checkUpdates();
   await new Promise(resolve=>setTimeout(resolve,1050));
+  assert.equal(document.splash,null);
   assert.match(document.dialogs[0]?.children[0].textContent,/^KBCS v0[.]1[.]46/);
   document.dialogs[0].children.at(-1).children[0].onclick();
   await settle(()=>document.dialogs.length===0);
   assert.equal(downloads,0);
-}finally{globalThis.fetch=originalFetch;delete globalThis.document;delete globalThis.window;delete globalThis.Image;delete globalThis.requestAnimationFrame;}
+}finally{globalThis.fetch=originalFetch;delete globalThis.document;delete globalThis.window;delete globalThis.Image;delete globalThis.requestAnimationFrame;delete globalThis.cancelAnimationFrame;delete globalThis.ImageData;delete globalThis.matchMedia;delete globalThis.location;}
 console.log('app-first startup prompts, consent, manual download and restart passed');

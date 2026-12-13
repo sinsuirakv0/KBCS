@@ -208,14 +208,15 @@ impl Manager {
             matches!(kind, "data" | "repair" | "app"),
             "更新対象が不正です"
         );
-        ensure!(
-            self.busy
-                .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
-                .is_ok(),
-            "更新中です"
-        );
         {
+            // statusに前回の対象・結果と今回のbusyが同時に見えないよう、開始も同じロック内で公開する。
             let mut state = self.state.lock().unwrap();
+            ensure!(
+                self.busy
+                    .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+                    .is_ok(),
+                "更新中です"
+            );
             state.job = kind.into();
             state.message = "配布情報の確認".into();
             state.progress = None;

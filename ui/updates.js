@@ -1,4 +1,5 @@
-import {showStartupProgress} from './startup.js';
+import {beginUpdate,startupPending,startupStatusError} from './startup.js';
+let posting=false,initialData=false,delayedNotice,claiming=false;
 let state=null,timer,started=false,pendingStartup=false,presenting=false,restarting=false;
 let battleActive=false,visitPending=true,currentPrompt,refreshVersion=0;
 const listeners=new Set();
@@ -8,9 +9,18 @@ async function request(path,body){
 }
 export function observeUpdates(listener){listeners.add(listener);if(state)listener(state);return()=>listeners.delete(listener);}
 export async function downloadUpdate(kind){
-  await request('/download',{kind});
-  state={...state,busy:true,job:kind,error:null};
-  await refresh();
+  if(posting||state?.busy)return;
+  posting=true;
+  const presentation=beginUpdate(kind);
+  try{
+    await request('/download',{kind});
+    state={...state,busy:true,job:kind,error:null};
+    presentation?.accepted();
+    await refresh();
+  }catch(error){
+    presentation?.failed(error);
+    throw error;
+  }finally{posting=false;}
 }
 export async function checkUpdates(){await request('/check',{});await refresh();}
 export async function applyUpdate(){
@@ -22,6 +32,7 @@ export async function applyUpdate(){
 }
 function notice(message){
   if(battleActive)return;
+  if(startupPending()){delayedNotice=message;return;}
   let node=document.getElementById('update-notice');
   if(!node){node=document.createElement('div');node.id='update-notice';node.className='update-notice';node.setAttribute('role','status');document.body.append(node);}
   node.replaceChildren(document.createTextNode(message+' '));
@@ -30,6 +41,8 @@ function notice(message){
 }
 function ask(title,message,positive='ダウンロード',negative='いいえ'){
   if(battleActive)return Promise.resolve(null);
+  const gate=startupPending();
+  if(gate)return gate.then(()=>ask(title,message,positive,negative));
   return new Promise(resolve=>{
     const dialog=document.createElement('dialog');dialog.className='update-dialog';
     const heading=document.createElement('h2');heading.textContent=title;
@@ -79,7 +92,6 @@ export function updateCheckLabels(value,now=Date.now()){
   };
 }
 
-function progressDialog(){showStartupProgress('初回データを準備しています',state?.message||'原本をダウンロードしています…');}
 async function offerAppUpdate(){
   // 初回データ取得中は本体のダウンロードを開始できるまで待つ。
   while(state.busy&&!battleActive)await new Promise(resolve=>setTimeout(resolve,1000));
@@ -93,7 +105,7 @@ async function offerAppUpdate(){
     return false;
   }
   await downloadUpdate('app');
-  if(state.busy)notice('KBCS本体をダウンロードしています。完了後に再起動を案内します。');
+  if(state.busy&&!startupPending())notice('KBCS本体をダウンロードしています。完了後に再起動を案内します。');
   while(state.busy&&!battleActive)await new Promise(resolve=>setTimeout(resolve,1000));
   if(state.job==='app'&&state.error)throw Error(state.error);
   return offerRestart();
@@ -114,13 +126,26 @@ async function offerRestart(){
   return true;
 }
 async function presentUpdates(){
-  if(battleActive||presenting||restarting||!state?.checked||state.checking)return;
+  if(battleActive||presenting||restarting||startupPending()||!state?.checked||state.checking||state.busy)return;
+  // 起動途中の再読み込みで通知を消費しない。実際に案内できる時だけ1度取得する。
+  if(claiming)return;
+  if(visitPending&&state.startupPending){
+    claiming=true;
+    try{
+      const claim=await request('/startup',{});
+      pendingStartup||=claim.claimed;
+      state.startupPending=false;
+    }catch(error){
+      notice('更新状態を取得できませんでした: '+error.message);
+      return;
+    }finally{claiming=false;}
+    if(battleActive||restarting||startupPending()||state.checking||state.busy)return;
+  }
   const visit=visitPending;
-  if((!visit&&!restartPending())||(state.busy&&state.job==='app'))return;
+  if(!visit&&!restartPending())return;
   const startup=pendingStartup;presenting=true;pendingStartup=false;visitPending=false;
   try{
-    const initialDataDownload=startup&&state.data?.missing&&state.busy&&state.job==='data';
-    if(initialDataDownload)progressDialog();
+    const initialDataDownload=startup&&initialData;
     try{
       if(restartPending()){if(await offerRestart())return;}
       else if(visit&&state.app?.available&&state.app.noticePending!==false&&!state.app.ready&&await offerAppUpdate())return;
@@ -143,18 +168,32 @@ async function refresh(){
     const latest=await request('');
     // 手動確認やページ復帰と重なっても、古い状態でダウンロード監視を止めない。
     if(version!==refreshVersion)return;
-    state=latest;for(const listener of listeners)listener(state);
-    if(visitPending&&!battleActive&&state.checked&&!state.checking&&state.startupPending){const claim=await request('/startup',{});pendingStartup||=claim.claimed;}
+    const completed=state?.busy&&!latest.busy;
+    state=latest;
+    if((state.startupPending||pendingStartup)&&state.job==='data'&&state.data?.missing)initialData=true;
+    for(const listener of listeners)listener(state);
+    if(completed&&!startupPending()&&state.error)notice(state.error);
     void presentUpdates();
-  }catch(error){if(version===refreshVersion&&visitPending)notice('更新状態を取得できませんでした: '+error.message);}
+  }catch(error){
+    if(version!==refreshVersion)return;
+    if(startupPending())startupStatusError(error);
+    else if(visitPending)notice('更新状態を取得できませんでした: '+error.message);
+    // 状態の再読込だけ。失敗した取得・確認リクエスト自体は再送しない。
+    timer=setTimeout(refresh,2000);
+    return;
+  }
   if(version===refreshVersion&&(!state||state.checking||state.busy))timer=setTimeout(refresh,1000);
 }
 export function initializeUpdates(){
   if(started)return;started=true;
   const visit=()=>{visitPending=true;void refresh();};
+  document.addEventListener('kbcs:startup-idle',()=>{
+    if(delayedNotice){notice(delayedNotice);delayedNotice=undefined;}
+    void presentUpdates();
+  });
   document.addEventListener('kbcs:battle-mode',event=>{
     battleActive=event.detail;
-    if(battleActive){currentPrompt?.(null);document.getElementById('update-notice')?.remove();}
+    if(battleActive){delayedNotice=undefined;currentPrompt?.(null);document.getElementById('update-notice')?.remove();}
     else visit();
   });
   window.addEventListener('pageshow',event=>{if(event.persisted)visit();});

@@ -61,7 +61,18 @@ async function refreshData(){
  await refreshStatus();
 }
 element('import-form').onsubmit=event=>{event.preventDefault();manual=false;void downloadUpdate('data').catch(showError);};
-element('manual-import-form').onsubmit=event=>{event.preventDefault();manual=true;void request('/api/import',{source:element('asset-source').value}).then(refreshStatus).catch(showError);};
+element('manual-import-form').onsubmit=event=>{
+ event.preventDefault();
+ const source=element('asset-source').value;
+ // /api/importと同様に標準配布元だけが更新処理。手元の原本・DB再生成は従来の経路を使う。
+ if(statusValue?.updateSource&&source===statusValue.updateSource){
+  manual=false;
+  void downloadUpdate('data').catch(showError);
+  return;
+ }
+ manual=true;
+ void request('/api/import',{source}).then(refreshStatus).catch(showError);
+};
 element('update-check').onclick=()=>checkUpdates().catch(showError);element('app-update').onclick=()=>downloadUpdate('app').catch(showError);element('app-apply').onclick=()=>applyUpdate().catch(showError);
 element('data-verify').onclick=()=>{manual=true;return request('/api/data/verify',{}).then(refreshStatus).catch(showError);};
 element('data-rebuild').onclick=async()=>{try{

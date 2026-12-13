@@ -108,6 +108,7 @@ fn verification_guidance_distinguishes_managed_and_manual_sources() {
 #[derive(Clone)]
 pub struct Service {
     started: std::time::Instant,
+    launch_id: u128,
     pub root: PathBuf,
     pub region: String,
     source: String,
@@ -230,6 +231,11 @@ impl Service {
     pub fn new(root: PathBuf, region: String, source: String) -> Self {
         Self {
             started: std::time::Instant::now(),
+            // 同一プロセスの再読み込みと、WebViewの保存状態が残る再起動を区別する。
+            launch_id: std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos(),
             updates: Arc::new(crate::updates::Manager::new(root.clone(), region.clone())),
             desktop: false,
             root,
@@ -1600,9 +1606,12 @@ impl Service {
                     String::from_utf8_lossy(file.contents())
                         .replacen(
                             "<head>",
-                            concat!(
-                                r#"<head><script src="/startup-boot.js"></script>"#,
-                                r#"<script src="/page-transition.js"></script>"#,
+                            &format!(
+                                concat!(
+                                    r#"<head><script src="/startup-boot.js" data-kbcs-launch="{}"></script>"#,
+                                    r#"<script src="/page-transition.js"></script>"#,
+                                ),
+                                self.launch_id,
                             ),
                             1,
                         )
@@ -1731,6 +1740,23 @@ fn native_calculation_service_contract() {
     let html = String::from_utf8(home.bytes).unwrap();
     assert!(html.find("/startup-boot.js").unwrap() < html.find("type=\"module\"").unwrap());
     assert!(html.find("/startup-boot.js").unwrap() < html.find("<body").unwrap());
+    // 画面ごとに初回判定が変わらず、実際の起動演出も同梱されている。
+    let launch = format!(r#"data-kbcs-launch="{}""#, service.launch_id);
+    assert!(html.contains(&launch));
+    let settings = service.clone().handle("GET", "/pages/settings/", b"");
+    assert!(String::from_utf8(settings.bytes).unwrap().contains(&launch));
+    for asset in [
+        "/startup-boot.js",
+        "/startup.js",
+        "/startup-wordmark.js",
+        "/startup-wordmark-data.js",
+        "/startup.css",
+        "/startup-wordmark.css",
+    ] {
+        let response = service.handle("GET", asset, b"");
+        assert_eq!(response.status, 200, "{asset}");
+        assert!(!response.bytes.is_empty());
+    }
     let workspace_script = r#"<script type="module" src="/src/app/main.js" blocking="render">"#;
     assert!(html.find("/page-transition.js").unwrap() < html.find(workspace_script).unwrap());
     let popup: Vec<Value> = (0..5).map(|frame| json!({"viewport":1422,"count":1,"widths":[200,0,0,0,0,0,0,0],"scaleFrame":frame,"cut":[0,0,100,100],"padding":[6,6]})).collect();
