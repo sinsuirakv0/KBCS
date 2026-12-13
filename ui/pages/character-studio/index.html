@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>キャラ作成 | KBCS</title>
+<link rel="icon" href="/images/kbc-logo.png">
+<link rel="stylesheet" href="/src/shared/ui/site.css">
+<link rel="stylesheet" href="/src/shared/ui/studio.css">
+<link rel="stylesheet" href="/native.css">
+<script type="module" src="/src/app/main.js"></script>
+<link rel="stylesheet" href="/src/features/motion/unit-action-preview.css">
+<link rel="stylesheet" href="/src/features/character-studio/style.css">
+<script type="module" src="/src/features/character-studio/index.js"></script>
+</head>
+<body data-page="character-studio">
+<div class="site-shell">
+<a class="skip-link" href="#main">本文へ移動</a>
+<header class="site-header">
+<a class="brand" href="/" aria-label="KBCS ホーム">
+<img src="/images/kbc-logo.png" alt="" width="28" height="28">
+<span>KBCS</span>
+</a>
+<nav class="site-nav" aria-label="サイト">
+<a href="/">ホーム</a>
+<a href="/pages/unit-search/">キャラ検索</a>
+<a href="/pages/tunit-search/">敵検索</a>
+<a href="/pages/stage-search/">ステージ</a>
+</nav>
+<div class="theme-switcher" role="group" aria-label="表示テーマ">
+<button type="button" class="theme-button" data-theme-value="original" aria-label="濃紺" title="濃紺">
+<span class="theme-dot theme-dot-original" aria-hidden="true"></span>
+</button>
+<button type="button" class="theme-button" data-theme-value="dark" aria-label="ダーク" title="ダーク">
+<span class="theme-dot theme-dot-dark" aria-hidden="true"></span>
+</button>
+<button type="button" class="theme-button" data-theme-value="light" aria-label="ライト" title="ライト">
+<span class="theme-dot theme-dot-light" aria-hidden="true"></span>
+</button>
+</div>
+<button type="button" class="site-settings-trigger" data-site-settings>設定</button>
+</header>
+<main id="main" class="page-main studio-page">
+  <header class="studio-toolbar">
+    <h1>キャラ作成</h1>
+    <span id="character-kind" class="character-badge" hidden></span>
+    <span class="studio-note">公式データは変更しません。保存先はこの端末です。</span>
+  </header>
+  <div id="character-files"></div>
+  <p class="studio-status" id="character-status" role="status"></p>
+  <section class="studio-panel" id="character-start">
+    <h2 class="studio-heading">作成するキャラを選択</h2>
+    <div class="character-choices">
+      <button type="button" data-side="ally"><strong>味方キャラ</strong><span>生産コスト・再生産を設定</span></button>
+      <button type="button" data-side="enemy"><strong>敵キャラ</strong><span>倒したときのドロップ金額を設定</span></button>
+    </div>
+    <p class="studio-note">保存したキャラは「開く」、ほかの端末から移すときは「JSON読込」で再開できます。</p>
+  </section>
+  <div id="character-workbench" hidden>
+    <div class="character-switch">
+      <div class="studio-toolbar character-tabs" role="tablist" aria-label="作業内容">
+        <button id="tab-stats" type="button" role="tab" aria-controls="character-stats" aria-selected="true">能力値</button>
+        <button id="tab-analysis" type="button" role="tab" aria-controls="character-analysis" aria-selected="false" tabindex="-1">キャラ解析</button>
+        <button id="tab-assets" type="button" role="tab" aria-controls="character-assets" aria-selected="false" tabindex="-1">素材編集</button>
+      </div>
+      <span id="character-readout"></span>
+    </div>
+    <p class="studio-status" id="character-validation" data-error="true" role="alert"></p>
+    <div id="character-layout" class="studio-grid">
+      <form class="studio-panel" id="character-editor" novalidate>
+        <h2 class="studio-heading">基本設定</h2>
+        <div class="character-fields">
+          <label class="character-wide">キャラ名<input name="name" maxlength="80" required autocomplete="off"></label>
+          <div id="character-numbers"></div>
+          <label>攻撃対象<select name="area"><option value="single">単体</option><option value="area">範囲</option></select></label>
+          <div id="character-timing"></div>
+        </div>
+        <div class="studio-toolbar character-subhead">
+          <h2>攻撃設定</h2>
+          <button id="character-add" type="button">＋ 段を追加</button>
+          <button id="character-remove" type="button">最終段を削除</button>
+        </div>
+        <div class="studio-scroll" role="region" aria-label="攻撃設定の表" tabindex="0">
+          <table class="character-sheet character-hits">
+            <thead><tr><th scope="col">段</th><th scope="col">発生 (F)</th><th scope="col">攻撃力</th><th scope="col">始点</th><th scope="col">終点</th></tr></thead>
+            <tbody id="character-hits"></tbody>
+          </table>
+        </div>
+        <p class="studio-note">発生は0Fから。前方を正、後方を負として各段の攻撃範囲を指定します。感知射程とは別です。</p>
+        <label class="field">説明<textarea name="description" rows="2" maxlength="500" placeholder="特徴や調整メモ"></textarea></label>
+      </form>
+      <section class="studio-panel" id="character-stats" role="tabpanel" aria-labelledby="tab-stats">
+        <div class="studio-toolbar character-subhead">
+          <h2>能力値プレビュー</h2>
+          <label><input type="checkbox" id="character-seconds">秒表示</label>
+        </div>
+        <div id="character-summary"></div>
+        <details>
+          <summary>計算方法・対応範囲</summary>
+          <p class="studio-note">1秒は30F。攻撃頻度はモーション長と「最終段の発生＋攻撃間隔の生値×2−1」の長い方です。DPSは全段合計×30÷攻撃頻度です。詳細画面と同じく味方は四捨五入、敵は切り捨てて表示します。</p>
+          <p class="studio-note">入力値をそのまま使い、レベル補正・本能・お宝・波動などの追加効果は含みません。戦闘への登録・出撃はできません。</p>
+        </details>
+      </section>
+      <section class="studio-panel" id="character-analysis" role="tabpanel" aria-labelledby="tab-analysis" hidden>
+        <div id="character-canvas" class="unit-action-panel"></div>
+        <div class="studio-toolbar character-probe">
+          <label>確認距離<input id="character-distance" type="number" min="-100000" max="100000" step="0.25" value="0"></label>
+          <output id="character-damage" for="character-distance"></output>
+        </div>
+        <div class="studio-toolbar" id="character-jump"></div>
+        <p id="character-render-note" class="studio-note"></p>
+        <p class="studio-note">静止した相手1体への1周期分の直接攻撃を表示します。移動や追加効果を含む戦闘結果ではありません。ドラッグで移動、ホイール・ピンチで拡大縮小できます。</p>
+      </section>
+    </div>
+    <section id="character-assets" role="tabpanel" aria-labelledby="tab-assets" hidden>
+      <div class="studio-toolbar character-subhead">
+        <h2>攻撃モーション素材</h2>
+        <span id="character-asset-length"></span>
+        <button id="character-use-length" type="button" disabled>モーション長に反映</button>
+      </div>
+      <div id="character-asset-editor"></div>
+    </section>
+  </div>
+</main>
+</div>
+</body>
+</html>
