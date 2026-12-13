@@ -1167,3 +1167,87 @@ fn unit_detail_matches_owned_spawn_recharge_and_hits() {
     assert_eq!(frames.len(), 2);
     assert_eq!(frames[1] - frames[0], detail.cycle);
 }
+
+#[test]
+fn deploy_history_round_trips_accepted_inputs_at_the_native_frame() {
+    let mut c = config();
+    c.seed = u32::MAX;
+    c.screen.present[0] = 1;
+    let mut unit = profile(&[0; 119], 0, 2);
+    unit.definition.cells[110] = -1;
+    unit.recharge = 10;
+    unit.recharge_plain = 10;
+    let units = [unit];
+    let mut manual = Battle::new(&c, &units, &[]).unwrap();
+    assert!(manual.deploy_history().unwrap().events.is_empty());
+    let press = battle_screen::Input {
+        control: 1000,
+        ..Default::default()
+    };
+    manual.advance(&press).unwrap();
+    tick(&mut manual, 5);
+    manual.advance(&press).unwrap();
+    tick(&mut manual, 5); // 再生産待ちの失敗は保存しない。
+    let history = serde_json::to_value(manual.deploy_history().unwrap()).unwrap();
+    assert_eq!(history["initialSeed"], u32::MAX);
+    assert_eq!(
+        history["events"],
+        serde_json::json!([{"frame":4,"slot":0,"kind":"deploy","source":"manual","count":1}])
+    );
+    let mut replay = Battle::new(&c, &units, &[]).unwrap();
+    let orders: Vec<DeployOrder> = serde_json::from_value(serde_json::json!([
+        {"frame":history["events"][0]["frame"],"slot":history["events"][0]["slot"]},
+        {"frame":4,"slot":0}
+    ]))
+    .unwrap();
+    replay.set_deploy_orders(&orders).unwrap();
+    tick(&mut replay, 10);
+    let history = replay.deploy_history().unwrap();
+    assert_eq!(history.initial_seed, c.seed);
+    assert_eq!(
+        (history.planned, history.processed, history.rejected),
+        (2, 2, 1)
+    );
+    assert_eq!(history.events.len(), 1);
+    assert_eq!(history.events[0].source, "plan");
+    assert_eq!(history.events[0].frame, 4);
+    let (produced, current_seed) = manual.production().unwrap();
+    let (reproduced, replay_seed) = replay.production().unwrap();
+    assert_eq!(produced.produced, reproduced.produced);
+    assert_eq!(produced.wait, reproduced.wait);
+    assert_eq!(current_seed, replay_seed);
+    assert!(replay.set_deploy_orders(&[]).is_err());
+    replay.cheats(4).unwrap();
+    replay.cheats(0).unwrap();
+    assert_eq!(replay.deploy_history().unwrap().cheats, 4);
+}
+
+#[test]
+fn deploy_orders_reject_invalid_or_unsupported_commands_before_registration() {
+    let mut c = config();
+    c.screen.present[0] = 1;
+    let mut battle = Battle::new(&c, &[profile(&[0; 119], 0, 2)], &[]).unwrap();
+    let order = DeployOrder { frame: 1, slot: 0 };
+    for invalid in [
+        DeployOrder { frame: -1, slot: 0 },
+        DeployOrder {
+            frame: 1_000_001,
+            slot: 0,
+        },
+        DeployOrder { frame: 1, slot: 1 },
+        DeployOrder { frame: 1, slot: 10 },
+    ] {
+        assert!(battle.set_deploy_orders(&[invalid]).is_err());
+    }
+    assert!(
+        battle
+            .set_deploy_orders(&[order, DeployOrder { frame: 0, slot: 0 }])
+            .is_err()
+    );
+    assert!(battle.set_deploy_orders(&vec![order; 4097]).is_err());
+    assert!(
+        serde_json::from_str::<DeployOrder>(r#"{"frame":0,"slot":0,"action":"other"}"#).is_err()
+    );
+    assert_eq!(battle.deploy_history().unwrap().planned, 0);
+    battle.set_deploy_orders(&[order]).unwrap();
+}

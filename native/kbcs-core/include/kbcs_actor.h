@@ -238,6 +238,9 @@ uint32_t kbcs_core_battle_screen_advance(const KbcsBattleScreenConfig*,const Kbc
 /* ホスト拡張。通常の入口は即時生産を無効にして同じ本体を呼ぶ。 */
 uint32_t kbcs_core_battle_screen_advance_custom(const KbcsBattleScreenConfig*,const KbcsBattleScreenState*,
     const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*,KbcsBattleScreenHook,void*,int32_t immediate);
+/* 内部の予約生産がある場合だけ、論理更新直前のイベント6を有効にする。 */
+uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScreenConfig*,const KbcsBattleScreenState*,
+    const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*,KbcsBattleScreenHook,void*,int32_t immediate,int32_t planned);
 /* 00a9bbac/005bbc90。ダメージを予約し、個別の一撃とバリアを比較する。 */
 uint32_t kbcs_core_actor_damage(KbcsActor actors[2][51],const KbcsActorEnvironment*,
     KbcsActorDamageContext*,int32_t side,int32_t slot,int32_t damage);

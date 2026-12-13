@@ -143,6 +143,11 @@ struct KbcsBattle {
  uint32_t seed;
  bool failed=false;
  uint32_t cheats=0;
+ static constexpr int order_limit=4096,frame_limit=1000000;
+ std::vector<KbcsBattleDeployOrder> deploy_orders;
+ std::vector<KbcsBattleDeployEvent> deploy_events;
+ int32_t processed_orders=0,rejected_orders=0,used_cheats=0;
+ bool truncated_events=false,orders_set=false,advanced=false;
  int32_t diagnostic[4]{};
  explicit KbcsBattle(const KbcsBattleConfig &value):config(value),seed(value.seed){
   for(auto &side:profiles)std::fill_n(side,51,-1);
@@ -638,12 +643,17 @@ struct KbcsBattle {
   for(auto &impact:sniper.impacts)for(int i:{0,3})if(impact[i]>0)--impact[i];
   for(int i=0;i<10;++i)if(summons.active[i]&&summons.wait[i]>0)--summons.wait[i];
  }
- void deploy(KbcsBattleScreenState &screen,bool notify=true){
-  if(result.mode)return;
+ void recordDeploy(int frame,int slot,int source,int kind,int count){
+  if(deploy_events.size()>=order_limit||frame>frame_limit){truncated_events=true;return;}
+  deploy_events.push_back({frame,slot,source,kind,count});
+ }
+ bool deploy(KbcsBattleScreenState &screen,bool notify=true,bool planned=false){
+  const int source=planned?2:notify?0:1;
+  if(result.mode)return false;
   diagnostic[0]=screen.frame;diagnostic[1]=16;diagnostic[2]=0;diagnostic[3]=screen.request_slot;const int slot=screen.request_slot;const auto found=std::find_if(definitions.begin(),definitions.end(),[&](const auto &p){return p.spawn.side==0&&p.deployment_slot==slot;});
   if(found==definitions.end())throw std::out_of_range("deployment slot");
   const auto limits=deployment(screen);const bool root_allowed=!config.screen.blocked[slot]&&!unitLimit();
-  if(!root_allowed){warning[0]=30;warning[1]=2;sound(screen.frame,15);return;}
+  if(!root_allowed){warning[0]=30;warning[1]=2;sound(screen.frame,15);return false;}
   if(summonActive(slot)){
    // 00a53410/00a53614: 召喚済みの再押下。動的制限と再生産待ちの間は警告3を出さない。
    if(summons.wait[slot]<=0&&summons.used[slot]&&!production.wait[slot]&&!productionBlock(screen,*found,limits)){
@@ -655,7 +665,9 @@ struct KbcsBattle {
    KbcsSummonInput input{child->spawn,slot,found->spawn.raw,config.summon_position};KbcsSummonOutput result{};
    check(kbcs_core_actor_summon(&input,&summons,actors,&config.environment,&seed,construct,this,&result));
    if(result.last_slot>0)computer.action=0;
-   sound(screen.frame,result.sound);sound(screen.frame,result.failure_sound);sound(screen.frame,result.completion_sound);return;
+   sound(screen.frame,result.sound);sound(screen.frame,result.failure_sound);sound(screen.frame,result.completion_sound);
+   if(result.count>0)recordDeploy(screen.frame,slot,source,1,result.count);
+   return result.count>0;
   }
   production.money=(cheats&KBCS_BATTLE_MONEY)?std::max(screen.money,cost(*found)):screen.money;
   if(cheats&KBCS_BATTLE_INSTANT)production.wait[slot]=0;
@@ -672,6 +684,22 @@ struct KbcsBattle {
   if(result.slot>0&&found->definition.cells[110]>=0){summons.active[slot]=1;summons.wait[slot]=15;summons.used[slot]=0;}
   if(cheats&KBCS_BATTLE_INSTANT)production.wait[slot]=production.maximum[slot]=0;
   refill(screen);
+  if(result.slot>0)recordDeploy(screen.frame,slot,source,0,1);
+  return result.slot>0;
+ }
+ bool runDeployOrders(KbcsBattleScreenState &screen){
+  if(result.mode||screen.paused||screen.battle_mode)return false;
+  bool attempted=false;
+  while(size_t(processed_orders)<deploy_orders.size()){
+   const auto &order=deploy_orders[processed_orders];
+   if(order.frame>screen.frame)break;
+   ++processed_orders;
+   if(order.frame<screen.frame){++rejected_orders;continue;}
+   attempted=true;
+   screen.request_slot=order.slot;
+   if(!deploy(screen,true,true))++rejected_orders;
+  }
+  return attempted;
  }
  void fire(KbcsBattleScreenState &screen,bool notify=true){
   if(result.mode)return;
@@ -707,6 +735,7 @@ struct KbcsBattle {
    else if(event==3)battle.automatic(*screen);
    else if(event==4){battle.display(*screen);if(battle.ending.action)screen->request_action=battle.ending.action;}
    else if(event==5){if(!screen->paused)battle.musicDisplay();if(battle.config.rules.score_type==3)battle.check(kbcs_core_battle_point_render(&battle.config.rules.point,&battle.points));if(battle.config.rules.score_type==1)battle.check(kbcs_core_battle_score_display(battle.result.score,&battle.score_display));}
+   else if(event==6){if(!battle.runDeployOrders(*screen))return 0;event=1;}
    else if(event>=KBCS_BATTLE_SCREEN_SOUND)battle.sound(screen->frame,event-KBCS_BATTLE_SCREEN_SOUND);
 
    if(event==0||event==1||event==3||event==5)battle.refill(*screen);
@@ -755,7 +784,7 @@ extern "C" uint32_t kbcs_core_battle_create(const KbcsBattleConfig *config,const
 extern "C" void kbcs_core_battle_destroy(KbcsBattle *battle){delete battle;}
 extern "C" uint32_t kbcs_core_battle_cheats(KbcsBattle *battle,uint32_t flags){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
- if(!battle||battle->failed||(flags&~31U))return 1;battle->cheats=flags;
+ if(!battle||battle->failed||(flags&~31U))return 1;battle->cheats=flags;battle->used_cheats|=int32_t(flags);
  if(flags&KBCS_BATTLE_INSTANT){std::fill_n(battle->production.wait,10,0);std::fill_n(battle->production.maximum,10,0);}
  // 充填だけを省略する。砲の発射行動/弾/SEは原本のまま進める。
  if(flags&KBCS_BATTLE_CANNON_READY)battle->config.state.cannon=actorAt(battle->actors,0,0).words[12]=0;
@@ -771,7 +800,9 @@ extern "C" uint32_t kbcs_core_battle_advance(KbcsBattle *battle,const KbcsBattle
  // 精霊の再召喚は通常の資金/再生産待ちを条件にしない。原本の別入口で再検査する。
  for(int i=0;i<10;++i)if(battle->summonActive(i))screen.costs[i]=0;
  try{battle->refill(battle->config.state);}catch(const AttackFailure &error){return error.code;}catch(...){return 3;}
- const auto code=kbcs_core_battle_screen_advance_custom(&screen,&battle->config.state,input,out,view,KbcsBattle::hook,battle,(battle->cheats&KBCS_BATTLE_INSTANT)!=0);
+ battle->advanced=true;
+ const bool planned=size_t(battle->processed_orders)<battle->deploy_orders.size();
+ const auto code=kbcs_core_battle_screen_advance_planned(&screen,&battle->config.state,input,out,view,KbcsBattle::hook,battle,(battle->cheats&KBCS_BATTLE_INSTANT)!=0,planned);
  if(code){battle->failed=true;return code;}
  const int wipe=battle->continue_frame>=0?battle->continue_frame:battle->return_frame;
  if(wipe>=0){const auto fade=kbcs_core_battle_screen_fade(screen.viewport_width,wipe,view);if(fade)return fade;}
@@ -780,6 +811,31 @@ extern "C" uint32_t kbcs_core_battle_advance(KbcsBattle *battle,const KbcsBattle
 extern "C" uint32_t kbcs_core_battle_actors(const KbcsBattle *battle,const KbcsActor **actors,const int32_t **profiles){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
  if(!battle||!actors||!profiles)return 1;*actors=&actorAt(battle->actors,0,0);*profiles=&battle->profiles[0][0];return 0;
+}
+extern "C" uint32_t kbcs_core_battle_set_deploy_orders(KbcsBattle *battle,const KbcsBattleDeployOrder *orders,int32_t count){
+ if(!battle||battle->failed||battle->orders_set||battle->advanced||battle->config.state.frame!=0)return 1;
+ if(count<0||count>KbcsBattle::order_limit||(count&&!orders))return 1;
+ bool available[10]{};
+ for(const auto &profile:battle->definitions){
+  const int slot=profile.deployment_slot;
+  if(profile.spawn.side==0&&slot>=0&&slot<10)available[slot]=true;
+ }
+ for(int i=0;i<count;++i){
+  const auto [frame,slot]=orders[i];
+  if(frame<0||frame>KbcsBattle::frame_limit||(i&&frame<orders[i-1].frame))return 1;
+  if(slot<0||slot>=10||!available[slot]||!battle->config.screen.present[slot]||battle->config.screen.blocked[slot])return 1;
+ }
+ try{if(count)battle->deploy_orders.assign(orders,orders+count);}
+ catch(...){return 3;}
+ battle->orders_set=true;
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_deploy_history(const KbcsBattle *battle,KbcsBattleDeployHistory *out){
+ if(!battle||!out)return 1;
+ *out={battle->deploy_events.data(),battle->config.seed,int32_t(battle->deploy_events.size()),
+       battle->truncated_events,int32_t(battle->deploy_orders.size()),battle->processed_orders,
+       battle->rejected_orders,battle->used_cheats};
+ return 0;
 }
 extern "C" uint32_t kbcs_core_battle_production(const KbcsBattle *battle,KbcsProductionState *out,uint32_t *seed){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);

@@ -113,7 +113,10 @@ extern "C" void kbcs_core_battle_screen_economy(const KbcsBattleScreenConfig *co
  if(!state->battle_mode){if(config->fixed_money<0)state->money=std::min(wallet(*config,state->worker),state->money+income(*config,state->worker));if(state->cannon>0)--state->cannon;}
 }
 extern "C" uint32_t kbcs_core_battle_screen_advance_custom(const KbcsBattleScreenConfig *config,const KbcsBattleScreenState *state,const KbcsBattleScreenInput *input,KbcsBattleScreenState *out,KbcsBattleScreenLayout *view,KbcsBattleScreenHook hook,void *user,int32_t immediate) {
- if(!config||!state||!input||!out||!view||immediate<0||immediate>1)return 1;
+ return kbcs_core_battle_screen_advance_planned(config,state,input,out,view,hook,user,immediate,0);
+}
+extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScreenConfig *config,const KbcsBattleScreenState *state,const KbcsBattleScreenInput *input,KbcsBattleScreenState *out,KbcsBattleScreenLayout *view,KbcsBattleScreenHook hook,void *user,int32_t immediate,int32_t planned) {
+ if(!config||!state||!input||!out||!view||immediate<0||immediate>1||planned<0||planned>1)return 1;
  const auto &c=*config;auto s=*state;auto in=*input;
  // PCのキー入力も、同じrelease分岐・5表示tickの待機・生産判定を使う。
  const bool direct=in.control==11;if(direct){if(in.ticks)return 1;in.control=0;}
@@ -204,11 +207,17 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_custom(const KbcsBattleScree
     s.request_slot=pending_slot;if(hook){const auto code=hook(user,1,&s);if(code)return code;}
    }else{const auto code=sound(15);if(code)return code;}
   }
+  // 出撃済みの手動操作→このFの予約→自動操作。表示tick単位には丸めない。
+  if(planned&&hook&&!s.paused){const auto code=hook(user,6,&s);if(code)return code;}
   if(!s.guard&&!s.paused&&hook){const auto code=hook(user,3,&s);if(code)return code;}
   if(hook&&!s.paused){const auto code=hook(user,4,&s);if(code)return code;}
   if(s.intro<24)break; // コンティニューの復帰Fはまとめて更新していても全面暗転のまま返す。
   if(!s.paused){++s.hud_frame;const int steps=stepping||s.battle_mode?1:s.speed_mode+1;
-   for(int i=0;i<steps;++i){++s.frame;if(hook){const auto code=hook(user,0,&s);if(code)return code;}else kbcs_core_battle_screen_economy(&c,&s);}}
+   for(int i=0;i<steps;++i){
+    if(i&&planned&&hook){const auto code=hook(user,6,&s);if(code)return code;}
+    ++s.frame;if(hook){const auto code=hook(user,0,&s);if(code)return code;}else kbcs_core_battle_screen_economy(&c,&s);
+   }
+  }
   // 006d6d04: 経済は論理更新、ボタンの待機は表示更新で一度だけ進める。
   if(s.guard){if(++s.guard>5){s.guard=0;const int target=s.pending_control;s.pending_control=-1;
     if(target==200)toggle_speed(c,s);

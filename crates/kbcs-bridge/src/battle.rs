@@ -550,6 +550,57 @@ struct RawBattle {
 }
 pub type Actors = [[actor::Actor; actor::SLOTS]; 2];
 pub type ProfileSlots = [[i32; actor::SLOTS]; 2];
+/// frameは論理更新の完了回数、slotは0始まりの編成枠。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeployOrder {
+    pub frame: i32,
+    pub slot: i32,
+}
+
+#[repr(C)]
+struct RawDeployEvent {
+    frame: i32,
+    slot: i32,
+    source: i32,
+    kind: i32,
+    count: i32,
+}
+
+#[repr(C)]
+struct RawDeployHistory {
+    events: *const RawDeployEvent,
+    initial_seed: u32,
+    length: i32,
+    truncated: i32,
+    planned: i32,
+    processed: i32,
+    rejected: i32,
+    cheats: i32,
+}
+
+#[derive(Debug, serde::Serialize)]
+pub struct DeployEvent {
+    pub frame: i32,
+    pub slot: i32,
+    pub source: &'static str,
+    pub kind: &'static str,
+    pub count: i32,
+}
+
+#[derive(Debug, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeployHistory {
+    pub initial_seed: u32,
+    pub events: Vec<DeployEvent>,
+    pub truncated: bool,
+    pub planned: i32,
+    pub processed: i32,
+    pub rejected: i32,
+    pub cheats: i32,
+}
+
 pub struct Battle(NonNull<RawBattle>);
 // 個別所有のC++状態。アクセスは&mut self/外側のMutexで直列化し、描画へ生ポインタを保持しない。
 unsafe impl Send for Battle {}
@@ -1044,6 +1095,68 @@ impl Battle {
         }
         out
     }
+    pub fn set_deploy_orders(&mut self, orders: &[DeployOrder]) -> Result<(), u32> {
+        if orders.len() > 4096 {
+            return Err(1);
+        }
+        // C++側が全件を検証し、成功した場合だけ所有コピーを保持する。
+        let code = unsafe {
+            kbcs_core_battle_set_deploy_orders(
+                self.0.as_ptr(),
+                orders.as_ptr(),
+                orders.len() as i32,
+            )
+        };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
+
+    pub fn deploy_history(&self) -> Result<DeployHistory, u32> {
+        let mut raw = std::mem::MaybeUninit::<RawDeployHistory>::uninit();
+        let code = unsafe { kbcs_core_battle_deploy_history(self.0.as_ptr(), raw.as_mut_ptr()) };
+        if code != 0 {
+            return Err(code);
+        }
+        // 成功時は全フィールドが初期化される。借用中のポインタは外部へ返さない。
+        let raw = unsafe { raw.assume_init() };
+        if !(0..=4096).contains(&raw.length) || (raw.length > 0 && raw.events.is_null()) {
+            return Err(1);
+        }
+        let values = if raw.length == 0 {
+            &[][..]
+        } else {
+            // selfの共有借用中は更新・破棄されない。返却前に所有データへ変換する。
+            unsafe { std::slice::from_raw_parts(raw.events, raw.length as usize) }
+        };
+        let mut events = Vec::with_capacity(values.len());
+        for value in values {
+            events.push(DeployEvent {
+                frame: value.frame,
+                slot: value.slot,
+                source: match value.source {
+                    0 => "manual",
+                    1 => "computer",
+                    2 => "plan",
+                    _ => return Err(1),
+                },
+                kind: match value.kind {
+                    0 => "deploy",
+                    1 => "summon",
+                    _ => return Err(1),
+                },
+                count: value.count,
+            });
+        }
+        Ok(DeployHistory {
+            initial_seed: raw.initial_seed,
+            events,
+            truncated: raw.truncated != 0,
+            planned: raw.planned,
+            processed: raw.processed,
+            rejected: raw.rejected,
+            cheats: raw.cheats,
+        })
+    }
+
     pub fn production(&self) -> Result<(production::State, u32), u32> {
         let mut state = production::State::default();
         let mut seed = 0;
@@ -1061,6 +1174,13 @@ impl Drop for Battle {
     }
 }
 unsafe extern "C" {
+    fn kbcs_core_battle_set_deploy_orders(
+        battle: *mut RawBattle,
+        orders: *const DeployOrder,
+        count: i32,
+    ) -> u32;
+    fn kbcs_core_battle_deploy_history(battle: *const RawBattle, out: *mut RawDeployHistory)
+    -> u32;
     fn kbcs_core_battle_equipment(
         orbs: *const Orb,
         grades: *const i32,
