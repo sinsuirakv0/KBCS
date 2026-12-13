@@ -27,7 +27,7 @@ export function startPhoneBattle(id,{snapshot,textures,inspectionAssets},databas
   firstPaint:remote.firstPaint+clockOffset,lastPaint:remote.lastPaint+clockOffset}),{phone:true});
  const restricted=[...controls.querySelectorAll('[data-debug=large],[data-debug=fullscreen],[data-recording],[data-battle-aspect]')];
  for(const node of restricted)node.hidden=true;
- for(const node of controls.querySelectorAll('button'))node.disabled=false;
+ for(const node of controls.querySelectorAll('button:not(#battle-plan-record *)'))node.disabled=false;
  fps.innerHTML=battleFpsLimits.map(value=>'<option value="'+value+'">'+value+' FPS</option>').join('');fps.value=30;
  speed.innerHTML='<option value="0">アイテムに従う</option>'+[.1,.2,.25,.5,.75,...Array.from({length:20},(_,i)=>i+1)].map(value=>'<option value="'+value+'">'+value+'倍</option>').join('');
  cheats.hidden=true;for(const node of cheats.querySelectorAll('input'))node.checked=false;
@@ -52,7 +52,7 @@ export function startPhoneBattle(id,{snapshot,textures,inspectionAssets},databas
  const bindings=new Map(Object.entries(readBattleKeys()).map(([action,code])=>[code,action])),held=new Set();
  window.addEventListener('keydown',event=>{
   const action=bindings.get(event.code);
-  if(!action||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||editableKeyTarget(event.target)||document.querySelector('dialog:modal'))return;
+  if(!action||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||editableKeyTarget(event.target,event.code)||document.querySelector('dialog:modal'))return;
   event.preventDefault();event.stopPropagation();
   if(action.startsWith('camera'))held.add(action);
   send({type:'key',phase:'down',action});

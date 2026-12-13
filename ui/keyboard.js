@@ -26,7 +26,13 @@ export function battleKeyAction(code,keys,state){
  if(action.id==='page')return state.rows===1?{control:4}:null;
  return {target:({wallet:102,cannon:101,options:state.paused?(state.info_mode?308:300):100,speed:200,sniper:205,computer:203})[action.id]};
 }
-export function editableKeyTarget(target){
+export function editableKeyTarget(target,code){
+ // 操作盤でのキーボード操作のみを優先。マウス操作後の盤面復帰や出撃枠ボタンのSpace割当は変えない。
+ if(code&&target?.closest?.('#battle-controls,#battle-details')){
+  if(code==='Tab'||code==='Enter'||target.closest('select'))return true;
+  if(code==='Space'&&target.closest('[role="tab"],input,[data-debug="cheats"],#battle-plan-record'))return true;
+  if(['ArrowLeft','ArrowRight','Home','End'].includes(code)&&target.closest('[role="tab"]'))return true;
+ }
  if(target?.closest?.('textarea,[contenteditable]:not([contenteditable="false"]),dialog[open]'))return true;
  const input=target?.closest?.('input');
  return !!input&&!['button','checkbox','radio','range','reset','submit'].includes(input.type);

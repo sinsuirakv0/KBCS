@@ -34,6 +34,15 @@ assert.equal(editableKeyTarget(focusedInput('checkbox')),false);
 assert.equal(editableKeyTarget(focusedInput('number')),true);
 assert.equal(editableKeyTarget({closest:selector=>selector.includes('select')?{}:null}),false);
 assert.equal(editableKeyTarget({closest:selector=>selector.includes('dialog[open]')?{}:null}),true);
+// 操作盤・詳細タブの矢印をカメラへ渡さず、盤面や出撃枠の従来割り当ては維持する。
+const workbenchFocus=node=>({closest:selector=>selector.split(',').includes(node)||selector.includes('#battle-controls,')?{}:null});
+const tab=workbenchFocus('[role="tab"]');
+for(const code of ['Tab','ArrowLeft','ArrowRight','Home','End','Enter','Space'])assert.equal(editableKeyTarget(tab,code),true);
+assert.equal(editableKeyTarget(tab,'KeyD'),false);
+assert.equal(editableKeyTarget(workbenchFocus('select'),'ArrowDown'),true);
+assert.equal(editableKeyTarget(workbenchFocus('select')),false);
+assert.equal(editableKeyTarget(workbenchFocus('[data-debug="rows"]'),'Space'),false);
+assert.equal(editableKeyTarget(workbenchFocus('input'),'Space'),true);
 const screen=readFileSync(new URL('../battle-screen.js',import.meta.url),'utf8');
 const sortie=readFileSync(new URL('../pages/stage-sortie/index.html',import.meta.url),'utf8');
 assert.match(sortie,/class="sortie-launch-options"><button[^>]*data-recording>録画<\/button><label><input type="checkbox" id="sortie-large-start"/);

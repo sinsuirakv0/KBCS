@@ -1,0 +1,153 @@
+/* キャンバスや入力領域はそのまま。操作盤はサイドバーを引いた中央の実幅に合わせる。 */
+.workspace-battle .battle-viewbar,
+.battle-tools-window main { container: battle-bar / inline-size; }
+.workspace-battle .battle-viewbar .workspace-tab { min-width: 0; padding: 4px 10px; font-weight: 600; }
+.battle-tools-window main { grid-template-columns: minmax(0, 1fr); }
+#battle-controls {
+  min-width: 0;
+  padding: 0;
+  max-height: clamp(110px, calc(42dvh / var(--site-scale, 1)), 244px);
+  overscroll-behavior: contain;
+  background: var(--color-surface);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.battle-tools-window #battle-controls { max-height: none; }
+#battle-controls .battle-actions, .battle-toolbox, .battle-toolbox > [role="tabpanel"], .battle-slots {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+#battle-controls .battle-actions, .battle-toolbox { padding: 4px 8px; }
+#battle-controls .battle-actions { background: var(--color-bg); border-bottom: 1px solid var(--color-border); }
+#battle-controls .battle-actions > * { max-width: 100%; }
+#battle-controls :is(button, select), #battle-details [role="tab"] {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+#battle-controls [data-debug="toggle"] {
+  min-width: 6em;
+  border-color: var(--color-action);
+  background: var(--color-action);
+  color: white;
+  font-weight: 600;
+}
+#battle-controls [data-debug="toggle"]:hover:enabled { border-color: var(--color-text); }
+#battle-controls [data-debug="return"] { margin-inline-start: auto; }
+#battle-controls .battle-aspect { margin: 0; max-width: 100%; }
+#battle-controls .battle-aspect select { width: auto; min-width: 0; padding-inline: 5px; }
+#battle-controls .battle-aspect:has(select[hidden]) { display: none; }
+.battle-frame { min-width: 10ch; padding-inline: 4px; text-align: right; color: var(--color-primary); }
+.battle-frame [data-battle-frame] { font-weight: 700; }
+.battle-toolbox { gap: 4px 12px; }
+.battle-toolbox > [role="tabpanel"] { flex: 1 1 auto; max-width: 100%; }
+.battle-toolbox [role="tablist"], #battle-details [role="tablist"] {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  min-width: 0;
+}
+#battle-controls [role="tab"], #battle-details [role="tab"] {
+  border: 1px solid transparent;
+  border-bottom-width: 2px;
+  background: transparent;
+  color: var(--color-muted);
+}
+:is(#battle-controls, #battle-details) [role="tab"]:hover { border-color: var(--color-border); }
+:is(#battle-controls, #battle-details) [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--color-accent);
+  background: var(--color-control);
+  color: var(--color-text);
+  font-weight: 700;
+}
+:is(#battle-controls, #battle-details, .battle-inspector) :focus-visible { outline-offset: -2px; }
+.battle-slots, .battle-record-unavailable, [data-cheat-state] { color: var(--color-muted); }
+#battle-controls [data-debug="cheats"]::after { content: '▸'; }
+#battle-controls [data-debug="cheats"][aria-expanded="true"]::after { content: '▾'; }
+#battle-cheats { flex-basis: 100%; padding: 4px 0 0; border-bottom: 0; }
+#battle-cheats label { min-height: 26px; white-space: normal; color: var(--color-text); }
+#battle-cheats input { flex-shrink: 0; }
+[data-cheat-count] {
+  min-width: 1.5em;
+  padding-inline: 3px;
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  font-size: 11px;
+  font-weight: 700;
+}
+#battle-tools-record [data-recording]:not([hidden]) + .battle-record-unavailable,
+.phone-surface #battle-plan-setup, #battle-plan-setup:empty, #battle-plan-record:empty { display: none; }
+#battle-plan-record, #battle-plan-setup { min-width: 0; max-width: 100%; overflow-wrap: anywhere; }
+#battle-plan-record { flex: 1 1 auto; }
+
+/* 詳細は列の境界と数値の位置で比較できる表にする。値そのものは既存モニターが更新する。 */
+#battle-details [role="tablist"] { padding-bottom: 4px; }
+#battle-details [role="tabpanel"] { padding-top: 5px; }
+#battle-details .battle-status-line { min-height: 0; color: var(--color-muted); overflow-wrap: anywhere; }
+#battle-details .battle-status-line [role="alert"] { color: var(--color-error); }
+#battle-details .battle-stats {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 194px), 1fr));
+  gap: 0;
+  margin: 2px 0 8px;
+  padding-top: 0;
+  border-block-start: 1px solid var(--color-border);
+  border-inline-start: 1px solid var(--color-border);
+}
+#battle-details .battle-stats output {
+  padding: 4px 7px;
+  border-inline-end: 1px solid var(--color-border);
+  border-block-end: 1px solid var(--color-border);
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+#battle-details .battle-stats :is([data-stat="fps"], [data-stat="average-fps"], [data-stat="progress"]) {
+  background: var(--color-control);
+  font-weight: 600;
+}
+#battle-details .battle-stage-data { grid-template-columns: repeat(auto-fit, minmax(min(100%, 138px), max-content)); }
+#battle-details .battle-stage-data > div { flex-wrap: wrap; overflow-wrap: anywhere; }
+#battle-details .battle-state, #battle-details .battle-constraints { overflow-wrap: anywhere; }
+.battle-inspector .battle-inspector-filter, .battle-inspector .battle-inspector-pages { flex-wrap: wrap; }
+.battle-inspector .battle-inspector-stats, .battle-inspector .battle-inspector-name,
+.battle-inspector .battle-inspector-hp { font-size: 11px; }
+.battle-inspector .battle-inspector-groups > button, .battle-inspector .battle-inspector-pages > button {
+  min-height: 26px;
+  font-size: 11px;
+}
+.battle-inspector .battle-inspector-groups > [aria-pressed="true"] { font-weight: 700; text-decoration: underline; }
+
+@container battle-bar (max-width: 720px) {
+  .workspace-battle .battle-viewbar .workspace-tab { display: none; }
+  .battle-toolbox > [role="tabpanel"] { flex-basis: 100%; }
+  .battle-toolbox [role="tablist"] { flex: 1 1 100%; }
+  #battle-controls [role="tab"] { flex: 1 1 auto; }
+}
+@container battle-bar (max-width: 530px) {
+  #battle-controls .battle-actions, .battle-toolbox { padding: 4px; }
+  #battle-controls :is(button, select) { padding-inline: 5px; }
+  #battle-controls .battle-actions { column-gap: 4px; }
+  #battle-controls [data-debug="toggle"] { min-width: 5.25em; }
+}
+@container battle-bar (max-width: 470px) {
+  .battle-frame { order: -1; margin-inline-end: auto; padding-inline: 1px; text-align: left; }
+  .battle-tools-actors { grid-template-columns: minmax(0, 1fr); }
+}
+@container (max-width: 360px) {
+  #battle-details [role="tab"] { flex: 1 1 auto; padding-inline: 4px; }
+}
+@media (min-height: 580px) {
+  @container battle-bar (min-width: 268px) {
+    #battle-controls { scroll-padding-top: 72px; }
+    #battle-controls .battle-actions { position: sticky; top: 0; z-index: 1; }
+  }
+}
+@media (forced-colors: active) {
+  :is(#battle-controls, #battle-details) [role="tab"][aria-selected="true"] {
+    border-color: Highlight;
+    text-decoration: underline;
+  }
+}

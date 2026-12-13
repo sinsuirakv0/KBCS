@@ -250,7 +250,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   music();
   if(state.request_action===301)window.open('https://kbc-rakv0.pages.dev/information/appli/battlecats/help/index.html','_blank','noopener');
   if(state.request_action===302){if(runtime.result?.mode)returnPending=true;else{stop();onReturn();return;}}
-  for(const button of controls.querySelectorAll('button'))button.disabled=false;
+  for(const button of controls.querySelectorAll('button:not(#battle-plan-record *)'))button.disabled=false;
   controls.querySelector('[data-debug=toggle]').textContent=playbackPaused||state.paused?'再開':'一時停止';
   controls.querySelector('[data-debug=rows]').textContent=state.rows===2?'2段':'1段';
   controls.querySelector('[data-debug=page]').disabled=state.rows===2||finished;
@@ -465,7 +465,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  document.addEventListener('click',restoreBattleFocus);
  document.addEventListener('change',restoreBattleFocus);
  function key(event,remoteAction){
-  if(event.isComposing||event.ctrlKey||event.altKey||event.metaKey||editableKeyTarget(event.target)||document.querySelector('dialog:modal'))return;
+  if(event.isComposing||event.ctrlKey||event.altKey||event.metaKey||editableKeyTarget(event.target,remoteAction?undefined:event.code)||document.querySelector('dialog:modal'))return;
   if(large&&!phone&&event.code==='Escape'){event.preventDefault();event.stopPropagation();if(!event.repeat)display.leave();return;}
   // 2段で切替操作が無効でも、Spaceでフォーカス中の段数ボタンを押さない。
   const bindings=remoteAction?{[remoteAction]:event.code}:keyBindings;

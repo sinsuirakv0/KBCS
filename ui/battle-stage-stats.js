@@ -1,5 +1,7 @@
 export function createBattleStageStats(root,snapshot){
  const clock=root.querySelector('[data-battle-clock]');
+ const frame=root.ownerDocument.querySelector('#battle-controls [data-battle-frame]');
+ let lastFrame;
  const stagePanel=root.querySelector('#battle-detail-stage'),shelf=root.closest('details');
  const actorsInfo=document.createElement('span');actorsInfo.className='battle-actor-info';root.querySelector('.battle-state').append(actorsInfo);
  const resultInfo=document.createElement('output');resultInfo.setAttribute('aria-live','polite');root.querySelector('.battle-state').append(resultInfo);
@@ -13,6 +15,8 @@ export function createBattleStageStats(root,snapshot){
  return {
  update(state,runtime){
   const {result,rules}=runtime,finished=!!result.mode;
+  // 操作盤には論理Fだけを常時表示。非表示の詳細や別時計は更新しない。
+  if(frame&&lastFrame!==state.frame){lastFrame=state.frame;frame.textContent=String(lastFrame);}
   if(!stagePanel.hidden&&(!shelf||shelf.open)){
    const [ownCastle,enemyCastle]=runtime.hud.health.map(([hp,max,unknown])=>unknown?'？':hp.toLocaleString('ja-JP')+' / '+max.toLocaleString('ja-JP'));
    actorsInfo.textContent='味方 '+runtime.units+' / 敵 '+runtime.enemies+'　自城 '+ownCastle+'　敵城 '+enemyCastle+'　所持金 '+Math.trunc(state.money/100).toLocaleString('ja-JP');
@@ -21,6 +25,6 @@ export function createBattleStageStats(root,snapshot){
    clock.textContent=state.frame+'F / '+(state.frame/30).toFixed(2)+'秒';
   }
  },
- stop(){actorsInfo.remove();resultInfo.remove();limitInfo.remove();stageData.replaceChildren();},
+ stop(){if(frame)frame.textContent='—';actorsInfo.remove();resultInfo.remove();limitInfo.remove();stageData.replaceChildren();},
  };
 }
