@@ -25,7 +25,7 @@ function canvasBands(ctx){
   }};
 }
 
-export function createCharacterAnalysis(root,assets,forward){
+export function createCharacterAnalysis(root,assets,forward,selectHit=()=>{}){
   const panel=root.querySelector('#character-canvas');
   panel.replaceChildren();
   mountActionControls(panel,forward===1?'enemy':'unit');
@@ -164,7 +164,7 @@ export function createCharacterAnalysis(root,assets,forward){
           button.style.left=(hit.frame/Math.max(1,data.cycle-1))*100+'%';
           button.setAttribute('aria-label',title+'へ移動');button.title=title;
         }
-        button.addEventListener('click',()=>seek(hit.frame));
+        button.addEventListener('click',()=>{seek(hit.frame);selectHit(i);});
         parent.append(button);
       }
     });

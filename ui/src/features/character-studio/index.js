@@ -4,11 +4,12 @@ import {attackDetails} from '../units/sheet.js';
 import {mountAssetStudio,validateAssetTexts} from '../asset-studio/index.js';
 import {createCharacter,validateCharacter,analyzeCharacter,fields,hitFields,sideName} from './model.js';
 import {createCharacterAnalysis} from './analysis.js';
+import {mountCatalogSource} from './catalog-source.js';
 
 const byId=id=>document.getElementById('character-'+id);
 const form=byId('editor'),field=key=>form.elements.namedItem(key);
 const tabs=[...document.querySelectorAll('.character-tabs [role=tab]')];
-const rows=byId('hits'),useLength=byId('use-length');
+const rows=byId('hits'),hitIndex=byId('hit-index'),useLength=byId('use-length');
 let side,analysis,lastValid,assetTexts,assetTimer;
 
 function status(message,error=false){
@@ -25,7 +26,9 @@ function updateLength(){
 
 const assets=mountAssetStudio(byId('asset-editor'),{
   onStatus:status,
-  onChange:value=>{
+  canExport:type=>!catalog.metadata().catalogSource?.types.includes(type),
+  onChange:(value,meta)=>{
+    catalog.changed(meta);
     assetTexts=value;
     files.dirty();
     clearTimeout(assetTimer);
@@ -34,6 +37,7 @@ const assets=mountAssetStudio(byId('asset-editor'),{
   },
 });
 assets.setVisible(false);
+const catalog=mountCatalogSource(document.querySelector('[data-catalog-source]'),{assets,onStatus:status});
 const validate=value=>validateCharacter(value,validateAssetTexts);
 const files=mountStudioFiles(byId('files'),{
   kind:'character',read,write:load,validate,onStatus:status,onNew:reset,
@@ -76,18 +80,35 @@ function numberInput(name,value,[label,min,max],prefix=''){
   return input;
 }
 
+function selectHit(index){
+  if(!rows.children[index])return;
+  hitIndex.selectedIndex=index;
+  Array.from(rows.children).forEach((row,i)=>row.hidden=i!==index);
+}
+// 右欄に選択中の段だけを出す。非表示の段も同じフォーム内に残して入力値を保つ。
+hitIndex.addEventListener('input',event=>{
+  event.stopPropagation();
+  selectHit(hitIndex.selectedIndex);
+});
 function appendHit(hit){
-  const i=rows.children.length,row=rows.insertRow(),th=document.createElement('th');
-  th.scope='row';th.textContent=i+1;row.append(th);
+  const i=rows.children.length,row=document.createElement('fieldset');
+  const title='第'+(i+1)+'段';
+  row.setAttribute('aria-label',title+'の攻撃設定');
+  hitIndex.add(new Option(title,String(i)));
   for(const [key,spec] of Object.entries(hitFields)){
-    row.insertCell().append(numberInput('attacks.'+i+'.'+key,hit[key],spec,(i+1)+'段目の'));
+    const label=document.createElement('label');
+    label.append(spec[0],numberInput('attacks.'+i+'.'+key,hit[key],spec,(i+1)+'段目の'));
+    row.append(label);
   }
+  rows.append(row);
+  selectHit(i);
 }
 
 function reset(){
   clearTimeout(assetTimer);assetTimer=undefined;
   analysis?.dispose();analysis=undefined;
   side=lastValid=assetTexts=undefined;
+  catalog.reset();
   assets.setVisible(false);assets.setValue(null);
   byId('kind').hidden=true;
   byId('start').hidden=false;
@@ -113,15 +134,17 @@ function load(draft){
     label.append(spec[0],numberInput(key,draft[key],spec));
     byId(key==='intervalRaw'||key==='animationLength'?'timing':'numbers').append(label);
   }
-  rows.replaceChildren();
+  rows.replaceChildren();hitIndex.replaceChildren();
   draft.attacks.forEach(appendHit);
+  selectHit(0);
   assetTexts=draft.assets;
   assets.setValue(assetTexts);
+  catalog.reset(draft.catalogSource,assetTexts);
   byId('distance').value=draft.range;
-  analysis=createCharacterAnalysis(byId('analysis'),assets,side==='enemy'?1:-1);
+  analysis=createCharacterAnalysis(byId('analysis'),assets,side==='enemy'?1:-1,selectHit);
   showTab(tabs[0]);
   refresh();
-  if(matchMedia('(pointer:fine)').matches){
+  if(matchMedia('(pointer:fine)').matches&&field('name').getClientRects().length){
     field('name').focus({preventScroll:true});
     field('name').select();
   }else tabs[0].focus({preventScroll:true});
@@ -131,7 +154,7 @@ function read(){
   if(!side)throw new Error('味方または敵を選んでください。');
   const value={
     side,name:field('name').value,description:field('description').value,
-    area:field('area').value==='area',assets:assetTexts,
+    area:field('area').value==='area',assets:assetTexts,...catalog.metadata(),
     attacks:Array.from(rows.children,(_,i)=>Object.fromEntries(Object.keys(hitFields)
       .map(key=>[key,field('attacks.'+i+'.'+key).valueAsNumber]))),
   };
@@ -179,7 +202,10 @@ function refresh(){
   let draft;
   try{draft=validate(read());}
   catch(error){
-    if(error.field)field(error.field)?.setAttribute('aria-invalid','true');
+    if(error.field){
+      field(error.field)?.setAttribute('aria-invalid','true');
+      if(error.field.startsWith('attacks.'))selectHit(Number(error.field.split('.')[1]));
+    }
     byId('validation').textContent=error.message+(lastValid?' 直前の有効な設定を表示しています。':'');
     return;
   }
@@ -190,6 +216,7 @@ function refresh(){
 }
 
 function change(){
+  catalog.cancel();
   files.dirty();
   status('');
   refresh();
@@ -218,7 +245,8 @@ byId('add').addEventListener('click',()=>{
 });
 byId('remove').addEventListener('click',()=>{
   if(rows.children.length<=1)return;
-  rows.lastElementChild.remove();
+  rows.lastElementChild.remove();hitIndex.remove(hitIndex.length-1);
+  selectHit(Math.max(0,hitIndex.selectedIndex));
   change();
 });
 useLength.addEventListener('click',()=>{

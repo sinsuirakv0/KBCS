@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/src/shared/ui/studio.css">
   <link rel="stylesheet" href="/studio-pack.css">
   <script type="module" src="/src/app/main.js"></script>
+  <script type="module" src="/src/shared/ui/studio-workspace.js"></script>
   <script type="module" src="/studio-pack.js"></script>
 </head>
 <body data-page="studio-pack">
@@ -33,7 +34,7 @@
         <section class="table-section" aria-labelledby="pack-catalog-title">
           <h2 id="pack-catalog-title">端末に保存した作品 <span id="pack-hits"></span></h2>
           <div class="table-section-body">
-            <div class="studio-toolbar pack-filters">
+            <div class="studio-toolbar pack-filters" data-studio-move="left">
               <label>種類
                 <select id="pack-type">
                   <option value="">すべて</option>
@@ -45,7 +46,7 @@
               </label>
               <label>作品名 <input type="search" id="pack-query" maxlength="120"></label>
             </div>
-            <div id="pack-list" class="studio-scroll">
+            <div id="pack-list" class="studio-scroll" role="region" aria-label="端末に保存した作品の一覧">
               <table class="data-sheet" aria-label="書き出す作品を選択">
                 <colgroup><col><col class="pack-type"><col class="pack-date"></colgroup>
                 <thead><tr><th scope="col">作品名</th><th scope="col">種類</th><th scope="col">保存日時</th></tr></thead>
@@ -56,7 +57,7 @@
             <div id="pack-no-match" class="studio-toolbar" hidden>
               <span>該当する作品がありません。</span><button type="button" id="pack-reset">絞り込みを解除</button>
             </div>
-            <div class="studio-toolbar pack-totals">
+            <div class="studio-toolbar pack-totals" data-studio-move="right">
               <strong id="pack-count" role="status">選択中 0件</strong>
               <button type="button" id="pack-clear" disabled>選択を解除</button>
             </div>
@@ -73,11 +74,11 @@
               <button type="button" id="pack-add">必要な敵を選択</button>
             </div>
             <p id="pack-error" class="studio-status" data-error="true" role="status"></p>
-            <div class="studio-toolbar pack-totals">
+            <div class="studio-toolbar pack-totals" data-studio-move="right">
               <span><b id="pack-name"></b> <span id="pack-size"></span></span>
               <button type="button" class="is-primary" id="pack-export" disabled>.kbczip を書き出す</button>
             </div>
-            <p class="studio-note" id="pack-limit"></p>
+            <p class="studio-note" id="pack-limit" data-studio-move="right"></p>
           </div>
         </section>
       </div>

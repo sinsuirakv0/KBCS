@@ -11,8 +11,10 @@ export function transferData(kind,data){
 }
 
 export function referenceLabel(source){
-  return source.region.toUpperCase()+' '+source.version+' ／ '+(source.kind==='unit'?'味方':'敵')+
-    ' ID '+source.id+(source.kind==='unit'?'・第'+(source.form+1)+'形態':'')+' ／ '+
+  const motion=source.motion==='static'?'静止画':'動き '+source.motion;
+  return source.region.toUpperCase()+' '+source.version+'（'+source.revision.slice(0,7)+'） ／ '+
+    (source.kind==='unit'?'味方':'敵')+' ID '+source.id+(source.kind==='unit'?'・第'+(source.form+1)+'形態':'')+
+    '・'+motion+' ／ '+
     source.types.map(type=>type==='png'?'PNG':'.'+type).join('・');
 }
 

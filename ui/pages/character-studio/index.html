@@ -7,9 +7,10 @@
 <title>キャラ作成 | KBCS</title>
 <link rel="icon" href="/images/kbc-logo.png">
 <link rel="stylesheet" href="/src/shared/ui/site.css">
-<link rel="stylesheet" href="/src/shared/ui/studio.css">
 <link rel="stylesheet" href="/native.css">
+<link rel="stylesheet" href="/src/shared/ui/studio.css">
 <script type="module" src="/src/app/main.js"></script>
+<script type="module" src="/src/shared/ui/studio-workspace.js"></script>
 <link rel="stylesheet" href="/src/features/motion/unit-action-preview.css">
 <link rel="stylesheet" href="/src/features/character-studio/style.css">
 <script type="module" src="/src/features/character-studio/index.js"></script>
@@ -42,13 +43,37 @@
 <button type="button" class="site-settings-trigger" data-site-settings>設定</button>
 </header>
 <main id="main" class="page-main studio-page">
-  <header class="studio-toolbar">
+  <header class="studio-toolbar studio-title">
     <h1>キャラ作成</h1>
     <span id="character-kind" class="character-badge" hidden></span>
-    <a href="/pages/studio-pack/">作品パック</a>
-    <span class="studio-note">公式データは変更しません。保存先はこの端末です。</span>
+    <span data-studio-file-state></span>
+    <button type="button" data-studio-open="left" aria-controls="workspace-left">下書き・保存</button>
+    <button type="button" data-studio-open="right" data-character-edit aria-controls="workspace-right">設定を編集</button>
   </header>
-  <div id="character-files"></div>
+  <div id="character-files" data-studio-panel="left"></div>
+  <div data-studio-panel="left" data-character-assets>
+    <h3 class="workspace-section-heading">素材の選択</h3>
+    <div data-catalog-source></div>
+    <div data-studio-assets="left"></div>
+  </div>
+  <div data-studio-panel="right" data-character-start>
+    <h3 class="workspace-section-heading">素材から始める</h3>
+    <nav class="workspace-outline" aria-label="素材の使い方">
+      <a href="/pages/studio-guide/#quickstart" data-studio-guide>最初のキャラを作る</a>
+      <a href="/pages/studio-guide/#easy" data-studio-guide>かんたん編集の使い方</a>
+      <a href="/pages/studio-guide/#catalog" data-studio-guide>既存の素材を読み込む</a>
+    </nav>
+  </div>
+  <div data-studio-panel="right" data-character-assets>
+    <div data-studio-assets="right"></div>
+    <div id="studio-asset-help" hidden>
+      <h3 class="workspace-section-heading">素材の確認</h3>
+      <div class="studio-toolbar">
+        <button id="studio-fix-asset" type="button">元テキストを確認</button>
+        <a href="/pages/studio-guide/#errors" data-studio-guide>エラーの対処</a>
+      </div>
+    </div>
+  </div>
   <p class="studio-status" id="character-status" role="status"></p>
   <section class="studio-panel" id="character-start">
     <h2 class="studio-heading">作成するキャラを選択</h2>
@@ -56,7 +81,7 @@
       <button type="button" data-side="ally"><strong>味方キャラ</strong><span>生産コスト・再生産を設定</span></button>
       <button type="button" data-side="enemy"><strong>敵キャラ</strong><span>倒したときのドロップ金額を設定</span></button>
     </div>
-    <p class="studio-note">保存したキャラは「開く」、ほかの端末から移すときは「JSON読込」で再開できます。</p>
+    <p class="studio-note">保存済みのキャラは「作品・素材」の下書きから開けます。公式データは変更しません。</p>
   </section>
   <div id="character-workbench" hidden>
     <div class="character-switch">
@@ -65,11 +90,14 @@
         <button id="tab-analysis" type="button" role="tab" aria-controls="character-analysis" aria-selected="false" tabindex="-1">キャラ解析</button>
         <button id="tab-assets" type="button" role="tab" aria-controls="character-assets" aria-selected="false" tabindex="-1">素材編集</button>
       </div>
+      <button type="button" data-catalog-open aria-controls="workspace-left">既存素材を選ぶ</button>
+      <button type="button" data-studio-open="left" data-character-assets aria-controls="workspace-left">部位を選ぶ</button>
       <span id="character-readout"></span>
     </div>
     <p class="studio-status" id="character-validation" data-error="true" role="alert"></p>
-    <div id="character-layout" class="studio-grid">
-      <form class="studio-panel" id="character-editor" novalidate>
+    <button type="button" data-studio-fix hidden>入力箇所を修正</button>
+    <div id="character-layout">
+      <form class="studio-panel" id="character-editor" data-studio-panel="right" data-character-stats novalidate>
         <h2 class="studio-heading">基本設定</h2>
         <div class="character-fields">
           <label class="character-wide">キャラ名<input name="name" maxlength="80" required autocomplete="off"></label>
@@ -82,12 +110,8 @@
           <button id="character-add" type="button">＋ 段を追加</button>
           <button id="character-remove" type="button">最終段を削除</button>
         </div>
-        <div class="studio-scroll" role="region" aria-label="攻撃設定の表" tabindex="0">
-          <table class="character-sheet character-hits">
-            <thead><tr><th scope="col">段</th><th scope="col">発生 (F)</th><th scope="col">攻撃力</th><th scope="col">始点</th><th scope="col">終点</th></tr></thead>
-            <tbody id="character-hits"></tbody>
-          </table>
-        </div>
+        <label class="character-hit-select">編集する段<select id="character-hit-index"></select></label>
+        <div class="character-hits" id="character-hits"></div>
         <p class="studio-note">発生は0Fから。前方を正、後方を負として各段の攻撃範囲を指定します。感知射程とは別です。</p>
         <label class="field">説明<textarea name="description" rows="2" maxlength="500" placeholder="特徴や調整メモ"></textarea></label>
       </form>
@@ -117,6 +141,7 @@
     <section id="character-assets" role="tabpanel" aria-labelledby="tab-assets" hidden>
       <div class="studio-toolbar character-subhead">
         <h2>攻撃モーション素材</h2>
+        <a href="/pages/studio-guide/#quickstart" data-studio-guide>素材の作り方</a>
         <span id="character-asset-length"></span>
         <button id="character-use-length" type="button" disabled>モーション長に反映</button>
       </div>

@@ -67,6 +67,9 @@ function preview(){
   try{stage=validateStage(draft);}
   catch(problem){
     error.textContent=problem.message;
+    // 非選択の行であっても、修正操作から検査対象を開けるようにする。
+    error.dataset.row=problem.row??'';
+    error.dataset.field=problem.field??'';
     error.hidden=false;
     sheet.replaceChildren();
     if(problem.field&&(problem.row==null||problem.row===index)){

@@ -29,7 +29,6 @@
   color:white;
   font-weight:700;
 }
-#character-layout { grid-template-columns:minmax(0,clamp(22rem,46%,28rem)) minmax(0,1fr); }
 #character-editor,#character-stats,#character-analysis { min-width:0; overflow-wrap:anywhere; }
 #character-editor [aria-invalid=true] { border-color:var(--color-error); outline:1px solid var(--color-error); }
 #character-editor textarea { resize:vertical; }
@@ -63,10 +62,13 @@
 .character-sheet td { text-align:right; }
 #character-summary .character-long { text-align:left; white-space:pre-wrap; }
 .character-sheet .unit-hit-details { padding-inline-start:1.6em; margin:0; white-space:normal; }
-.character-hits { min-width:21.5rem; margin:0; }
-.character-hits th:first-child { width:2.4em; }
-.character-hits td { padding:2px; }
-.character-hits input { border-radius:0; }
+.character-hits fieldset { min-width:0; margin:0; border:0; padding:0; }
+.character-hits fieldset[hidden] { display:none; }
+.character-hits label,.character-hit-select {
+  display:grid; grid-template-columns:minmax(5.8em,auto) minmax(0,1fr);
+  align-items:center; min-width:0; gap:4px; margin-block:3px;
+}
+.character-hits input,.character-hit-select select { width:100%; min-width:0; border-radius:0; }
 #character-summary { max-width:42rem; }
 #character-summary h3 { margin-block:8px 4px; color:var(--color-primary); }
 #character-summary .character-important { color:var(--color-primary); font-weight:bold; }
@@ -89,12 +91,49 @@
   .character-tabs { margin:0; }
   #character-readout { display:block; overflow-wrap:anywhere; color:var(--color-primary); margin-top:3px; }
   #character-workbench :is(input,button,textarea,select) { scroll-margin-block-start:6rem; }
-  #character-layout { grid-template-columns:minmax(0,1fr); }
-  #character-analysis:not([hidden]) { grid-row:1; }
   #character-summary { max-width:none; }
 }
 @container character-studio (max-width:440px) {
   .character-tabs button,.character-subhead button { padding-inline:5px; }
   #character-editor,#character-stats,#character-analysis { padding:5px; }
   #character-summary .character-values table:nth-child(2) { margin-inline-start:0; margin-top:-7px; }
+}
+
+/* 入力は右欄に集め、中央に早見表または解析を一つだけ置く。 */
+.workspace-studio #character-editor { border:0; padding:0; }
+.workspace-studio .character-fields { grid-template-columns:minmax(0,1fr); }
+.workspace-studio .character-fields label,
+.workspace-studio #character-editor .character-hits label,
+.workspace-studio #character-editor .character-hit-select {
+  grid-template-columns:minmax(0,6.5em) minmax(0,1fr); line-height:1.4;
+}
+.workspace-studio .character-fields :is(select,input),
+.workspace-studio #character-editor .character-hits input { padding-inline:4px; text-align:start; }
+.workspace-studio #character-editor .character-subhead h2 { flex-basis:100%; font-size:.875rem; }
+.workspace-studio #character-editor .character-subhead button { flex:1; }
+.workspace-studio #character-editor .field { gap:2px; }
+.workspace-studio .character-switch { display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; margin-block-end:8px; }
+.workspace-studio .character-tabs { margin:0; }
+.workspace-studio .character-tabs button { min-height:30px; }
+.workspace-studio #character-start,.workspace-studio #character-stats { max-inline-size:44rem; margin-inline:auto; }
+.workspace-studio #character-analysis { max-inline-size:60rem; margin-inline:auto; }
+.workspace-studio #character-summary { max-width:none; font-size:.8125rem; }
+.workspace-studio #character-summary .character-sheet :is(th,td) { text-align:start; }
+.workspace-studio #character-summary .character-values th { inline-size:7.2em; }
+.workspace-studio #character-readout { display:block; color:var(--color-primary); margin-inline-start:auto; }
+@container character-studio (max-width:580px) {
+  .workspace-studio .character-switch { position:static; }
+  .workspace-studio #character-readout { margin:0; flex-basis:100%; }
+}
+@container character-studio (max-width:440px) {
+  .workspace-studio #character-summary .character-values { grid-template-columns:minmax(0,1fr); }
+  .workspace-studio #character-summary .character-values table:nth-child(2) { margin-inline:0; margin-block-start:-7px; }
+}
+@container character-studio (max-width:220px) {
+  .workspace-studio #character-summary .character-values th { inline-size:42%; }
+}
+@container studio-side (max-width:190px) {
+  .workspace-studio .character-fields label,
+  .workspace-studio #character-editor .character-hits label,
+  .workspace-studio #character-editor .character-hit-select { grid-template-columns:minmax(0,1fr); }
 }

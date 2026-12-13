@@ -51,3 +51,22 @@
   .scenario .studio-toolbar button { padding-inline:6px; }
   #scenario-row-title { flex-basis:100%; }
 }
+
+/* 出現表は中央で幅を確保し、左右の項目は値と1組ずつ並べる。 */
+.workspace-studio .workspace-panel .scenario-fields { grid-template-columns:minmax(0,1fr); }
+.workspace-studio .workspace-panel .scenario-fields label { grid-template-columns:minmax(0,1fr) minmax(6em,1fr); }
+.workspace-studio .workspace-panel .scenario-fields :is(input,select) { font-size:.8125rem; }
+.workspace-studio .workspace-panel .scenario-fields [aria-invalid=true] { outline:2px solid var(--color-error); outline-offset:-2px; }
+.workspace-studio #scenario-selected .studio-toolbar { margin-bottom:8px; }
+.workspace-studio #scenario-selected .studio-toolbar > :is(button,#scenario-source) { flex:1 1 auto; }
+.workspace-studio #scenario-row-title { flex-basis:100%; font-size:.875rem; }
+.workspace-studio #scenario-list { scroll-padding-block-start:2rem; }
+.workspace-studio #scenario-list [aria-pressed=true] {
+  color:var(--color-primary); border-inline-start:3px solid currentColor; font-weight:700;
+}
+@container studio-side (max-width:190px) {
+  .workspace-studio .workspace-panel .scenario-fields label { grid-template-columns:minmax(0,1fr); }
+  .workspace-studio .workspace-panel .scenario-fields :is(input:not([type=checkbox]),select) {
+    border-inline-start:0; border-block-start:var(--table-line);
+  }
+}

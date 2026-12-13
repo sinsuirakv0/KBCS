@@ -19,20 +19,22 @@ export function initializeWorkspace(){
   navigation.querySelector('[data-page-back]').addEventListener('click',()=>history.back());
   navigation.querySelector('[data-page-forward]').addEventListener('click',()=>history.forward());
   navigation.querySelector('[data-page-reload]').addEventListener('click',()=>location.reload());
-  const page=location.pathname.split('/').filter(Boolean).at(-1)||'home';
-  const studioPages=['character-studio','stage-studio','studio-pack'];
+  const page=location.pathname.replace(/\/index\.html$/,'').split('/').filter(Boolean).at(-1)||'home';
+  const studioPages=['character-studio','stage-studio','studio-pack','studio-guide'];
   const studio=studioPages.includes(page);
   const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
   shell.classList.add('workspace');
-  const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780);
+  const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780)||(studio&&shell.clientWidth<900);
   const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
-  const titles={'character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
+  const titles={'character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','studio-guide':'素材ガイド','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
   const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'KBCS';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
   const boundedWidth=(value,fallback)=>Math.max(200,Math.min(440,Number(value)||fallback));
   const state={left:saved.left!==false,right:saved.right!==false,leftWidth:boundedWidth(saved.leftWidth,272),rightWidth:boundedWidth(saved.rightWidth,236)};
-  if(compactLayout()&&state.left&&state.right)state.right=false;
+  if(!studio&&compactLayout()&&state.left&&state.right)state.right=false;
+  // 作成画面の一時ドロワーは、左右の保存幅・通常表示の開閉設定を変えない。
+  let drawer=null,returnTarget;
   const store=()=>{try{localStorage.setItem('kbcs:workspace',JSON.stringify(state));}catch{}};
   const body=create('div','workspace-body');body.id='workspace-body';
   body.classList.toggle('workspace-centered-detail',centeredDetail);
@@ -63,25 +65,66 @@ export function initializeWorkspace(){
     const button=create('button','workspace-toggle',icon(side));button.type='button';button.dataset.workspaceToggle=side;
     button.setAttribute('aria-controls',side==='bottom'?'workspace-information':'workspace-'+side);
     controls.append(button);
-    button.addEventListener('click',()=>{if(side==='bottom'){bottom.open=!bottom.open;}else{state[side]=!state[side];if(compactLayout()&&state[side])state[side==='left'?'right':'left']=false;store();}apply();});
+    button.addEventListener('click',()=>{
+      if(side==='bottom')bottom.open=!bottom.open;
+      else if(studio&&compactLayout()){
+        drawer=drawer===side?null:side;
+        if(drawer&&!body.querySelector('.workspace-panel:focus-within'))returnTarget=document.activeElement;
+        apply();
+        if(drawer)element('workspace-'+side).querySelector('.workspace-close').focus();
+        else (returnTarget?.getClientRects().length?returnTarget:button).focus();
+        return;
+      }else{
+        state[side]=!state[side];
+        if(compactLayout()&&state[side])state[side==='left'?'right':'left']=false;
+        if(studio&&!state[side])button.focus();
+        store();
+      }
+      apply();
+    });
   }
   information.id='workspace-information';header.append(controls);
   const settingsGroup=create('div','workspace-settings');right.content.append(settingsGroup);
 
   // 要素は複製せず移動し、元WebのIDと状態をそのまま利用する。
   if(studio){
-    left.panel.querySelector('h2').textContent='作成ツール';
+    body.classList.add('workspace-studio');
+    const headings={
+      'character-studio':['作品・素材','設定・編集'],'stage-studio':['作品・基本設定','出現行の編集'],
+      'studio-pack':['作品の絞り込み','書き出し'],'studio-guide':['作成ツール','ガイドの目次'],
+    }[page];
+    for(const [index,side] of ['left','right'].entries()){
+      const target=side==='left'?left:right;
+      target.panel.querySelector('h2').textContent=headings[index];
+      edges[side].firstChild.textContent=headings[index];
+      edges[side].setAttribute('aria-label',headings[index]+'を開く');
+      for(const node of main.querySelectorAll('[data-studio-panel="'+side+'"]'))target.content.append(node);
+    }
+    move('#studio-guide-outline',right.content);
+    if(page!=='studio-guide')left.content.append(sectionHeading('作成ツール'));
     const links=create('nav','workspace-outline');
     links.setAttribute('aria-label','作成ツール');
     for(const name of studioPages){
       const link=document.createElement('a');link.href='/pages/'+name+'/';link.textContent=titles[name];
       if(page===name)link.setAttribute('aria-current','page');
+      else if(name==='studio-guide')link.dataset.studioGuide='';
       links.append(link);
     }
     left.content.append(links);
-    right.panel.querySelector('h2').textContent='保存について';
-    right.content.append(create('p','','作成したデータはこの端末に保存されます。1件ずつ移すにはJSON書出、複数の作品や敵とステージをまとめるには「作品パック」を使います。'));
-    right.content.append(create('p','','元のゲームデータや編成は変更されません。'));
+    // 入力欄を覆ったままにしない。ダイアログ内のEscはそのダイアログが扱う。
+    body.addEventListener('keydown',event=>{
+      if(!drawer||event.defaultPrevented||event.isComposing||event.key!=='Escape'||event.target.closest('dialog'))return;
+      event.preventDefault();element('workspace-'+drawer).querySelector('.workspace-close').click();
+    });
+    const leavePanel=event=>{
+      if(!drawer||event.target.closest('.workspace-panel,dialog,.workspace-edge,.workspace-controls'))return;
+      drawer=null;apply();
+    };
+    document.addEventListener('focusin',leavePanel);
+    document.addEventListener('pointerdown',leavePanel);
+    right.content.addEventListener('click',event=>{
+      if(drawer&&event.target.closest('#studio-guide-outline a[href^="#"]')){drawer=null;apply();}
+    });
   }else if(page==='settings'){
     left.panel.querySelector('h2').textContent='設定';move('#settings-navigation',left.content);
     right.panel.querySelector('h2').textContent='状態';move('#settings-context',right.content);
@@ -179,15 +222,15 @@ export function initializeWorkspace(){
   const displayButton=create('button','workspace-display-settings','表示設定');displayButton.type='button';displayButton.addEventListener('click',()=>openSiteSettings());right.content.append(displayButton);
   const available={left:true,right:true};
 
-  let wasCompact=false;
   function apply(){
     const compact=compactLayout();
-    if(studio&&compact&&!wasCompact)state.left=state.right=false;
-    wasCompact=compact;
+    if(!compact)drawer=null;
     body.classList.toggle('workspace-compact',compact);
-    const maximum=centeredDetail&&!compact?detailPanelLimit():440;
+    const maximum=!compact&&(centeredDetail||studio)?detailPanelLimit():440;
     for(const [side,panel] of [['left',left.panel],['right',right.panel]]){
-      const shown=available[side]&&state[side];panel.hidden=!shown;
+      const shown=available[side]&&(studio&&compact?drawer===side:state[side]);
+      if(studio&&!shown&&panel.contains(document.activeElement))controls.querySelector('[data-workspace-toggle="'+side+'"]').focus();
+      panel.hidden=!shown;
       edges[side].hidden=shown||!available[side];
       const width=Math.min(state[side+'Width'],maximum);
       shell.style.setProperty('--workspace-'+side,shown?width+'px':available[side]?'24px':'0px');
@@ -195,7 +238,7 @@ export function initializeWorkspace(){
       const separator=separators[side==='left'?0:1];separator.hidden=!shown;
       separator.setAttribute('aria-valuemin','200');separator.setAttribute('aria-valuemax',String(maximum));separator.setAttribute('aria-valuenow',String(width));
       const button=controls.querySelector('[data-workspace-toggle="'+side+'"]');button.disabled=!available[side];button.setAttribute('aria-expanded',String(shown));
-      button.title=(side==='left'?'左パネル':'右パネル')+'を'+(shown?'閉じる':'開く');button.setAttribute('aria-label',button.title);
+      button.title=(studio?panel.getAttribute('aria-label'):side==='left'?'左パネル':'右パネル')+'を'+(shown?'閉じる':'開く');button.setAttribute('aria-label',button.title);
     }
     const button=controls.querySelector('[data-workspace-toggle="bottom"]');button.setAttribute('aria-expanded',String(bottom.open));button.title='情報パネルを'+(bottom.open?'閉じる':'開く');button.setAttribute('aria-label',button.title);
   }
@@ -204,10 +247,10 @@ export function initializeWorkspace(){
   for(const separator of separators){
     const side=separator.classList.contains('workspace-separator-left')?'left':'right';
     const panel=side==='left'?left.panel:right.panel;
-    const displayedWidth=()=>centeredDetail?panel.offsetWidth:state[side+'Width'];
+    const displayedWidth=()=>centeredDetail||studio?panel.offsetWidth:state[side+'Width'];
     const resize=width=>{
       const other=side==='left'?'right':'left';
-      const maximum=centeredDetail?detailPanelLimit():body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
+      const maximum=centeredDetail||studio?detailPanelLimit():body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
       state[side+'Width']=Math.round(Math.max(200,Math.min(440,maximum,width)));apply();
     };
     separator.addEventListener('pointerdown',event=>{

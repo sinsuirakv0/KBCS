@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="/src/shared/ui/studio.css">
   <link rel="stylesheet" href="/src/features/stage-studio/style.css">
   <script type="module" src="/src/app/main.js"></script>
+  <script type="module" src="/src/shared/ui/studio-workspace.js"></script>
   <script type="module" src="/src/features/stage-studio/index.js"></script>
 </head>
 <body data-page="stage-studio">
@@ -23,15 +24,17 @@
   </header>
   <main id="main" class="page-main studio-page">
     <div class="scenario">
-      <div class="studio-toolbar">
+      <div class="studio-toolbar studio-title">
         <h1>ステージ作成</h1>
-        <a href="/pages/studio-pack/">作品パック</a>
+        <span data-studio-file-state></span>
+        <button type="button" data-studio-open="left" aria-controls="workspace-left">基本設定・保存</button>
+        <button type="button" data-studio-open="right" data-scenario-edit aria-controls="workspace-right">出現行の編集</button>
         <button id="scenario-view" type="button" aria-controls="scenario-editor" aria-expanded="true">プレビューのみ</button>
       </div>
-      <div id="scenario-files"></div>
+      <div id="scenario-files" data-studio-panel="left"></div>
       <p id="scenario-status" class="studio-status" role="status"></p>
       <div id="scenario-editor">
-        <section class="studio-panel">
+        <section data-studio-panel="left" data-scenario-edit>
           <h2 class="studio-heading">基本設定</h2>
           <div class="scenario-fields" id="scenario-basic"></div>
           <details id="scenario-rules">
@@ -53,7 +56,7 @@
               <tbody id="scenario-rows"></tbody>
             </table>
           </div>
-          <div id="scenario-selected">
+          <div id="scenario-selected" data-studio-panel="right" data-scenario-edit>
             <div class="studio-toolbar">
               <strong id="scenario-row-title"></strong>
               <button type="button" id="scenario-up">上へ</button>
@@ -72,7 +75,12 @@
         </section>
         <p class="studio-note">入力時間はフレーム数です（30F＝1秒）。この画面は独自のステージ設計用で、公式DBを変更しません。</p>
       </div>
+      <div data-studio-panel="right">
+        <p class="studio-note" data-scenario-empty>「行を追加」で最初の敵を設定できます。</p>
+        <button type="button" data-scenario-return>出現行の編集に戻る</button>
+      </div>
       <p id="scenario-error" role="alert" hidden></p>
+      <button type="button" data-studio-fix hidden>入力箇所を修正</button>
       <section id="scenario-preview">
         <div class="studio-toolbar">
           <h2 class="studio-heading">ステージ詳細プレビュー</h2>

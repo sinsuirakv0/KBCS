@@ -1288,7 +1288,11 @@ impl Service {
             let bytes = input.read(&database, &self.root, &self.region)?;
             return Ok(Reply {
                 status: if bytes.is_some() { 200 } else { 404 },
-                mime: if input.is_image() { "image/png" } else { "text/plain; charset=utf-8" },
+                mime: if input.is_image() {
+                    "image/png"
+                } else {
+                    "text/plain; charset=utf-8"
+                },
                 bytes: bytes.unwrap_or_default(),
             });
         }

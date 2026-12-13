@@ -110,38 +110,64 @@ export function createStudioStore(kind,storage){
 export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=()=>{}}){
   const store=createStudioStore(kind);
   root.classList.add('studio-files');
-  root.innerHTML=`<div class="studio-toolbar">
+  root.innerHTML=`<div class="studio-toolbar studio-file-main">
     <button type="button" data-file-action="new">新規</button>
     <button type="button" class="is-primary" data-file-action="save">保存</button>
     <button type="button" data-file-action="copy" title="別データとして保存">別名保存</button>
-    <label>端末内 <select data-studio-list></select></label>
+  </div>
+  <label class="studio-file-list">端末の下書き
+    <select data-studio-list size="4"></select>
+  </label>
+  <p class="studio-note" data-studio-chosen></p>
+  <div class="studio-toolbar">
     <button type="button" data-file-action="open">開く</button>
     <button type="button" data-file-action="remove">削除</button>
+  </div>
+  <div class="studio-toolbar">
     <button type="button" data-file-action="import">JSON読込</button>
     <button type="button" data-file-action="export">JSON書出</button>
     <input type="file" accept=".json,application/json" hidden data-studio-import>
   </div><output class="studio-file-state" aria-live="polite"></output>`;
   const select=root.querySelector('[data-studio-list]'),input=root.querySelector('[data-studio-import]');
   const state=root.querySelector('.studio-file-state');
+  document.querySelector('[data-studio-file-state]')?.append(state);
+  const chosen=root.querySelector('[data-studio-chosen]');
+  function showChoice(){
+    chosen.textContent=select.value?select.selectedOptions[0].title:'';
+    chosen.hidden=!select.value;
+  }
+  select.addEventListener('change',showChoice);
   const action=name=>root.querySelector('[data-file-action="'+name+'"]');
   let active,changed=false,busy=false,entries=[];
-  function status(message,error=false){onStatus(message,error);}
+  function status(message,error=false){
+    onStatus(message,error);
+    root.dispatchEvent(new Event('kbcs:studio-file-done',{bubbles:true}));
+  }
   function prevent(event){event.preventDefault();event.returnValue=true;}
   function mark(value){
+    if(value&&!changed)onStatus('');
     changed=value;
     if(value)window.addEventListener('beforeunload',prevent);
     else window.removeEventListener('beforeunload',prevent);
-    state.textContent=(active?'編集中：'+active.name:'新しいデータ')+(changed?'（未保存）':'');
+    const description=(changed?'未保存 ／ ':'')+(active?'編集中：'+active.name:'新しいデータ');
+    if(state.textContent!==description)state.textContent=description;
+    state.dataset.dirty=String(changed);
   }
   function discard(){return !changed||window.confirm('未保存の変更を破棄しますか？');}
   function refresh(){
     try{entries=store.list();}
     catch{entries=[];status('端末内の保存を利用できません。JSONの読込・書出は可能です。',true);}
     const old=select.value;
-    select.replaceChildren(...entries.map(({id,name,side,updatedAt})=>new Option(
-      (side==='ally'?'味方：':side==='enemy'?'敵：':'')+name+'（'+new Date(updatedAt).toLocaleString('ja-JP')+'）',id)));
+    select.replaceChildren(...entries.map(({id,name,side,updatedAt})=>{
+      const label=(side==='ally'?'味方：':side==='enemy'?'敵：':'')+name;
+      const option=new Option(label,id);
+      option.title=(label.length>12?label+' ／ ':'')+'更新：'+new Date(updatedAt).toLocaleString('ja-JP');
+      return option;
+    }));
     if(!entries.length)select.append(new Option('保存データなし',''));
-    if(entries.some(item=>item.id===old))select.value=old;
+    select.size=Math.max(2,Math.min(5,entries.length));
+    select.value=entries.some(item=>item.id===old)?old:entries[0]?.id??'';
+    showChoice();
     select.disabled=action('open').disabled=action('remove').disabled=!entries.length;
   }
   function current(){return named(validate(read()));}
@@ -149,8 +175,8 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
     const value=current();
     const dest=copy?undefined:active;
     const saved=store.save(value,dest?.id,dest?.updatedAt);
-    active={...saved,name:value.name};mark(false);refresh();select.value=active.id;
-    status('「'+value.name+'」をこの端末に保存しました。');
+    active={...saved,name:value.name};mark(false);refresh();select.value=active.id;showChoice();
+    status('この端末に保存しました。');
   }
   async function download(){
     const value=current(),text=serializeStudioFile(kind,value);
@@ -180,7 +206,7 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
         case 'open':{
           if(!selected||!discard())return;
           const value=named(validate(store.open(selected.id)));
-          await write(value);active=selected;mark(false);status('「'+value.name+'」を開きました。');break;
+          await write(value);active=selected;mark(false);status('下書きを開きました。');break;
         }
         case 'remove':
           if(!selected||!window.confirm('端末内の「'+selected.name+'」を削除しますか？ 編集画面の内容は残ります。'))return;
