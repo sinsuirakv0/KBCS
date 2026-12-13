@@ -116,6 +116,29 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
     catalog_view(database, region, false)
 }
 
+// unitbuyの共有アイコン解決はimport::buildだけで行う。検索用の戦闘数値は転送しない。
+pub fn profile_icons(database: &Database, region: &str) -> Result<Value> {
+    let meta = database.metadata()?;
+    let mut query = database.connection.prepare(
+        "SELECT f.unit_id,f.form_index,f.name,f.icon_path,u.aliases
+         FROM form f JOIN unit u ON u.region=f.region AND u.id=f.unit_id
+         WHERE f.region=? AND f.icon_path IS NOT NULL ORDER BY f.unit_id,f.form_index",
+    )?;
+    let icons = query
+        .query_map([region], |r| {
+            Ok(json!({
+                "id":r.get::<_,u32>(0)?, "form":r.get::<_,u32>(1)?,
+                "name":r.get::<_,String>(2)?, "icon":r.get::<_,String>(3)?,
+                "aliases":r.get::<_,String>(4)?
+            }))
+        })?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(json!({
+        "buildId":meta.get("build_id"), "revision":meta.get("revision"),
+        "version":meta.get("version"), "icons":icons
+    }))
+}
+
 pub fn search_index(database: &Database, region: &str) -> Result<Value> {
     catalog_view(database, region, true)
 }

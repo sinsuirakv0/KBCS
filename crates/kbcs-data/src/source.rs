@@ -149,8 +149,40 @@ pub fn snapshot_origin(root: &Path, metadata: &BTreeMap<String, String>) -> Resu
 
 // DBに索引だけ保存した画像も、取り込み時のcommit/SHAへ固定して取得する。
 pub fn asset(database: &crate::store::Database, root: &Path, logical: &str) -> Result<Vec<u8>> {
+    read_asset(database, root, logical, false)
+}
+
+// 画像作成の一式は同一スナップショットのローカル原本に限定。旧リモートDBでも通信しない。
+pub fn local_asset_at(
+    database: &crate::store::Database,
+    root: &Path,
+    logical: &str,
+    build: &str,
+    revision: &str,
+) -> Result<Vec<u8>> {
+    let metadata = database.metadata()?;
+    ensure!(
+        !build.is_empty()
+            && !revision.is_empty()
+            && metadata.get("build_id").is_some_and(|v| v == build)
+            && metadata.get("revision").is_some_and(|v| v == revision),
+        "統合データが変更されました。素材を読み直してください。"
+    );
+    read_asset(database, root, logical, true)
+}
+
+fn read_asset(
+    database: &crate::store::Database,
+    root: &Path,
+    logical: &str,
+    local_only: bool,
+) -> Result<Vec<u8>> {
     safe_path(logical)?;
-    if let Some((_, _, _, bytes)) = database.stored_source(logical)? {
+    if let Some((_, _, sha256, bytes)) = database.stored_source(logical)? {
+        ensure!(
+            !local_only || hash(&bytes) == sha256,
+            "保存済み素材のSHA-256不一致"
+        );
         return Ok(bytes);
     }
     let descriptor = database
@@ -181,13 +213,17 @@ pub fn asset(database: &crate::store::Database, root: &Path, logical: &str) -> R
         descriptor.sha256.len() == 64 && descriptor.sha256.bytes().all(|v| v.is_ascii_hexdigit()),
         "不正な原本SHA-256"
     );
-    if !origin.starts_with("https://")
-        && !Path::new(&origin).join(&descriptor.path).exists()
+    if (local_only && origin.starts_with("https://")
+        || !origin.starts_with("https://") && !Path::new(&origin).join(&descriptor.path).exists())
         && let Ok(bytes) = std::fs::read(root.join("assets/objects").join(&descriptor.sha256))
         && verify(&bytes, &descriptor).is_ok()
     {
         return Ok(bytes);
     }
+    ensure!(
+        !local_only || !origin.starts_with("https://"),
+        "この素材のローカル原本が見つかりません"
+    );
     let location = if let Some(repository) = origin.strip_prefix("https://github.com/") {
         let parts: Vec<_> = repository.trim_end_matches('/').split('/').collect();
         ensure!(
@@ -792,6 +828,43 @@ pub struct Dataset {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_asset_rejects_other_builds_and_uncached_remote_sources() -> Result<()> {
+        let connection = rusqlite::Connection::open_in_memory()?;
+        connection.execute_batch(
+            "CREATE TABLE metadata(key, value);
+             CREATE TABLE source_file(path,original_path,source_kind,sha256,bytes);
+             CREATE TABLE asset_reference(path,original_path,source_kind,sha256,size);
+             INSERT INTO metadata VALUES ('origin','https://github.com/owner/data'),('build_id','a');
+             INSERT INTO metadata VALUES ('revision','0000000000000000000000000000000000000000');",
+        )?;
+        let revision = "0".repeat(40);
+        connection.execute(
+            "INSERT INTO source_file VALUES ('icon','local','png',?1,?2)",
+            rusqlite::params![hash(b"ok"), b"ok"],
+        )?;
+        connection.execute(
+            "INSERT INTO asset_reference VALUES ('absent','data/absent','png',?1,2)",
+            [hash(b"unavailable")],
+        )?;
+        let db = crate::store::Database { connection };
+        let root = Path::new("missing-fixture-root");
+        assert_eq!(local_asset_at(&db, root, "icon", "a", &revision)?, b"ok");
+        assert!(local_asset_at(&db, root, "icon", "b", &revision).is_err());
+        assert!(local_asset_at(&db, root, "icon", "a", "bad").is_err());
+        assert!(local_asset_at(&db, root, "../icon", "a", &revision).is_err());
+        assert!(
+            local_asset_at(&db, root, "absent", "a", &revision)
+                .unwrap_err()
+                .to_string()
+                .contains("ローカル原本")
+        );
+        db.connection
+            .execute("UPDATE source_file SET sha256='broken'", [])?;
+        assert!(local_asset_at(&db, root, "icon", "a", &revision).is_err());
+        Ok(())
+    }
 
     #[test]
     fn original_cache_reuses_database_and_repairs_corruption() -> Result<()> {

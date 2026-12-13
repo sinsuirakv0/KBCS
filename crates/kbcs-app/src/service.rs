@@ -1432,6 +1432,7 @@ impl Service {
             "/api/gacha",
             "/api/motion-effects",
             "/api/motion-choices",
+            "/api/profile-icons",
         ]
         .contains(&path)
         {
@@ -1440,7 +1441,9 @@ impl Service {
                 .find(|(key, _)| key == "kind")
                 .map(|(_, value)| value.into_owned())
                 .unwrap_or_else(|| "unit".into());
-            let category = if path == "/api/motion-choices" {
+            let category = if path == "/api/profile-icons" {
+                "profile-icons"
+            } else if path == "/api/motion-choices" {
                 "motion-choices"
             } else if path == "/api/motion-effects" {
                 "effects"
@@ -1491,7 +1494,9 @@ impl Service {
             }
             // 重い生成中は共有ロックを保持しない。別カタログの取得を妨げない。
             let database = Database::open_path(&current)?;
-            let value = if category == "motion-choices" {
+            let value = if category == "profile-icons" {
+                kbcs_data::view::profile_icons(&database, &self.region)?
+            } else if category == "motion-choices" {
                 kbcs_data::motions::choices(&database, &self.region, &motion_kind)?
             } else if category == "effects" {
                 kbcs_data::effects::catalog(&database)?
@@ -1533,7 +1538,15 @@ impl Service {
         if let Some(logical) = path.strip_prefix("/api/asset/") {
             kbcs_data::source::safe_path(logical)?;
             let database = Database::open(&self.root, &self.region)?;
-            let bytes = kbcs_data::source::asset(&database, &self.root, logical)?;
+            let query = |key: &str| url.query_pairs().find(|(k, _)| k == key).map(|(_, v)| v);
+            let bytes = if let Some(build) = query("localBuild") {
+                let revision = query("localRevision").context("素材の版が指定されていません")?;
+                kbcs_data::source::local_asset_at(
+                    &database, &self.root, logical, &build, &revision,
+                )?
+            } else {
+                kbcs_data::source::asset(&database, &self.root, logical)?
+            };
             return Ok(Reply {
                 status: 200,
                 mime: if logical.ends_with(".png") {

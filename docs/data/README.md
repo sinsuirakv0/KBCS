@@ -199,3 +199,9 @@ assetsはキャッシュであり、原本は引き続きsnapshotのsource_file�
 未知IDの保持、JP 16.0.0のコンボ解放、参照コアとの精度区分は[16.0.0と未実装データ](../../crates/kbcs-data/docs/compatibility-16.md)を参照。
 
 2026-10-30: [変換器14と欠損・再生成の契約](../../crates/kbcs-data/docs/validation.md)。
+
+## プロフィール画像のローカル参照
+
+`/api/profile-icons` は取り込み済みの形態名・別名・アイコンパスのみと版識別子を返す。
+共有アイコンは `import::build` の `unitbuy.csv` 列61・62（0起点）で解決した `form.icon_path` を用い、パスのない形態は選択候補に含めない。
+`/api/asset/` の `localBuild` 指定時は `localRevision` も必須。DB保存済み原本、手動取り込み先または版の固定されたキャッシュをSHA-256で検証し、通信での補充や、変更後の別版による代替をしない。既存のパラメーターなし取得の仕様は変えない。
