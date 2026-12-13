@@ -1,4 +1,5 @@
 import {parseStudioFile,serializeStudioFile} from './src/shared/ui/studio-files.js';
+import {transferData} from './src/shared/ui/studio-transfer.js';
 import {validateCharacter} from './src/features/character-studio/model.js';
 import {validateAssetTexts,assetTypes} from './src/features/asset-studio/project.js';
 import {validateStage} from './src/features/stage-studio/model.js';
@@ -139,7 +140,7 @@ function build(items,source){
     const file=source?.[index+1];
     if(file&&file.path!==path)mismatch();
     const text=file&&textOf(file);
-    entry.data=file?parseStudioFile(text,kind,validate):validate(entry.data);
+    entry.data=file?parseStudioFile(text,kind,validate):transferData(kind,validate(entry.data));
     const canonical=serializeStudioFile(kind,entry.data);
     if(file&&text!==canonical)mismatch();
     const bytes=file?file.bytes:encoder.encode(canonical);

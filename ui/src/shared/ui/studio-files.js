@@ -1,4 +1,5 @@
 import {createSessionId} from '../browser/session-id.js';
+import {confirmReferences,referenceHint,transferData} from './studio-transfer.js';
 
 // 自作データは公式DB・編成・表示設定のいずれとも別の領域に置く。
 export const studioFileLimit=2*1024*1024;
@@ -37,11 +38,13 @@ function decode(text,kind){
 export function parseStudioFile(text,kind,validate=value=>value){
   const file=decode(text,kind);
   if(Object.hasOwn(file,'updatedAt'))throw Error('内部の保存履歴は読み込めません。JSON書出を使用してください。');
-  return named(validate(file.data));
+  const value=named(validate(file.data));
+  if(transferData(kind,value)!==value)throw Error('外部ファイルには既存キャラの参照だけを指定してください。');
+  return value;
 }
 export function serializeStudioFile(kind,data,validate=value=>value){
   checkKind(kind);checkData(data);
-  const value=named(validate(data));
+  const value=transferData(kind,named(validate(data)));
   const text=JSON.stringify({schemaVersion:1,kind,data:value});
   checkSize(text);return text;
 }
@@ -92,7 +95,9 @@ export function createStudioStore(kind,storage){
     save(data,id=createSessionId(),previous){
       checkRevision(id,previous);
       const updatedAt=Math.max(Date.now(),(previous??0)+1);
-      const text=JSON.stringify({...JSON.parse(serializeStudioFile(kind,data)),updatedAt});
+      // 外部向けの変換は行わず、元の素材を編集したテキストもこの端末だけに残す。
+      checkData(data);named(data);
+      const text=JSON.stringify({schemaVersion:1,kind,data,updatedAt});
       checkSize(text);
       try{local().setItem(key(id),text);}
       catch{throw Error('端末に保存できません。空き容量と保存設定を確認するか、JSONを書き出してください。');}
@@ -147,8 +152,9 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
     active={...saved,name:value.name};mark(false);refresh();select.value=active.id;
     status('「'+value.name+'」をこの端末に保存しました。');
   }
-  function download(){
+  async function download(){
     const value=current(),text=serializeStudioFile(kind,value);
+    if(value.catalogSource&&!await confirmReferences([value]))return;
     const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
     const link=document.createElement('a');link.href=url;
     link.download='KBCS-'+kind+'-'+value.name.replace(/[\\/:*?"<>|]/g,'_')+'.json';
@@ -182,7 +188,7 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
           if(active?.id===selected.id){active=undefined;mark(true);}
           refresh();status('端末から削除しました。');break;
         case 'import':input.click();break;
-        case 'export':download();break;
+        case 'export':await download();break;
       }
     });
   });
@@ -196,7 +202,8 @@ export function mountStudioFiles(root,{kind,read,write,validate,onNew,onStatus=(
       catch{throw Error('UTF-8のJSONを指定してください。');}
       const value=parseStudioFile(text,kind,validate);
       if(!discard())return;
-      await write(value);active=undefined;mark(true);status('JSONを開きました。端末に残すには保存してください。');
+      await write(value);active=undefined;mark(true);
+      status('JSONを開きました。端末に残すには保存してください。'+(value.catalogSource?referenceHint:''));
     });
   });
   window.addEventListener('storage',event=>{

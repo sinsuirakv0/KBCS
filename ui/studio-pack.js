@@ -2,6 +2,7 @@ import {
   listPackDrafts, previewPack, exportPack, inspectPackFile, importPack, studioPackLimit, studioPackCount,
   studioPngLimit, readPackPng, packImage,
 } from './studio-pack-data.js';
+import {confirmReferences,referenceHint,referenceLabel} from './src/shared/ui/studio-transfer.js';
 
 const node=id=>document.getElementById('pack-'+id);
 const selected=new Set(), rows=new Map(), images=new Map(), imageNames=new Map();
@@ -134,6 +135,7 @@ function contents(root,preview,reading=false){
     if(item.hasAssets)hint.push('素材テキスト');
     const title=addRow(body,item.name,'');
     title.append(element('small',hint.join('・')));
+    if(item.catalogSource)title.append(element('small','既存素材は参照のみ：'+referenceLabel(item.catalogSource)));
     const cell=title.nextElementSibling;
     cell.append(fileLabel(item.path));
     if(item.kind==='character')imageControls(cell,item,reading?preview:null);
@@ -142,6 +144,7 @@ function contents(root,preview,reading=false){
     ' ／ DB '+number(preview.catalogCount)+' ／ 手入力 '+number(preview.manualCount)+
     '　素材テキスト '+number(preview.assetsCount)+'件 ／ PNG '+number(preview.pngCount)+'枚';
   references(panel.querySelector('details'),preview.references);
+  if(preview.entries.some(item=>item.catalogSource))panel.append(element('p',referenceHint));
   root.replaceChildren(panel);
 }
 
@@ -249,10 +252,13 @@ node('add').onclick=()=>{
   if(!node('export').disabled)node('export').focus();
   else node('type').focus();
 };
-node('export').onclick=()=>{
+node('export').onclick=async()=>{
   try{
-    download(exportPack(drafts,selected,images),filename,'application/zip');
-    status(number(selected.size)+'件をまとめた '+filename+' のダウンロードを開始しました。');
+    const chosen=new Set(selected),snapshot=drafts,png=new Map(images);
+    const affected=snapshot.filter(item=>item.kind==='character'&&chosen.has(key(item))&&item.data.catalogSource);
+    if(affected.length&&!await confirmReferences(affected.map(item=>item.data)))return;
+    download(exportPack(snapshot,chosen,png),filename,'application/zip');
+    status(number(chosen.size)+'件をまとめた '+filename+' のダウンロードを開始しました。');
   }catch(error){reload();status(error.message,true);}
 };
 

@@ -1,4 +1,5 @@
 import {buildDistanceDamage} from '../motion/unit-action-damage.js';
+import {validateCatalogSource} from './catalog-reference.js';
 
 // 作業中の入力を制限するための上限。元データの規格やエンジンの上限ではない。
 export const fields={
@@ -41,7 +42,7 @@ function integer(value,[label,min,max],field,prefix=''){
 
 export function validateCharacter(value,validateAssetTexts){
   const draft=createCharacter(value?.side);
-  record(value,Object.keys(draft));
+  record(value,[...Object.keys(draft),'catalogSource']);
   check(typeof value.name==='string'&&value.name.trim()&&value.name.length<=80&&!/[\u0000-\u001f]/.test(value.name),
     'キャラ名は空白以外の文字を含む80文字以内で入力してください。','name');
   draft.name=value.name.trim();
@@ -67,6 +68,7 @@ export function validateCharacter(value,validateAssetTexts){
     const assets=validateAssetTexts(value.assets);
     if(assets.mamodel||assets.imgcut||assets.maanim)draft.assets=assets;
   }
+  if(Object.hasOwn(value,'catalogSource'))draft.catalogSource=validateCatalogSource(value.catalogSource);
   return draft;
 }
 

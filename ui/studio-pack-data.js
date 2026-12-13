@@ -1,5 +1,7 @@
 import {createSessionId} from './src/shared/browser/session-id.js';
 import {createStudioStore} from './src/shared/ui/studio-files.js';
+import {transferData} from './src/shared/ui/studio-transfer.js';
+import {validateCatalogSource} from './src/features/character-studio/catalog-reference.js';
 import {validateStage} from './src/features/stage-studio/model.js';
 import {
   studioPackPaths,prepareStudioPack,encodeStudioPack,decodeStudioPack,
@@ -30,8 +32,9 @@ function describe(entries,drafts=entries){
   const available=enemies(drafts),included=enemies(entries);
   const references=[],required=new Map(),missing=[];
   const rows=entries.map(({kind,id,data,path,pngPath})=>{
-    const hasAssets=kind==='character'&&Object.values(data.assets??{}).some(Boolean);
+    const hasAssets=kind==='character'&&Object.values(transferData(kind,data).assets??{}).some(Boolean);
     const row={kind,id,side:data.side,name:data.name,path,pngPath,referenceCount:0,hasAssets};
+    if(kind==='character'&&data.catalogSource)row.catalogSource=validateCatalogSource(data.catalogSource);
     if(kind==='stage'){
       // 名前は選択時の控え。DBには問い合わせず、保存済みの参照先をIDで照合する。
       const groups=new Map();
