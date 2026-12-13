@@ -12,6 +12,9 @@ use std::{
 };
 
 mod delta;
+mod github;
+use github::list;
+pub use github::github_retry_at;
 
 pub const DATA_REPOSITORY: &str = "sinsuirakv0/KBC-rakv0-assets";
 pub const APP_REPOSITORY: &str = "sinsuirakv0/KBCS";
@@ -114,25 +117,6 @@ fn agent(timeout: Duration) -> ureq::Agent {
         .into()
 }
 
-fn json<T: serde::de::DeserializeOwned>(url: &str) -> Result<T> {
-    let bytes = agent(Duration::from_secs(30))
-        .get(url)
-        .header("User-Agent", "KBCS")
-        .header("Accept", "application/vnd.github+json")
-        .call()?
-        .body_mut()
-        .with_config()
-        .limit(8 * 1024 * 1024)
-        .read_to_vec()?;
-    parse_json(&bytes)
-}
-
-fn list(repository: &str) -> Result<Vec<Release>> {
-    json(&format!(
-        "https://api.github.com/repos/{repository}/releases?per_page=100"
-    ))
-}
-
 fn asset_url(url: &str, repository: &str, tag: &str, name: &str) -> Result<()> {
     safe_path(tag)?;
     safe_path(name)?;
@@ -163,15 +147,17 @@ pub fn latest_data(region: &str) -> Result<DataRelease> {
         &release.tag_name,
         &asset.name,
     )?;
-    let bytes = agent(Duration::from_secs(30))
-        .get(&asset.browser_download_url)
-        .call()?
+    let bytes = github::asset(&agent(Duration::from_secs(30)), &asset.browser_download_url)
+        .context("統合データのmanifest.jsonを取得できませんでした")?
         .body_mut()
         .with_config()
         .limit(8 * 1024 * 1024)
-        .read_to_vec()?;
-    check_bytes(&bytes, asset.size, digest(asset)?)?;
-    let manifest: Manifest = parse_json(&bytes)?;
+        .read_to_vec()
+        .context("統合データのmanifest.jsonを受信できませんでした")?;
+    check_bytes(&bytes, asset.size, digest(asset)?)
+        .context("統合データのmanifest.jsonを検証できませんでした")?;
+    let manifest: Manifest = parse_json(&bytes)
+        .context("統合データのmanifest.jsonを読み取れませんでした")?;
     validate_manifest(&manifest, &release, region)?;
     Ok(DataRelease { release, manifest })
 }
@@ -378,7 +364,7 @@ fn retryable(error: &ureq::Error) -> bool {
         ureq::Error::Timeout(_)
         | ureq::Error::HostNotFound
         | ureq::Error::ConnectionFailed
-        | ureq::Error::StatusCode(408 | 429 | 500..=599) => true,
+        | ureq::Error::StatusCode(408 | 500..=599) => true,
         ureq::Error::Io(error) => matches!(
             error.kind(),
             std::io::ErrorKind::TimedOut
@@ -410,10 +396,7 @@ fn download_with_agent(
     let temporary = path.with_extension("part");
     for attempt in 1..=3 {
         let result = (|| -> Result<()> {
-            let mut response = agent
-                .get(&asset.browser_download_url)
-                .header("User-Agent", "KBCS")
-                .call()?;
+            let mut response = github::asset(agent, &asset.browser_download_url)?;
             let mut reader = response.body_mut().as_reader();
             let mut file = File::create(&temporary)?;
             let mut hasher = Sha256::new();

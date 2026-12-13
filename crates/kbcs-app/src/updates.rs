@@ -66,11 +66,11 @@ impl Manager {
         let manager = Arc::downgrade(self);
         std::thread::spawn(move || {
             loop {
-                std::thread::sleep(Duration::from_secs(65));
+                std::thread::sleep(Duration::from_secs(15 * 60));
                 let Some(manager) = manager.upgrade() else {
                     break;
                 };
-                if manager.begin_check(false) {
+                if releases::github_retry_at().is_none() && manager.begin_check(false) {
                     manager.finish_app_check(releases::latest_app());
                 }
             }
@@ -173,6 +173,7 @@ impl Manager {
             "startupPending":!self.startup_claimed.load(Ordering::SeqCst),
             "data":data,"app":app,"currentVersion":env!("CARGO_PKG_VERSION"),"desktop":desktop,
             "dataError":state.data_error,"appError":state.app_error,
+            "githubRetryAt":releases::github_retry_at(),
             "job":state.job,"message":state.message,"error":state.error})
     }
 
@@ -228,6 +229,7 @@ impl Manager {
         };
         if kind == "data" || kind == "repair" {
             let cached = self.state.lock().unwrap().data.clone();
+            let checked_now = cached.is_none();
             let data = match cached {
                 Some(data) => data,
                 None => releases::latest_data(&self.region)?,
@@ -245,7 +247,10 @@ impl Manager {
             }?;
             let mut state = self.state.lock().unwrap();
             state.data = Some(data);
-              state.data_download = DataDownloadEstimate::default();
+            if checked_now {
+                state.data_error = None;
+            }
+            state.data_download = DataDownloadEstimate::default();
             state.message = format!(
                 "データv{}を導入しました（{}キャラ / {}形態）",
                 report.version, report.units, report.forms

@@ -25,6 +25,24 @@ const originalFetch=globalThis.fetch;
 globalThis.requestAnimationFrame=callback=>callback();globalThis.Image=class{decode(){return Promise.resolve();}};
 try{
   {
+    const {updateCheckLabels}=await import('../updates.js');
+    const value={currentVersion:'0.1.70',data:{version:'16.0.4',available:false},app:{available:true,version:'0.1.71'}};
+    assert.equal(updateCheckLabels(value).data,'統合データ v16.0.4 / 導入済み');
+    const failed={...value,dataError:'リリース一覧：HTTP 403',appError:'再送を見送りました',githubRetryAt:2000};
+    const result=updateCheckLabels(failed,1980000);
+    assert.match(result.data,/HTTP 403.*前回確認：統合データ v16\.0\.4/);
+    assert.match(result.app,/現在 v0\.1\.70.*再送を見送りました.*前回確認：v0\.1\.71/);
+    assert.match(result.summary,/GitHub APIの再確認/);
+    assert.equal(result.wait,20000);
+    assert.equal(updateCheckLabels(failed,2000000).wait,0);
+    assert.match(updateCheckLabels(failed,2000000).summary,/再試行できます/);
+    const uninstalled=updateCheckLabels({dataError:'manifest.json：HTTP 403'});
+    assert.equal(uninstalled.data,'manifest.json：HTTP 403');
+    assert.equal(uninstalled.wait,0);
+    assert.equal(updateCheckLabels({...value,appError:'失敗'}).summary,'本体の更新確認に失敗しました');
+    assert.equal(updateCheckLabels({...value,checking:true}).summary,'確認中…');
+  }
+  {
     const {dataTaskStatus}=await import('../updates.js');
     const status={message:'検査完了',verification:{ok:false}},repair={job:'repair',message:'再取得中'};
     assert.equal(dataTaskStatus(status,null,false).verification.ok,false);

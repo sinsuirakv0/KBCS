@@ -1222,6 +1222,7 @@ dependencies = [
  "anyhow",
  "csv",
  "flate2",
+ "httpdate",
  "libc",
  "rusqlite",
  "semver",

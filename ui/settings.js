@@ -1,7 +1,7 @@
 import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
 import {readBattleSettings,saveBattleSettings} from './battle-settings.js';
-import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,dataDownloadLabel,dataTaskStatus} from './updates.js';
+import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,updateCheckLabels,dataTaskStatus} from './updates.js';
 import {copyText} from './src/shared/browser/clipboard.js';
 const element=id=>document.getElementById(id),bytes=value=>value==null?'—':new Intl.NumberFormat('ja',{maximumFractionDigits:1}).format(value/1024**(value>=2**30?3:value>=2**20?2:1))+(value>=2**30?' GiB':value>=2**20?' MiB':' KiB');
 let section='',updates,busy=false,manual=false,statusValue,folder='',entries=[],page=0,listening=null,keys=readBattleKeys(),diagnostics;
@@ -124,13 +124,21 @@ async function refreshSystem(){
 }
 element('system-copy').onclick=()=>{if(!diagnostics)return;return copyText(JSON.stringify(diagnostics,null,2)).then(()=>element('system-status').textContent='コピーしました').catch(()=>element('system-status').textContent='コピーできませんでした');};
 element('system-export').onclick=()=>{if(!diagnostics)return;const url=URL.createObjectURL(new Blob([JSON.stringify(diagnostics,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='KBCS-system.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+let retryTimer;
+function renderUpdateCheck(){
+ const labels=updateCheckLabels(updates);
+ element('update-check').disabled=updates.checking||updates.busy||labels.wait>0;
+ element('update-check-state').textContent=labels.summary;
+ element('data-release-state').textContent=labels.data;
+ element('app-release-state').textContent=labels.app;
+ clearTimeout(retryTimer);
+ // 待機時間が終わったら手動確認を戻すだけで、自動再送はしない。
+ if(labels.wait>0)retryTimer=setTimeout(renderUpdateCheck,labels.wait);
+}
 observeUpdates(value=>{
  const completed=updates?.busy&&!value.busy;updates=value;if(value.busy)manual=false;
  element('settings-version').textContent='KBCS v'+value.currentVersion;
- element('update-check').disabled=value.checking||value.busy;
- element('update-check-state').textContent=value.checking?'確認中…':value.dataError||value.appError?'更新確認に失敗しました':'確認済み';
- element('data-release-state').textContent=value.data?'統合データ v'+value.data.version+' / '+(value.data.available?(value.data.rebuildRequired?'DBの再生成が必要 / ':'')+dataDownloadLabel(value.data):'導入済み'):value.dataError||'配布情報を確認しています';
- element('app-release-state').textContent='現在 v'+value.currentVersion+(value.app?.available?' / v'+value.app.version+' が利用可能':'');
+ renderUpdateCheck();
  element('app-update').disabled=value.busy||!value.app?.available;element('app-apply').hidden=!value.app?.ready||!value.desktop;element('app-apply').disabled=value.busy;
  if(completed)void refreshData().catch(showError);else void refreshStatus().catch(showError);
 });

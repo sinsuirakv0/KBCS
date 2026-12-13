@@ -56,6 +56,29 @@ export function dataDownloadLabel(data){
   return (data.usesDelta?'差分更新':'ダウンロード')+' 約'+size+' '+unit;
 }
 
+// 配布情報の取得に失敗しても、前回取得した候補と今回のエラーを同じ欄に残す。
+export function updateCheckLabels(value,now=Date.now()){
+  const {data,app,dataError,appError,githubRetryAt}=value;
+  const wait=Math.max(0,(githubRetryAt||0)*1000-now);
+  let summary='確認済み';
+  if(value.checking)summary='確認中…';
+  else if(wait){
+    const time=new Date(githubRetryAt*1000).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+    summary='GitHub APIの再確認は'+time+'以降にできます';
+  }else if(githubRetryAt&&(dataError||appError))summary='待機時間が終了しました。「更新を確認」で再試行できます';
+  else if(dataError&&appError)summary='統合データと本体の更新確認に失敗しました';
+  else if(dataError)summary='統合データの更新確認に失敗しました';
+  else if(appError)summary='本体の更新確認に失敗しました';
+  const dataInfo=data?'統合データ v'+data.version+' / '+(data.available?(data.rebuildRequired?'DBの再生成が必要 / ':'')+dataDownloadLabel(data):'導入済み'):'';
+  const appInfo=app?.available?'v'+app.version+' が利用可能':'';
+  const result=(info,error)=>error?error+(info?' / 前回確認：'+info:''):info;
+  return {
+    summary,wait,
+    data:result(dataInfo,dataError)||'配布情報を確認しています',
+    app:['現在 v'+value.currentVersion,result(appInfo,appError)].filter(Boolean).join(' / '),
+  };
+}
+
 function progressDialog(){showStartupProgress('初回データを準備しています',state?.message||'原本をダウンロードしています…');}
 async function offerAppUpdate(){
   // 初回データ取得中は本体のダウンロードを開始できるまで待つ。
