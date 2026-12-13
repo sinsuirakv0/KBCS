@@ -1,4 +1,4 @@
-﻿import {decodeMotionProject,nativePackets} from './native-pose.js';
+import {decodeMotionProject,nativePackets} from './native-pose.js';
 import {createEffectSequence} from './effect-sequence.js';
 import {evaluateMotion} from './motion-engine.js';
 import {NativeWebGLRenderer} from './native-webgl-renderer.js';
@@ -13,6 +13,7 @@ let effectSequence=null,manifest,resources=new Map(),renderer,loading=0,lastTime
 const propertyNames=['親','ID','画像','Z順','X','Y','ピボットX','ピボットY','XY拡縮','X拡縮','Y拡縮','回転','不透明度','X反転','Y反転'];
 const clipNames={'00':'移動','01':'待機','02':'攻撃','03':'KB','04':'潜行開始','05':'地中移動','06':'潜行終了','_soul':'専用の魂','soul':'魂','sequence':'KB → 魂'};
 const api=async(path,options)=>{const response=await fetch(path,options),value=await response.json();if(!response.ok)throw Error(value.error||'読込に失敗しました');return value;};
+const currentFacing=()=>el('flip').getAttribute('aria-pressed')==='true'?-1:1;
 const selectedResource=()=>resources.get(state.resource)||resources.get('body');
 const nativeDuration=motion=>motion?.totalFrames>=0?motion.totalFrames:motion?.frameCount??0;
 function report(text,error=false){el('status').textContent=text;el('status').hidden=!text;el('status').classList.toggle('error',error);el('message').textContent=error?text:'';}
@@ -82,7 +83,7 @@ function frameCount(){if(state.motion==='effect-sequence')return effectSequence?
 function setClip(key){const desired=key==='soul'?'soul':'body';if(state.resource!==desired){state.resource=desired;state.selected=resources.get(desired)?.model.parts.find(part=>part.id>=0&&part.imageIndex>=0)?.index??0;el('resource').value=desired;renderParts();renderCuts();}state.motion=key;state.frame=0;el('clip').value=key;el('scrub').max=frameCount()-1;el('frame').max=frameCount()-1;el('length').textContent='/ '+(frameCount()-1)+'F';renderTracks();syncFrame();draw();}
 function syncFrame(){const frame=Math.floor(state.frame);el('frame').value=frame;el('scrub').value=frame;}
 function syncPlay(){el('play').textContent=state.playing?'Ⅱ':'▶';el('play').setAttribute('aria-label',state.playing?'一時停止':'再生');}
-function setFrame(value){state.frame=Math.max(0,Math.min(frameCount()-1,Number(value)||0));state.playing=false;syncPlay();syncFrame();draw();inspect();}
+function setFrame(value){state.frame=Math.max(0,Math.min(frameCount()-1,Number(value)||0));state.playing=false;syncPlay();syncFrame();draw();}
 function renderFiles(){
   el('files').innerHTML=manifest.files.map((file,index)=>'<button class="motion-file-row" data-file="'+index+'">'+esc(file.path.split('/').at(-1))+'<small>'+esc(file.role)+' / '+file.size.toLocaleString()+' B</small></button>').join('');
 }
@@ -105,7 +106,7 @@ function choosePart(index,resource=state.resource){const changed=resource!==stat
 function inspect(){
   const p=selectedResource();if(!p)return;
   const base=p.model.parts[state.selected],instance=frameInstances().find(v=>v.p===p);
-  const part=instance?evaluateMotion(p,instance.key,instance.frame,{loop:false,facing:el('flip').getAttribute('aria-pressed')==='true'?-1:1}).find(v=>v.index===state.selected)||base:base;if(!part)return;
+  const part=instance?evaluateMotion(p,instance.key,instance.frame,{loop:false,facing:currentFacing()}).find(v=>v.index===state.selected)||base:base;if(!part)return;
   const rows=[['番号',base.index],['名前',base.name||'—'],['親',part.parent],['画像',part.imageIndex],['Z順',part.zIndex],['座標',part.x+', '+part.y],['ピボット',part.pivotX+', '+part.pivotY],['拡縮',part.scaleX+', '+part.scaleY],['角度',part.angle+' / '+p.model.angleUnit],['不透明度',part.opacity+' / '+p.model.opacityUnit],['合成',['通常','加算','乗算','スクリーン'][part.glow]||part.glow],['表示設定',state.hidden.has(p.key+':'+part.index)?'非表示':'表示'],['画面',state.screen.some(packet=>packet.resource===p.key&&packet.partIndex===part.index)?'描画中':'非描画']];
   el('part-detail').innerHTML='<table class="data-sheet motion-property-table" aria-label="ファイル情報"><tbody>'+rows.map(([key,value])=>'<tr><th scope="row">'+key+'</th><td>'+esc(value)+'</td></tr>').join('')+'</tbody></table>';
 }
@@ -151,7 +152,7 @@ async function draw(){
   const ratio=Math.min(2,devicePixelRatio||1),canvas=el('canvas'),overlay=el('overlay');
   for(const target of [canvas,overlay])if(target.width!==Math.round(width*ratio)||target.height!==Math.round(height*ratio)){target.width=Math.round(width*ratio);target.height=Math.round(height*ratio);}
   const instances=frameInstances();let poses;
-  try{poses=await Promise.all(instances.map(instance=>nativePackets(instance.p,instance.key,instance.frame,el('flip').getAttribute('aria-pressed')==='true'?-1:1)));}
+  try{poses=await Promise.all(instances.map(instance=>nativePackets(instance.p,instance.key,instance.frame,currentFacing())));}
   catch(error){if(version===drawVersion)report(error.message,true);return;}
   if(version!==drawVersion)return;
   renderer.beginFrame(width,height,[.047,.079,.133,1]);state.screen=[];
@@ -162,23 +163,25 @@ async function draw(){
     const label=state.motion==='effect-sequence'?'一連の演出':state.motion==='sequence'?(offset?.phase===0?'KB':offset?.phase===1?'魂':'退場'):clipNames[state.motion]||body.animations.find(clip=>clip.key===state.motion)?.name||'静止モデル';
     el('phase').textContent=label+' / '+Math.floor(state.frame)+'F / '+state.screen.length+'パーツ描画';
   }
+  // 停止中は先読み完了後の描画リストで、選択パーツの表示状態を判定する。
+  if(body&&!state.playing)inspect();
   const ctx=overlay.getContext('2d');ctx.setTransform(ratio,0,0,ratio,0,0);ctx.clearRect(0,0,width,height);
   if(!el('selection-outline').checked)return;
   for(const packet of state.screen.filter(p=>p.resource===state.resource&&p.partIndex===state.selected)){ctx.strokeStyle='#ffbf48';ctx.lineWidth=1.5;ctx.beginPath();for(let i=0;i<4;i++)ctx[i?'lineTo':'moveTo'](packet.positions[i*2],packet.positions[i*2+1]);ctx.closePath();ctx.stroke();}
 }
 async function fit(){
-  const version=loading,fitRequest=++fitVersion;
+  const version=loading,fitRequest=++fitVersion,facing=currentFacing();
   const p=state.motion==='soul'?resources.get('soul'):resources.get('body');if(!p)return;
   const key=p.motions[state.motion]?state.motion:Object.keys(p.motions)[0];
   let packets;
   try{
-    packets=await nativePackets(p,key,state.frame);
+    packets=await nativePackets(p,key,state.frame,facing);
     if(state.motion==='effect-sequence'&&effectSequence){
-      const samples=[];for(let frame=0;frame<effectSequence.duration;frame++)for(const instance of effectSequence.instances(frame)){const values=await nativePackets(p,p.animations[instance.motion].key,instance.frame);samples.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?0:instance.x))})));}packets=samples;
+      const samples=[];for(let frame=0;frame<effectSequence.duration;frame++)for(const instance of effectSequence.instances(frame)){const values=await nativePackets(p,p.animations[instance.motion].key,instance.frame,facing);samples.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?0:instance.x))})));}packets=samples;
     }
     if(state.motion==='sequence'){
-      packets=[];for(const frame of [0,11,23]){const step=state.timeline[frame],values=await nativePackets(p,'03',frame);packets.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?step.y:step.x))})));}
-      const soul=resources.get('soul');if(soul){const values=await nativePackets(soul,'soul',0);packets.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?-97:138))})));}
+      packets=[];for(const frame of [0,11,23]){const step=state.timeline[frame],values=await nativePackets(p,'03',frame,facing);packets.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?step.y:step.x))})));}
+      const soul=resources.get('soul');if(soul){const values=await nativePackets(soul,'soul',0,facing);packets.push(...values.map(packet=>({...packet,positions:packet.positions.map((value,index)=>value+(index%2?-97:138))})));}
     }
   }catch(error){if(version===loading)report(error.message,true);return;}
   if(version!==loading||fitRequest!==fitVersion)return;const points=packets.flatMap(p=>p.positions);if(!points.length)return;
@@ -213,7 +216,7 @@ for(const root of [el('tracks'),el('key-strip')])root.addEventListener('click',e
 el('source-close').onclick=()=>{el('source').hidden=true;draw();};el('download').onclick=()=>{if(sourceFile)download('/api/asset/'+sourceFile.path,sourceFile.path.split('/').at(-1));};
 el('play').onclick=()=>{if(manifest){state.playing=!state.playing;syncPlay();}};el('rewind').onclick=()=>setFrame(0);el('prev').onclick=()=>setFrame(Math.floor(state.frame)-1);el('next').onclick=()=>setFrame(Math.floor(state.frame)+1);
 el('frame').oninput=()=>setFrame(el('frame').value);el('scrub').oninput=()=>setFrame(el('scrub').value);el('fit').onclick=fit;
-el('zoom').oninput=()=>{state.zoom=Number(el('zoom').value)/100;el('zoom-label').textContent=el('zoom').value+'%';draw();};el('flip').onclick=()=>{el('flip').setAttribute('aria-pressed',String(el('flip').getAttribute('aria-pressed')!=='true'));draw();};el('grid').onchange=draw;el('interpolate').onchange=draw;
+el('zoom').oninput=()=>{state.zoom=Number(el('zoom').value)/100;el('zoom-label').textContent=el('zoom').value+'%';draw();};el('flip').onclick=()=>{++fitVersion;el('flip').setAttribute('aria-pressed',String(el('flip').getAttribute('aria-pressed')!=='true'));draw();};el('grid').onchange=draw;el('interpolate').onchange=draw;
 el('save').onclick=async()=>{await draw();download(el('canvas').toDataURL('image/png'),(manifest?.character.stem||'motion')+'-'+state.motion+'-'+Math.floor(state.frame)+'.png');};
 el('selection-outline').onchange=draw;
 // ネイティブの整数フレームで再生する。補間は表示仕様が確定してから追加する。
@@ -221,7 +224,27 @@ el('interpolate').checked=false;el('interpolate').disabled=true;el('interpolate'
 let drag=null;
 el('stage').addEventListener('pointerdown',event=>{if(event.button!==0)return;el('stage').focus();drag={x:event.clientX,y:event.clientY,panX:state.panX,panY:state.panY};el('stage').setPointerCapture(event.pointerId);});
 el('stage').addEventListener('pointermove',event=>{if(!drag)return;state.panX=drag.panX+event.clientX-drag.x;state.panY=drag.panY+event.clientY-drag.y;draw();});
-el('stage').addEventListener('pointerup',event=>{if(!drag)return;const distance=Math.hypot(event.clientX-drag.x,event.clientY-drag.y);drag=null;if(distance>4)return;const rect=el('stage').getBoundingClientRect(),x=event.clientX-rect.x,y=event.clientY-rect.y;const packet=[...state.screen].reverse().find(packet=>{const v=packet.positions,signs=[0,1,2,3].map(i=>{const j=(i+1)%4;return (v[j*2]-v[i*2])*(y-v[i*2+1])-(v[j*2+1]-v[i*2+1])*(x-v[i*2]);});return signs.every(value=>value>=0)||signs.every(value=>value<=0);});if(packet)choosePart(packet.partIndex,packet.resource);});
+function containsPoint(vertices,x,y){
+  // 拡縮で点や線になった四角形は、全辺の外積が0でもクリック対象にしない。
+  let positive=false,negative=false;
+  for(let i=0;i<8;i+=2){
+    const j=(i+2)%8;
+    const cross=(vertices[j]-vertices[i])*(y-vertices[i+1])-(vertices[j+1]-vertices[i+1])*(x-vertices[i]);
+    positive ||= cross>0;
+    negative ||= cross<0;
+    if(positive&&negative)return false;
+  }
+  return positive||negative;
+}
+el('stage').addEventListener('pointerup',event=>{
+  if(!drag)return;
+  const distance=Math.hypot(event.clientX-drag.x,event.clientY-drag.y);
+  drag=null;
+  if(distance>4)return;
+  const rect=el('stage').getBoundingClientRect(),x=event.clientX-rect.x,y=event.clientY-rect.y;
+  const packet=[...state.screen].reverse().find(packet=>containsPoint(packet.positions,x,y));
+  if(packet)choosePart(packet.partIndex,packet.resource);
+});
 el('stage').addEventListener('pointercancel',()=>{drag=null;});
 el('stage').addEventListener('wheel',event=>{event.preventDefault();state.zoom=Math.min(5,Math.max(.1,state.zoom*Math.exp(-event.deltaY*.001)));el('zoom').value=Math.round(state.zoom*100);el('zoom-label').textContent=Math.round(state.zoom*100)+'%';draw();},{passive:false});
 el('stage').addEventListener('keydown',event=>{if(!manifest)return;const seek=event.shiftKey?10:1;if(event.code==='Space'){event.preventDefault();state.playing=!state.playing;syncPlay();}else if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();setFrame(Math.floor(state.frame)+(event.key==='ArrowLeft'?-seek:seek));}else if(event.key==='Home'){event.preventDefault();setFrame(0);}else if(event.key==='End'){event.preventDefault();setFrame(frameCount()-1);}else if(event.key.toLowerCase()==='f')fit();else if(event.key.toLowerCase()==='h')toggleVisibility(state.selected,state.hidden.has(state.resource+':'+state.selected));});
