@@ -146,6 +146,8 @@ export function initializeWorkspace(){
     for(const id of ['unit-level','unit-time','unit-apply-talents'])moveLabel(id,settingsGroup);
     const calculation=move(element('unit-health-treasure')?.closest('details'),settingsGroup);if(calculation)calculation.hidden=true;
     const display=create('div','workspace-settings');right.content.append(sectionHeading('一覧の表示'),display);
+    // 履歴を復元するとき、比較用チェック欄と属性・特性の表示設定を区別する。
+    element('unit-show-properties').name='unit-show-properties';
     for(const id of ['unit-page-size','unit-show-properties'])moveLabel(id,display);
     associateForm(settingsGroup,form.id);
     const note=element('unit-search-calculation-note')?.closest('details');if(note)information.append(note);
