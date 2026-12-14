@@ -1223,6 +1223,47 @@ fn deploy_history_round_trips_accepted_inputs_at_the_native_frame() {
 }
 
 #[test]
+fn plan_controls_keep_same_frame_order_and_omit_nonexistent_slots() {
+    let mut c = config();
+    c.screen.items = 32;
+    c.state.items_on = 32;
+    c.screen.charge_start_combo = 100;
+    c.castle.words[17] = 4;
+    c.cannon.encoded[1] = 30;
+    c.screen.present[0] = 1;
+    let mut unit = profile(&[0; 119], 0, 2);
+    unit.definition.cells[110] = -1;
+    let mut battle = Battle::new(&c, &[unit], &[]).unwrap();
+    let orders: Vec<PlanOrder> = serde_json::from_value(serde_json::json!([
+        {"frame":0,"action":"sniper"},{"frame":0,"slot":0},
+        {"frame":0,"action":"cannon"},{"frame":0,"action":"cannon"},{"frame":1,"action":"sniper"}
+    ]))
+    .unwrap();
+    battle.set_plan_orders(&orders).unwrap();
+    assert!(battle.set_deploy_orders(&[]).is_err());
+    tick(&mut battle, 1);
+    assert_eq!(battle.sniper_status().unwrap()[0], 0);
+    tick(&mut battle, 1);
+    assert_eq!(battle.sniper_status().unwrap()[0], 1);
+    assert_eq!(battle.actors().unwrap().0[0][0].words[13], 1);
+    assert_eq!(battle.deploy_history().unwrap().events.len(), 1);
+    let history = battle.plan_history().unwrap();
+    assert_eq!(
+        (history.planned, history.processed, history.rejected),
+        (5, 5, 1)
+    );
+    assert_eq!(
+        serde_json::to_value(history.events).unwrap(),
+        serde_json::json!([
+            {"frame":0,"kind":"sniper","source":"plan","count":1},
+            {"frame":0,"kind":"deploy","source":"plan","slot":0,"count":1},
+            {"frame":0,"kind":"cannon","source":"plan","count":1},
+            {"frame":1,"kind":"sniper","source":"plan","count":1}
+        ])
+    );
+}
+
+#[test]
 fn deploy_orders_reject_invalid_or_unsupported_commands_before_registration() {
     let mut c = config();
     c.screen.present[0] = 1;

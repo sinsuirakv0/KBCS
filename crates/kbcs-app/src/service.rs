@@ -145,35 +145,68 @@ struct HostBattle {
 fn battle_orders(
     snapshot: &Value,
     phone_surface: bool,
-) -> Result<Option<Vec<kbcs_bridge::battle::DeployOrder>>> {
+) -> Result<Option<Vec<kbcs_bridge::battle::PlanOrder>>> {
+    use kbcs_bridge::battle::{PlanAction, PlanOrder};
     let Some(raw) = snapshot.get("battleOrders") else {
+        ensure!(
+            snapshot.get("battleOrdersVersion").is_none(),
+            "出撃予約の命令配列がありません"
+        );
         return Ok(None);
     };
     ensure!(!phone_surface, "出撃予約はPCでのみ利用できます");
+    let version = match snapshot.get("battleOrdersVersion") {
+        None => 1,
+        Some(value) => value.as_u64().context("出撃予約のバージョンが不正です")?,
+    };
+    ensure!(matches!(version, 1 | 2), "未対応の出撃予約バージョンです");
     let entries = raw.as_array().context("出撃予約は配列で指定してください")?;
     ensure!(entries.len() <= 4096, "出撃予約は4096件までです");
     ensure!(
         entries.iter().all(Value::is_object),
-        "出撃予約にはframeとslotを指定してください"
+        "出撃予約にはframeとslotまたはactionを指定してください"
     );
-    let orders: Vec<kbcs_bridge::battle::DeployOrder> =
+    // serdeの列挙型が受理し得るオブジェクト表現もここでは許可しない。
+    ensure!(
+        entries
+            .iter()
+            .all(|entry| entry.get("action").is_none_or(Value::is_string)),
+        "出撃予約のactionは文字列で指定してください"
+    );
+    let orders: Vec<PlanOrder> =
         serde::Deserialize::deserialize(raw).context("出撃予約の形式が不正です")?;
     let slots = &snapshot["formation"]["slots"];
     let mut previous = 0;
     // 同じフレームの予約は入力順を保つ。並べ替えや重複除去は行わない。
     for (index, order) in orders.iter().enumerate() {
+        let frame = match *order {
+            PlanOrder::Deploy(order) => {
+                ensure!(
+                    (0..10).contains(&order.slot)
+                        && slots.get(order.slot as usize).is_some_and(Value::is_object),
+                    "出撃予約{}件目：キャラのいる編成枠（0〜9）を指定してください",
+                    index + 1
+                );
+                order.frame
+            }
+            PlanOrder::Control { frame, action } => {
+                ensure!(version == 2, "砲・スニャイパーの予約にはv2が必要です");
+                if matches!(action, PlanAction::Sniper) {
+                    ensure!(
+                        snapshot["items"]["sniper"] == true,
+                        "出撃予約{}件目：スニャイパーを選択してください",
+                        index + 1
+                    );
+                }
+                frame
+            }
+        };
         ensure!(
-            (previous..=1_000_000).contains(&order.frame),
+            (previous..=1_000_000).contains(&frame),
             "出撃予約{}件目：フレームは0〜1000000の昇順で指定してください",
             index + 1
         );
-        ensure!(
-            (0..10).contains(&order.slot)
-                && slots.get(order.slot as usize).is_some_and(Value::is_object),
-            "出撃予約{}件目：キャラのいる編成枠（0〜9）を指定してください",
-            index + 1
-        );
-        previous = order.frame;
+        previous = frame;
     }
     Ok(Some(orders))
 }
@@ -709,7 +742,7 @@ impl Service {
                     .as_mut()
                     .context("出撃予約はPCでのみ利用できます")?
                     .core
-                    .set_deploy_orders(&orders)
+                    .set_plan_orders(&orders)
                     .map_err(|code| anyhow::anyhow!("出撃予約を登録できませんでした: {code}"))?;
             }
             let mut battles = self
@@ -748,7 +781,7 @@ impl Service {
                 let session = host.session.as_ref().context("戦闘が終了しています")?;
                 session
                     .core
-                    .deploy_history()
+                    .plan_history()
                     .map_err(|code| anyhow::anyhow!("出撃履歴を読み込めませんでした: {code}"))?
             };
             return Reply::serialized(&history);
@@ -1890,7 +1923,13 @@ mod deployment_tests {
         ]));
         let orders = battle_orders(&value, false).unwrap().unwrap();
         assert_eq!(
-            orders.iter().map(|o| (o.frame, o.slot)).collect::<Vec<_>>(),
+            orders
+                .iter()
+                .map(|o| match o {
+                    kbcs_bridge::battle::PlanOrder::Deploy(o) => (o.frame, o.slot),
+                    _ => panic!("v1に予約操作あり"),
+                })
+                .collect::<Vec<_>>(),
             [(0, 9), (0, 0), (1_000_000, 0)]
         );
         let max = snapshot(json!(vec![json!({"slot":0,"frame":0}); 4096]));
@@ -1918,6 +1957,57 @@ mod deployment_tests {
         }
         let no_team = json!({"battleOrders":[{"slot":0,"frame":0}]});
         assert!(battle_orders(&no_team, false).is_err());
+    }
+
+    #[test]
+    fn plan_v2_requires_explicit_controls_and_checked_items() {
+        use kbcs_bridge::battle::{PlanAction, PlanOrder};
+        let mut value = snapshot(json!([
+            {"frame":0,"action":"cannon"},{"frame":0,"slot":0},{"frame":1,"action":"sniper"}
+        ]));
+        assert!(battle_orders(&value, false).is_err());
+        value["battleOrdersVersion"] = json!(2);
+        assert!(battle_orders(&value, false).is_err());
+        value["items"] = json!({"sniper":true});
+        assert!(battle_orders(&value, true).is_err());
+        let orders = battle_orders(&value, false).unwrap().unwrap();
+        assert!(matches!(
+            orders.as_slice(),
+            [
+                PlanOrder::Control {
+                    frame: 0,
+                    action: PlanAction::Cannon
+                },
+                PlanOrder::Deploy(_),
+                PlanOrder::Control {
+                    frame: 1,
+                    action: PlanAction::Sniper
+                }
+            ]
+        ));
+        for version in [json!(1), json!(3), json!("2"), Value::Null] {
+            value["battleOrdersVersion"] = version;
+            assert!(battle_orders(&value, false).is_err());
+        }
+        assert!(battle_orders(&json!({"battleOrdersVersion":2}), false).is_err());
+        value["battleOrdersVersion"] = json!(2);
+        for entry in [
+            json!({"frame":-1,"action":"cannon"}),
+            json!({"frame":1000001,"action":"cannon"}),
+            json!({"frame":0,"action":"cannon","slot":0}),
+            json!({"frame":0,"action":"sniper","on":false}),
+            json!({"frame":0,"action":"other"}),
+            json!({"frame":0,"action":7}),
+            json!({"frame":0,"action":null}),
+            json!({"frame":0,"action":{"cannon":null}}),
+            json!({"frame":0,"slot":1}),
+            json!([0, 0]),
+        ] {
+            value["battleOrders"] = json!([entry]);
+            assert!(battle_orders(&value, false).is_err(), "{value}");
+        }
+        value["battleOrders"] = json!([{"frame":1,"action":"cannon"},{"frame":0,"slot":0}]);
+        assert!(battle_orders(&value, false).is_err());
     }
 
     #[test]

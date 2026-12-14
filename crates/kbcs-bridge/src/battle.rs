@@ -559,6 +559,48 @@ pub struct DeployOrder {
     pub slot: i32,
 }
 
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlanAction {
+    Cannon,
+    Sniper,
+}
+
+/// JSONはslotとactionのどちらか一方だけ。数値の操作コードはFFIの内側に限る。
+#[derive(Clone, Copy, Debug, serde::Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum PlanOrder {
+    Deploy(DeployOrder),
+    Control { frame: i32, action: PlanAction },
+}
+
+#[repr(C)]
+struct RawPlanOrder {
+    frame: i32,
+    slot: i32,
+    action: i32,
+}
+
+impl From<&PlanOrder> for RawPlanOrder {
+    fn from(order: &PlanOrder) -> Self {
+        match *order {
+            PlanOrder::Deploy(DeployOrder { frame, slot }) => Self {
+                frame,
+                slot,
+                action: 0,
+            },
+            PlanOrder::Control { frame, action } => Self {
+                frame,
+                slot: -1,
+                action: match action {
+                    PlanAction::Cannon => 1,
+                    PlanAction::Sniper => 2,
+                },
+            },
+        }
+    }
+}
+
 #[repr(C)]
 struct RawDeployEvent {
     frame: i32,
@@ -583,10 +625,15 @@ struct RawDeployHistory {
 #[derive(Debug, serde::Serialize)]
 pub struct DeployEvent {
     pub frame: i32,
+    #[serde(skip_serializing_if = "no_formation_slot")]
     pub slot: i32,
     pub source: &'static str,
     pub kind: &'static str,
     pub count: i32,
+}
+
+fn no_formation_slot(slot: &i32) -> bool {
+    *slot == -1
 }
 
 #[derive(Debug, serde::Serialize)]
@@ -1110,9 +1157,34 @@ impl Battle {
         if code == 0 { Ok(()) } else { Err(code) }
     }
 
+    pub fn set_plan_orders(&mut self, orders: &[PlanOrder]) -> Result<(), u32> {
+        if orders.len() > 4096 {
+            return Err(1);
+        }
+        let raw: Vec<_> = orders.iter().map(RawPlanOrder::from).collect();
+        // 所有コピーの作成はv1と同様、ネイティブの全件検証後に行う。
+        let code = unsafe {
+            kbcs_core_battle_set_plan_orders(self.0.as_ptr(), raw.as_ptr(), raw.len() as i32)
+        };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
+
     pub fn deploy_history(&self) -> Result<DeployHistory, u32> {
+        self.read_history(false)
+    }
+
+    pub fn plan_history(&self) -> Result<DeployHistory, u32> {
+        self.read_history(true)
+    }
+
+    fn read_history(&self, controls: bool) -> Result<DeployHistory, u32> {
         let mut raw = std::mem::MaybeUninit::<RawDeployHistory>::uninit();
-        let code = unsafe { kbcs_core_battle_deploy_history(self.0.as_ptr(), raw.as_mut_ptr()) };
+        let read = if controls {
+            kbcs_core_battle_plan_history
+        } else {
+            kbcs_core_battle_deploy_history
+        };
+        let code = unsafe { read(self.0.as_ptr(), raw.as_mut_ptr()) };
         if code != 0 {
             return Err(code);
         }
@@ -1138,9 +1210,11 @@ impl Battle {
                     2 => "plan",
                     _ => return Err(1),
                 },
-                kind: match value.kind {
-                    0 => "deploy",
-                    1 => "summon",
+                kind: match (value.kind, value.slot) {
+                    (0, 0..=9) => "deploy",
+                    (1, 0..=9) => "summon",
+                    (2, -1) if controls && value.count == 1 => "cannon",
+                    (3, -1) if controls && value.count == 1 => "sniper",
                     _ => return Err(1),
                 },
                 count: value.count,
@@ -1181,6 +1255,12 @@ unsafe extern "C" {
     ) -> u32;
     fn kbcs_core_battle_deploy_history(battle: *const RawBattle, out: *mut RawDeployHistory)
     -> u32;
+    fn kbcs_core_battle_set_plan_orders(
+        battle: *mut RawBattle,
+        orders: *const RawPlanOrder,
+        count: i32,
+    ) -> u32;
+    fn kbcs_core_battle_plan_history(battle: *const RawBattle, out: *mut RawDeployHistory) -> u32;
     fn kbcs_core_battle_equipment(
         orbs: *const Orb,
         grades: *const i32,
