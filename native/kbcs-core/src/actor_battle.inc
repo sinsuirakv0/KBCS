@@ -1,3 +1,4 @@
+#include "battle_controls.h"
 // 006d6d04のボス走査。出現Fの通常行動/攻撃が済んだ後に行動7へ移す。
 extern "C" uint32_t kbcs_core_actor_boss(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t frames,int32_t *sounds,int32_t *shakes){
  if(!actors||!environment||!sounds||!shakes||frames<0)return 1;*sounds=0;*shakes=0;if(environment->unit_modes[1]&1)return 0;
@@ -144,10 +145,18 @@ struct KbcsBattle {
  bool failed=false;
  uint32_t cheats=0;
  static constexpr int order_limit=4096,frame_limit=1000000;
- std::vector<KbcsBattleDeployOrder> deploy_orders;
- std::vector<KbcsBattleDeployEvent> deploy_events;
+ std::vector<KbcsBattlePlanOrder> deploy_orders;
+ // 旧APIには枠のない操作を返さず、件数上限も旧来の生産履歴と分ける。
+ struct InputLog{
+  std::vector<KbcsBattleDeployEvent> events;
+  bool truncated=false;
+  void add(KbcsBattleDeployEvent event){
+   if(events.size()>=order_limit||event.frame>frame_limit){truncated=true;return;}
+   events.push_back(event);
+  }
+ } deploy_log,plan_log;
  int32_t processed_orders=0,rejected_orders=0,used_cheats=0;
- bool truncated_events=false,orders_set=false,advanced=false;
+ bool orders_set=false,advanced=false;
  int32_t diagnostic[4]{};
  explicit KbcsBattle(const KbcsBattleConfig &value):config(value),seed(value.seed){
   for(auto &side:profiles)std::fill_n(side,51,-1);
@@ -644,8 +653,13 @@ struct KbcsBattle {
   for(int i=0;i<10;++i)if(summons.active[i]&&summons.wait[i]>0)--summons.wait[i];
  }
  void recordDeploy(int frame,int slot,int source,int kind,int count){
-  if(deploy_events.size()>=order_limit||frame>frame_limit){truncated_events=true;return;}
-  deploy_events.push_back({frame,slot,source,kind,count});
+  const KbcsBattleDeployEvent event{frame,slot,source,kind,count};
+  deploy_log.add(event);
+  plan_log.add(event);
+ }
+ KbcsBattleDeployHistory history(const InputLog &log) const {
+  return {log.events.data(),config.seed,int32_t(log.events.size()),log.truncated,
+          int32_t(deploy_orders.size()),processed_orders,rejected_orders,used_cheats};
  }
  bool deploy(KbcsBattleScreenState &screen,bool notify=true,bool planned=false){
   const int source=planned?2:notify?0:1;
@@ -696,15 +710,27 @@ struct KbcsBattle {
    ++processed_orders;
    if(order.frame<screen.frame){++rejected_orders;continue;}
    attempted=true;
-   screen.request_slot=order.slot;
-   if(!deploy(screen,true,true))++rejected_orders;
+   if(order.action==KBCS_PLAN_CANNON){
+    screen.request_cannon=1;
+    if(!fire(screen,true,true))++rejected_orders;
+   }else if(order.action==KBCS_PLAN_SNIPER){
+    if(toggleSniper(config.screen,screen))plan_log.add({screen.frame,-1,2,3,1});
+    else ++rejected_orders;
+   }else{
+    screen.request_slot=order.slot;
+    if(!deploy(screen,true,true))++rejected_orders;
+   }
   }
   return attempted;
  }
- void fire(KbcsBattleScreenState &screen,bool notify=true){
-  if(result.mode)return;
+ bool fire(KbcsBattleScreenState &screen,bool notify=true,bool planned=false){
+  if(result.mode)return false;
   const auto wall=std::find_if(definitions.begin(),definitions.end(),[&](const auto &p){return !p.spawn.side&&p.spawn.raw==actorAt(actors,0,0).words[26]+2&&p.spawn.form==0;});
-  KbcsCannonFire result{};check(kbcs_core_actor_cannon_fire(actors,&config.environment,wall==definitions.end()?nullptr:&wall->spawn,&seed,construct,this,&result));screen.cannon=actorAt(actors,0,0).words[12];if(cheats&KBCS_BATTLE_CANNON_READY)screen.cannon=actorAt(actors,0,0).words[12]=0;if(result.fired||notify)sound(screen.frame,result.sound);if(result.fired){computer.action=0;sound(screen.frame,19);}
+  KbcsCannonFire result{};check(kbcs_core_actor_cannon_fire(actors,&config.environment,wall==definitions.end()?nullptr:&wall->spawn,&seed,construct,this,&result));screen.cannon=actorAt(actors,0,0).words[12];if(cheats&KBCS_BATTLE_CANNON_READY)screen.cannon=actorAt(actors,0,0).words[12]=0;if(result.fired||notify)sound(screen.frame,result.sound);
+  if(!result.fired)return false;
+  computer.action=0;sound(screen.frame,19);
+  plan_log.add({screen.frame,-1,planned?2:notify?0:1,2,1});
+  return true;
  }
  void automatic(KbcsBattleScreenState &screen){
   if(result.mode)return;
@@ -736,6 +762,7 @@ struct KbcsBattle {
    else if(event==4){battle.display(*screen);if(battle.ending.action)screen->request_action=battle.ending.action;}
    else if(event==5){if(!screen->paused)battle.musicDisplay();if(battle.config.rules.score_type==3)battle.check(kbcs_core_battle_point_render(&battle.config.rules.point,&battle.points));if(battle.config.rules.score_type==1)battle.check(kbcs_core_battle_score_display(battle.result.score,&battle.score_display));}
    else if(event==6){if(!battle.runDeployOrders(*screen))return 0;event=1;}
+   else if(event==KBCS_BATTLE_SCREEN_SNIPER){if(!battle.result.mode)battle.plan_log.add({screen->frame,-1,0,3,1});}
    else if(event>=KBCS_BATTLE_SCREEN_SOUND)battle.sound(screen->frame,event-KBCS_BATTLE_SCREEN_SOUND);
 
    if(event==0||event==1||event==3||event==5)battle.refill(*screen);
@@ -813,6 +840,15 @@ extern "C" uint32_t kbcs_core_battle_actors(const KbcsBattle *battle,const KbcsA
  if(!battle||!actors||!profiles)return 1;*actors=&actorAt(battle->actors,0,0);*profiles=&battle->profiles[0][0];return 0;
 }
 extern "C" uint32_t kbcs_core_battle_set_deploy_orders(KbcsBattle *battle,const KbcsBattleDeployOrder *orders,int32_t count){
+ if(!battle||count<0||count>KbcsBattle::order_limit||(count&&!orders))return 1;
+ try{
+  std::vector<KbcsBattlePlanOrder> plan;
+  plan.reserve(count);
+  for(int i=0;i<count;++i)plan.push_back({orders[i].frame,orders[i].slot,KBCS_PLAN_SLOT});
+  return kbcs_core_battle_set_plan_orders(battle,plan.data(),count);
+ }catch(...){return 3;}
+}
+extern "C" uint32_t kbcs_core_battle_set_plan_orders(KbcsBattle *battle,const KbcsBattlePlanOrder *orders,int32_t count){
  if(!battle||battle->failed||battle->orders_set||battle->advanced||battle->config.state.frame!=0)return 1;
  if(count<0||count>KbcsBattle::order_limit||(count&&!orders))return 1;
  bool available[10]{};
@@ -821,9 +857,12 @@ extern "C" uint32_t kbcs_core_battle_set_deploy_orders(KbcsBattle *battle,const 
   if(profile.spawn.side==0&&slot>=0&&slot<10)available[slot]=true;
  }
  for(int i=0;i<count;++i){
-  const auto [frame,slot]=orders[i];
+  const auto [frame,slot,action]=orders[i];
   if(frame<0||frame>KbcsBattle::frame_limit||(i&&frame<orders[i-1].frame))return 1;
-  if(slot<0||slot>=10||!available[slot]||!battle->config.screen.present[slot]||battle->config.screen.blocked[slot])return 1;
+  if(action==KBCS_PLAN_SLOT){
+   if(slot<0||slot>=10||!available[slot]||!battle->config.screen.present[slot]||battle->config.screen.blocked[slot])return 1;
+  }else if(slot!=-1||(action!=KBCS_PLAN_CANNON&&action!=KBCS_PLAN_SNIPER))return 1;
+  else if(action==KBCS_PLAN_SNIPER&&!(battle->config.screen.items&32))return 1;
  }
  try{if(count)battle->deploy_orders.assign(orders,orders+count);}
  catch(...){return 3;}
@@ -832,9 +871,12 @@ extern "C" uint32_t kbcs_core_battle_set_deploy_orders(KbcsBattle *battle,const 
 }
 extern "C" uint32_t kbcs_core_battle_deploy_history(const KbcsBattle *battle,KbcsBattleDeployHistory *out){
  if(!battle||!out)return 1;
- *out={battle->deploy_events.data(),battle->config.seed,int32_t(battle->deploy_events.size()),
-       battle->truncated_events,int32_t(battle->deploy_orders.size()),battle->processed_orders,
-       battle->rejected_orders,battle->used_cheats};
+ *out=battle->history(battle->deploy_log);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_plan_history(const KbcsBattle *battle,KbcsBattleDeployHistory *out){
+ if(!battle||!out)return 1;
+ *out=battle->history(battle->plan_log);
  return 0;
 }
 extern "C" uint32_t kbcs_core_battle_production(const KbcsBattle *battle,KbcsProductionState *out,uint32_t *seed){

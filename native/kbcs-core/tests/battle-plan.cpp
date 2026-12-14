@@ -54,6 +54,13 @@ struct Battle {
  KbcsBattleDeployHistory history() const {
   KbcsBattleDeployHistory h{};assert(!kbcs_core_battle_deploy_history(handle,&h));return h;
  }
+ KbcsBattleDeployHistory plan() const {
+  KbcsBattleDeployHistory h{};assert(!kbcs_core_battle_plan_history(handle,&h));return h;
+ }
+ const int32_t *castle() const {
+  const KbcsActor *actors=nullptr;const int32_t *profiles=nullptr;
+  assert(!kbcs_core_battle_actors(handle,&actors,&profiles));return actors[0].words;
+ }
  KbcsProductionState production(uint32_t &seed) const {
   KbcsProductionState p{};assert(!kbcs_core_battle_production(handle,&p,&seed));return p;
  }
@@ -149,6 +156,63 @@ void checkProductionLimits(){
  assert(refused.processed==1&&refused.rejected==1&&!refused.length);
 }
 
+void checkPlanControls(){
+ // 充填開始コンボと水鉄砲を持つ合成入力。初期状態を後から操作しない。
+ auto c=config();c.screen.items=c.state.items_on=32;c.screen.charge_start_combo=100;
+ c.castle.words[17]=4;c.cannon.encoded[1]=30;
+ Battle manual(c),replay(c);
+ const KbcsBattlePlanOrder orders[]={{0,-1,KBCS_PLAN_SNIPER},{0,-1,KBCS_PLAN_CANNON},
+                                     {0,-1,KBCS_PLAN_CANNON},{1,-1,KBCS_PLAN_SNIPER}};
+ assert(!kbcs_core_battle_set_plan_orders(replay.handle,orders,4));
+ assert(kbcs_core_battle_set_deploy_orders(replay.handle,nullptr,0));
+ manual.step(0,-1,7);manual.step(0,-1,1101);manual.step(0,-1,1101);
+ replay.step(0);assert(!replay.plan().processed);
+ replay.step(3,-1,2);assert(replay.state.paused&&!replay.plan().processed);
+ manual.step(1);replay.step(1,-1,1);
+ assert(replay.plan().processed==3&&!replay.state.items_on);
+ assert(replay.castle()[13]==1&&replay.castle()[9]==7);
+ manual.step(0,-1,7);manual.step(1);replay.step(1,-1,10);
+ assert(replay.state.items_on==32&&manual.state.items_on==replay.state.items_on);
+ uint32_t a=0,b=0;manual.production(a);replay.production(b);
+ assert(a==b&&manual.state.frame==replay.state.frame&&manual.state.cannon==replay.state.cannon);
+ for(int index:{9,10,12,13,17,18})assert(manual.castle()[index]==replay.castle()[index]);
+ for(const Battle *battle:{&manual,&replay}){
+  const int source=battle==&manual?0:2;
+  const auto h=battle->plan();assert(h.length==3&&!h.truncated&&!h.cheats);
+  event(h,0,0,-1,source,3);event(h,1,0,-1,source,2);event(h,2,1,-1,source,3);
+  assert(!battle->history().length); // 旧APIにslot=-1を混ぜない。
+ }
+ assert(replay.plan().planned==4&&replay.plan().processed==4&&replay.plan().rejected==1);
+ // 1205は押下時でなく、待機の終了時に一度だけ履歴へ入る。
+ Battle tap(c);tap.step(0,-1,1205);tap.step(4);assert(!tap.plan().length);
+ tap.step(1);event(tap.plan(),0,5,-1,0,3);assert(!tap.state.items_on);
+ // 充填前の指示は失敗で確定し、後続の生産・切替を妨げない。
+ c.screen.charge_start_combo=0;c.screen.items=c.state.items_on=33;c.screen.speed=3;c.state.speed_mode=2;
+ const KbcsBattlePlanOrder mixed[]={{1,9,KBCS_PLAN_SLOT},{1,-1,KBCS_PLAN_CANNON},
+                                   {1,-1,KBCS_PLAN_SNIPER},{1,0,KBCS_PLAN_SLOT},{2,-1,KBCS_PLAN_SNIPER}};
+ Battle fast(c);assert(!kbcs_core_battle_set_plan_orders(fast.handle,mixed,5));fast.step(1);
+ const auto h=fast.plan();
+ assert(fast.state.frame==3&&h.processed==5&&h.rejected==1&&h.length==4&&fast.state.items_on==33);
+ event(h,0,1,9,2);event(h,1,1,-1,2,3);event(h,2,1,0,2);event(h,3,2,-1,2,3);
+ assert(fast.history().length==2&&!fast.castle()[13]);
+}
+
+void checkPlanValidation(){
+ Battle battle(config());KbcsBattleDeployHistory out{};
+ assert(kbcs_core_battle_plan_history(nullptr,&out));
+ assert(kbcs_core_battle_plan_history(battle.handle,nullptr));
+ assert(kbcs_core_battle_set_plan_orders(nullptr,nullptr,0));
+ assert(kbcs_core_battle_set_plan_orders(battle.handle,nullptr,1));
+ const KbcsBattlePlanOrder invalid[]={{0,-1,0},{0,0,1},{0,0,2},{0,-1,3},{0,-1,-1},
+                                      {0,-1,KBCS_PLAN_SNIPER},{1000001,-1,KBCS_PLAN_CANNON}};
+ for(const auto &order:invalid)assert(kbcs_core_battle_set_plan_orders(battle.handle,&order,1));
+ const KbcsBattlePlanOrder unsorted[]={{1,-1,KBCS_PLAN_CANNON},{0,0,0}};
+ assert(kbcs_core_battle_set_plan_orders(battle.handle,unsorted,2));
+ assert(!battle.plan().planned);
+ assert(!kbcs_core_battle_set_plan_orders(battle.handle,nullptr,0));
+ assert(kbcs_core_battle_set_plan_orders(battle.handle,nullptr,0));
+}
+
 void checkSummon(){
  Battle battle(config(),true);
  const KbcsBattleDeployOrder orders[]={{0,0},{1,0},{20,0},{21,0}};
@@ -192,5 +256,6 @@ void checkLimits(){
 }
 int main(){
  checkReplay();checkFrameOrder();checkSources();checkProductionLimits();checkSummon();checkLimits();
- std::puts("battle deploy history, replay, logical frames, summons and limits passed");
+ checkPlanControls();checkPlanValidation();
+ std::puts("battle deploy history, replay, logical frames, summons, controls and limits passed");
 }

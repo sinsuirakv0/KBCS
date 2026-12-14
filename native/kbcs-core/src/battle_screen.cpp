@@ -1,4 +1,5 @@
 #include "kbcs_actor.h"
+#include "battle_controls.h"
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
@@ -151,7 +152,11 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
  if(second_page&&(in.control==4||in.control==8||in.control==9))change_page(s,in.control!=8);
  if(in.control==5)toggle_speed(c,s);
  if(in.control==6&&(c.items&8))s.items_on^=8;
- if(in.control==7&&(c.items&32))s.items_on^=32;
+ const auto sniper=[&]()->uint32_t{
+  if(!toggleSniper(c,s)||!hook)return 0;
+  return hook(user,KBCS_BATTLE_SCREEN_SNIPER,&s);
+ };
+ if(in.control==7){const auto code=sniper();if(code)return code;}
  const auto release=[&](int target)->uint32_t{
    if(s.paused){if(s.info_mode&&target>=0&&target<10&&c.present[target])s.info_slot=target;if(target>=300&&target!=306){
      // 008ff260/008ff388はrelease時に音量を変え、その音量でSE11を鳴らす。
@@ -221,7 +226,8 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
   // 006d6d04: 経済は論理更新、ボタンの待機は表示更新で一度だけ進める。
   if(s.guard){if(++s.guard>5){s.guard=0;const int target=s.pending_control;s.pending_control=-1;
     if(target==200)toggle_speed(c,s);
-    else if(target==203||target==205)s.items_on^=1<<(target-200);
+    else if(target==203)s.items_on^=8;
+    else if(target==205){const auto code=sniper();if(code)return code;}
     else if(target==100)s.paused=1;
     else if(target==300)s.paused=0;
     else if(target==301||target==302)s.request_action=target;

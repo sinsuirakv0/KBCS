@@ -230,15 +230,15 @@ uint32_t kbcs_core_actor_hit(KbcsActorHits*,KbcsActor actors[2][51],const KbcsAc
     const KbcsActorHitContext*,const KbcsActorClock*,KbcsActorDamageContext*,
     const KbcsActorSecondaryHit*,uint32_t*,int32_t *applied,KbcsActorEffectEvents*);
 /* HUDの表示更新と論理Fを区別する。同じbatch内の要求も発生時点で処理する。 */
-// SEはKBCS_BATTLE_SCREEN_SOUND + 音源ID。既存の更新イベント0..5とは分離する。
-enum { KBCS_BATTLE_SCREEN_SOUND = 0x10000 };
+// イベント7は手動スニャ切替の成立通知。SEはKBCS_BATTLE_SCREEN_SOUND + 音源ID。
+enum { KBCS_BATTLE_SCREEN_SNIPER = 7, KBCS_BATTLE_SCREEN_SOUND = 0x10000 };
 typedef uint32_t (*KbcsBattleScreenHook)(void*,int32_t event,KbcsBattleScreenState*);
 uint32_t kbcs_core_battle_screen_advance(const KbcsBattleScreenConfig*,const KbcsBattleScreenState*,
     const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*,KbcsBattleScreenHook,void*);
 /* ホスト拡張。通常の入口は即時生産を無効にして同じ本体を呼ぶ。 */
 uint32_t kbcs_core_battle_screen_advance_custom(const KbcsBattleScreenConfig*,const KbcsBattleScreenState*,
     const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*,KbcsBattleScreenHook,void*,int32_t immediate);
-/* 内部の予約生産がある場合だけ、論理更新直前のイベント6を有効にする。 */
+/* 内部の予約入力がある場合だけ、論理更新直前のイベント6を有効にする。 */
 uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScreenConfig*,const KbcsBattleScreenState*,
     const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*,KbcsBattleScreenHook,void*,int32_t immediate,int32_t planned);
 /* 00a9bbac/005bbc90。ダメージを予約し、個別の一撃とバリアを比較する。 */

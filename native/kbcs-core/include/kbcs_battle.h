@@ -199,7 +199,11 @@ uint32_t kbcs_core_battle_advance(KbcsBattle*,const KbcsBattleScreenInput*,KbcsB
 uint32_t kbcs_core_battle_actors(const KbcsBattle*,const KbcsActor **actors,const int32_t **profiles);
 /* KBCSの入力計画。frameは更新済みの論理F数。slotは0始まりの編成枠。 */
 typedef struct { int32_t frame,slot; } KbcsBattleDeployOrder;
-/* source: 0=手動、1=ニャンピュータ、2=計画。kind: 0=生産、1=精霊召喚。 */
+/* v2。砲・スニャ切替ではslot=-1。v1の構造体・入力範囲は変更しない。 */
+enum { KBCS_PLAN_SLOT=0, KBCS_PLAN_CANNON=1, KBCS_PLAN_SNIPER=2 };
+typedef struct { int32_t frame,slot,action; } KbcsBattlePlanOrder;
+/* source: 0=手動、1=ニャンピュータ、2=計画。kind: 0=生産、1=精霊召喚。
+   plan_historyのみ 2=砲発射、3=スニャ切替（slot=-1、count=1）も含む。 */
 typedef struct { int32_t frame,slot,source,kind,count; } KbcsBattleDeployEvent;
 typedef struct {
  const KbcsBattleDeployEvent *events;
@@ -209,6 +213,8 @@ typedef struct {
 /* 戦闘開始時にだけ登録。履歴のポインタは次の更新・破棄までのみ有効。 */
 uint32_t kbcs_core_battle_set_deploy_orders(KbcsBattle*,const KbcsBattleDeployOrder*,int32_t);
 uint32_t kbcs_core_battle_deploy_history(const KbcsBattle*,KbcsBattleDeployHistory*);
+uint32_t kbcs_core_battle_set_plan_orders(KbcsBattle*,const KbcsBattlePlanOrder*,int32_t);
+uint32_t kbcs_core_battle_plan_history(const KbcsBattle*,KbcsBattleDeployHistory*);
 uint32_t kbcs_core_battle_production(const KbcsBattle*,KbcsProductionState*,uint32_t *seed);
 uint32_t kbcs_core_battle_prices(const KbcsBattle*,int32_t out[10]);
 uint32_t kbcs_core_battle_extras(const KbcsBattle*,const KbcsProductionExtra**,int32_t*);
