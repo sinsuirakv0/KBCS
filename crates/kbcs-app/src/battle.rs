@@ -1,4 +1,4 @@
-﻿use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{battle, battle_screen, render, stage};
 #[cfg(not(target_os = "emscripten"))]
 use kbcs_bridge::{actor, production};
@@ -169,6 +169,8 @@ pub struct BattleData {
     sniper_textures: [i32; 2],
     top_cuts: [Vec<render::Cut>; 2],
     top_textures: [i32; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    fever: Option<Clip>,
     title_draw: Option<(render::Cut, i32)>,
     precision: Value,
 }
@@ -1369,6 +1371,21 @@ impl Session {
                 top_textures[i] = scene.texture(&format!("Image/{stem}.png"));
             }
         }
+        // 0070a408 は上部ゲージとは別に同じ画像で画面中央の演出モデルを再生する。
+        let fever = if rules.point.fever_count >= 3 {
+            Some(Clip {
+                model: load_model(
+                    &database,
+                    "ImageData/FeverEffect.imgcut",
+                    "ImageData/FeverEffect.mamodel",
+                    Some("ImageData/FeverEffect.maanim"),
+                )
+                .context("フィーバー演出の読み込み")?,
+                texture: top_textures[1],
+            })
+        } else {
+            None
+        };
         // 出撃時に背景演出の画像索引まで確定し、戦闘フレームからDB参照を外す。
         scene.prepare_effects(&database, &start.scene)?;
         let data = BattleData {
@@ -1395,6 +1412,7 @@ impl Session {
             sniper_textures,
             top_cuts,
             top_textures,
+            fever,
             title_draw,
         };
         Ok((Prepared {
@@ -1717,6 +1735,16 @@ impl Session {
         }
         metrics.effect_commands += commands.len() - metrics.actor_commands;
         frame.commands.splice(at..at, commands);
+        if let Some(clip) = &self.data.fever {
+            paint_fever(
+                &mut metrics,
+                &mut frame.commands,
+                clip,
+                &native(self.core.points())?,
+                frame.layout.viewport_width,
+                mode,
+            )?;
+        }
         let before_hud = frame.commands.len();
         // 16.0.3の0070af68〜0070b4b4。城体力をステージ名・上部表示より先に合成する。
         if let Some(hud) = health {
@@ -2010,6 +2038,49 @@ impl Session {
     }
 }
 
+// JP16.1.0 0070cae0..0070cba8: 前景の後、城体力・ステージ名・Ptの前。
+// カメラのズームとスクロールを外し、表示時計で有限トラックとループを個別に評価。
+fn paint_fever(
+    metrics: &mut DrawMetrics,
+    commands: &mut Vec<render::Command>,
+    clip: &Clip,
+    points: &battle::Points,
+    viewport: f64,
+    mode: MotionDrawMode,
+) -> Result<()> {
+    if points.wait <= 0 || points.phase >= 5 {
+        return Ok(());
+    }
+    // 0066dd68: 親の不透明度を (5-phase)/5 にしてから子に伝播する。
+    // FeverEffect の根は等倍・無回転。255/5 は整数なので途中の丸めを増やさない。
+    let alpha = f64::from(5 - points.phase) * 51.;
+    let root = [1., 1., 1., 0., alpha];
+    let packets = metrics.measure_pose(|| {
+        native(clip.model.pose_with_root(points.frame, false, false, 1, Some(root)))
+    })?;
+    let screen = render::Layout {
+        viewport_width: viewport,
+        center: viewport * 0.5,
+        zoom: 1.,
+        ..Default::default()
+    };
+    let first = commands.len();
+    paint_packets(
+        metrics,
+        commands,
+        clip,
+        &screen,
+        &packets,
+        [screen.center.trunc(), 320.],
+        mode,
+    )?;
+    for command in &mut commands[first..] {
+        command.layer = 5;
+    }
+    metrics.effect_commands += commands.len() - first;
+    Ok(())
+}
+
 fn draw_castle_health(
     commands: &mut Vec<render::Command>,
     hud: &battle::Hud,
@@ -2208,6 +2279,49 @@ fn paint_packets(
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn fever_uses_display_clock_screen_center_and_root_fade() {
+        use super::{Clip, DrawMetrics, MotionDrawMode, battle, paint_fever, render};
+        let clip = Clip {
+            model: render::Model::parse(
+                "[imgcut]\n0\nfixture.png\n1\n0,0,10,8",
+                "[modelanim:model2]\n4\n2\n-1,-1,0,0,0,0,0,0,1000,1000,0,1000,0\n0,0,0,0,0,0,5,4,1000,1000,0,1000,0\n1000,3600,1000,1\n0",
+                Some("[modelanim:animation2]\n2\n1\n1,4,1,0,0\n2\n0,0,0,0\n4,20,0,0"),
+            )
+            .unwrap(),
+            texture: 42,
+        };
+        for mode in [
+            MotionDrawMode::PerPart,
+            MotionDrawMode::Batched,
+            MotionDrawMode::VisibleBatched,
+        ] {
+            for width in [960., 1422., 1493.] {
+                // 表示時計の後で論理時計がwaitを減らす。勝敗決定時はwaitを残して消える。
+                for (wait, frame, phase) in [
+                    (0, 0, 0), (600, 0, 0), (599, 1, 0), (5, 595, 0), (4, 596, 1),
+                    (3, 597, 2), (2, 598, 3), (1, 599, 4), (421, 179, 5), (0, 600, 5),
+                ] {
+                    let mut metrics = DrawMetrics::default();
+                    let mut commands = Vec::new();
+                    let points = battle::Points { wait, frame, phase, ..Default::default() };
+                    paint_fever(&mut metrics, &mut commands, &clip, &points, width, mode).unwrap();
+                    assert_eq!(metrics.effect_commands, commands.len());
+                    if wait == 0 || phase == 5 {
+                        assert!(commands.is_empty());
+                        continue;
+                    }
+                    assert_eq!(commands.len(), 1);
+                    let cmd = &commands[0];
+                    assert_eq!((cmd.layer, cmd.texture), (5, 42));
+                    assert_eq!(cmd.opacity, f64::from((5 - phase) * 51) / 255.);
+                    assert_eq!(cmd.points[0], (width / 2.).trunc() + f64::from(frame.min(4) * 5 - 5));
+                    assert_eq!(cmd.points[1], 316.);
+                }
+            }
+        }
+    }
+
     #[cfg(not(target_os = "emscripten"))]
     #[test]
     fn stage_speed_rule_is_independent_of_sortie_speed_and_actor_order() {
