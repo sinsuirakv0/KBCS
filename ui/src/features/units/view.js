@@ -1,5 +1,5 @@
-import {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText} from "../../shared/game/database-view.js";
-export {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText};
+import {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText,interferenceText} from "../../shared/game/database-view.js";
+export {escapeHtml,formatNumber,formatTime,orbIconHtml,atlasImageHtml,propertyIconHtml,iconChoiceHtml,propertyIconSvgHtml,bindIconHints,abilityIconHtml,abilityText,interferenceText};
 import { calculateUnitStats, rarityNames, unitDetailUrl } from "../../shared/game/unit-stats.js";
 
 import {unitImageUrl,imageHtml,handleUnitImages} from '../../shared/game/unit-view.js';
@@ -15,6 +15,7 @@ export function abilityGroup({key,resistance}){
 export function abilitiesHtml(database, abilities, seconds) {
   return abilities.filter(ability => ability.key !== "multi-hit").map(ability => {
     const values = [];
+    if (ability.key === "interference-up") values.push(interferenceText(ability));
     if (ability.probability > 0) values.push(ability.probability + "%");
     if (ability.duration > 0) values.push(formatTime(ability.duration, seconds));
     if (ability.level != null) values.push("Lv" + ability.level);

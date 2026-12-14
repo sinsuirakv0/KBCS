@@ -852,6 +852,14 @@ void n_005ce03c(Context &ctx,int64_t param_1,int64_t param_2,...) {
           n_006e3f80(ctx,param_1,lVar7,uVar8 & 0xffffffff,3);
         }
       }
+      if (auto *boost = ctx.boost(lVar7,uVar8 & 0xffffffff)) {
+        if (boost->active(actorAt(ctx.actors,lVar7,uVar8 & 0xffffffff))) {
+          boost->clock = int32_t(uint32_t(boost->clock) + 1U);
+          n_006dde48(ctx,param_1,lVar7,uVar8 & 0xffffffff,6);
+        } else {
+          n_006e3f80(ctx,param_1,lVar7,uVar8 & 0xffffffff,6);
+        }
+      }
       if (0 < ctx.s32(lVar2 + 4)) {
         ctx.s32(lVar1 + lVar9) = ctx.s32(lVar1 + lVar9) + 1;
         iVar6 = n_0044beb4(ctx,param_2 + 0x1de8);
@@ -3465,8 +3473,8 @@ void n_006e9c88(Context &ctx,int64_t param_1,uint32_t param_2,uint32_t param_3,u
       n_00a99308(ctx,param_2,param_3);
       n_00a99308(ctx,param_2,param_3);
     }
+    iVar3 = ctx.slowChance(param_2,param_3,n_00a99468(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a99468(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fb94 + param_1 + 4) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a99420(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {

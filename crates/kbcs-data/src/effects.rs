@@ -90,6 +90,7 @@ fn label(stem: &str) -> String {
         "up" | "strong_attack" => "攻撃力アップ",
         "down" => "攻撃力ダウン",
         "slow" => "動きを遅くする",
+        "interference_up" => "妨害効果アップ",
         "stop" => "動きを止める",
         "shield" => "生き残り",
         "barrier" => "バリア",

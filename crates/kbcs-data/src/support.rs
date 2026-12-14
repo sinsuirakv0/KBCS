@@ -23,11 +23,32 @@ pub fn enemy_extension_start<'a>(
 }
 
 pub fn unit_extension_start(row: &[Option<i64>], current: bool) -> usize {
-    if current && row.get(119..123) == Some(&INACTIVE_INTERFERENCE) {
+    if current
+        && (row.get(119..123) == Some(&INACTIVE_INTERFERENCE)
+            || unit_interference(row, current).is_some())
+    {
         123
     } else {
         119
     }
+}
+
+// 16.1.0で観測した鈍足強化だけを実装済みとする。未配信の対象・時間補正などは
+// 従来どおり列単位で表示し、元の確率や時間を上書きしない。
+pub fn unit_interference(row: &[Option<i64>], current: bool) -> Option<[i32; 4]> {
+    let [Some(50), Some(3), Some(bonus @ (25 | 50)), Some(0)] = row.get(119..123)? else {
+        return None;
+    };
+    (current && row[27] == Some(*bonus) && row[28] == Some(50))
+        .then_some([50, 3, *bonus as i32, 0])
+}
+
+pub fn interference_ability(values: [i32; 4], before: i32) -> serde_json::Value {
+    serde_json::json!({
+        "key":"interference-up", "label":"妨害効果アップ", "threshold":values[0],
+        "target":"slow", "before":before, "baseFrames":50,
+        "after":if before == 0 { 0 } else { before + values[2] }
+    })
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -92,6 +113,7 @@ pub fn picture_book_extensions(
         [PATH], |row| row.get::<_, bool>(0),
     )? { return Ok(Vec::new()); }
     let mut extensions = Vec::new();
+    let current = jp_1610(&database.metadata()?);
     for (_, row) in numeric_rows(&database.source(PATH)?.3)? {
         let id = required(&row, 0)?;
         let ability = required(&row, 1)?;
@@ -100,7 +122,9 @@ pub fn picture_book_extensions(
         if id < 88 {
             continue;
         }
-        let support = if ability == -1 && talent == crate::talents::COMBO_UNLOCK {
+        let support = if (ability == -1 && talent == crate::talents::COMBO_UNLOCK)
+            || (current && row == [89, 16, 1, 0, 417, 418, 1].map(Some))
+        {
             Support::Supported
         } else {
             Support::Unsupported
@@ -147,6 +171,32 @@ fn jp1610_inactive_selector_requires_the_complete_known_suffix() {
     assert_eq!(extension_cells(&unit, 123).next(), Some((123, -7)));
     unit[119] = Some(1);
     assert_eq!(unit_extension_start(&unit, true), 119);
+}
+
+#[test]
+fn jp1610_interference_preserves_values_and_unknowns() {
+    for base in [25, 50] {
+        let mut row = vec![Some(0); 119];
+        row[27] = Some(base);
+        row[28] = Some(50);
+        row.extend([50, 3, base, 0, 7].map(Some));
+        assert_eq!(unit_extension_start(&row, false), 119);
+        assert_eq!(unit_extension_start(&row[..122], true), 119);
+        let values = unit_interference(&row, true).unwrap();
+        let ability = interference_ability(values, base as i32);
+        assert_eq!(ability["before"], base);
+        assert_eq!(ability["after"], 2 * base);
+        assert_eq!(interference_ability(values, 0)["after"], 0);
+        let width = unit_extension_start(&row, true);
+        assert_eq!(extension_cells(&row, width).collect::<Vec<_>>(), [(123, 7)]);
+        for i in [27, 28, 119, 120, 121, 122] {
+            let mut unknown = row.clone();
+            unknown[i] = Some(99);
+            assert_eq!(unit_extension_start(&unknown, true), 119);
+            unknown[i] = None;
+            assert_eq!(unit_extension_start(&unknown, true), 119);
+        }
+    }
 }
 
 impl Precision {

@@ -46,8 +46,13 @@ export function abilityIconHtml(database,ability,seconds,size=18) {
   return propertyIconHtml(database,key,abilityText(ability,seconds),size);
 }
 
+export function interferenceText({threshold, before, after, baseFrames}) {
+  return `命中時のHP${threshold}%以下で鈍足の発動率 ${before}%→${after}%／鈍足時間は基本${baseFrames}Fのまま`;
+}
+
 export function abilityText(ability, seconds) {
   if(ability.support==='unsupported')return `${ability.label} ／ 原本値 ${ability.value}`;
+  if(ability.key==='interference-up')return ability.label+'：'+interferenceText(ability);
   const values = [];
   if (ability.probability != null) values.push(ability.probability + "%");
   if (ability.duration != null) values.push(formatTime(ability.duration, seconds));

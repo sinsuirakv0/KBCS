@@ -1,4 +1,4 @@
-import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml} from './view.js';
+import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml,interferenceText} from './view.js';
 import {statInfo} from '../../shared/browser/stat-help.js';
 export const unitStatHelp={
   体力:'合計Lv、お宝、にゃんコンボ、本能などを反映した最大体力です。',
@@ -35,6 +35,7 @@ function abilityRows(database,abilities,seconds){
     const group=abilityGroup(ability),resist=group==='耐性';
     const name=resist?label.replace(/無効$/,'耐性'):label;
     const values=[];
+    if(key==='interference-up')values.push(interferenceText(ability));
     if(resist&&resistance>0)values.push(resistance+'%カット');
     if(probability!=null)values.push('発動'+probability+'%');
     if(duration>0)values.push(formatTime(duration,seconds));

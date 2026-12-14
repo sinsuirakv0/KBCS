@@ -135,6 +135,8 @@ pub struct Prepared {
     pub data: BattleData,
     config: battle::Config,
     profiles: Vec<battle::Profile>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    interference: Vec<(usize, [i32; 4])>,
     rows: Vec<stage::Row>,
     hint_candidates: Vec<i32>,
     hint_lengths: Vec<i32>,
@@ -208,6 +210,9 @@ impl Prepared {
     pub fn start(mut self) -> Result<Session> {
         self.scene.restore_effects()?;
         let mut core = native(battle::Battle::new(&self.config, &self.profiles, &self.rows))?;
+        for (profile, values) in self.interference {
+            native(core.interference(profile, values))?;
+        }
         native(core.hints(
             &self.hint_candidates,
             &self.hint_lengths,
@@ -660,6 +665,7 @@ impl Session {
         }
 
         let mut profiles = Vec::new();
+        let mut interference = Vec::new();
         let mut models = Vec::new();
         scene.owned_castle();
         environment.castle_x = 3200;
@@ -929,6 +935,7 @@ impl Session {
             let talents = kbcs_data::talents::read(&database.connection, region, member.unit_id)?;
             let UnitProfile {
                 definition,
+                interference: boost,
                 orbs,
                 orb_count,
                 icons,
@@ -970,6 +977,9 @@ impl Session {
                     .transpose()?
                     .unwrap_or(100);
             unit::apply_price_combos(&mut price, member.unit_id as i32, &combo_groups, &cost_combos)?;
+            if let Some(values) = boost {
+                interference.push((profiles.len(), values));
+            }
             profiles.push(battle::Profile {
                 price,
                 definition,
@@ -1168,8 +1178,7 @@ impl Session {
             }
         }
         // 009f560cで対応を確認した時計から、共通演出モデルを登録する。
-        for (offset, clock) in constants["clocks"].as_object().context("演出時計なし")? {
-            let animation = clock["path"].as_str().context("演出ファイルなし")?;
+        let mut add_clock = |offset: &str, animation: &str| -> Result<()> {
             let entries = effect_catalog["entries"]
                 .as_array()
                 .context("効果一覧なし")?;
@@ -1179,7 +1188,7 @@ impl Session {
                     .is_some_and(|a| a.iter().any(|v| v["path"] == animation))
             };
             // 005d4824の陣営別モデル。敵側は味方用の画像グループへ代替しない。
-            let reflection_model = matches!(offset.as_str(), "0x29d8" | "0x2a10")
+            let reflection_model = matches!(offset, "0x29d8" | "0x2a10")
                 .then(|| animation.replace(".maanim", ".mamodel"));
             let entry = entries
                 .iter()
@@ -1199,6 +1208,14 @@ impl Session {
             let texture = scene.texture(entry["image"].as_str().context("演出画像なし")?);
             let phase = i32::from_str_radix(offset.trim_start_matches("0x"), 16)?;
             effects.insert((6, 0, phase), Clip { model, texture });
+            Ok(())
+        };
+        for (offset, clock) in constants["clocks"].as_object().context("演出時計なし")? {
+            add_clock(offset, clock["path"].as_str().context("演出ファイルなし")?)?;
+        }
+        if !interference.is_empty() {
+            // JP16.1.0 009e0500。生成個体の時計を使うため旧46件の固定ABIに追加しない。
+            add_clock("0x34c8", "ImageData/skill_interference_up.maanim")?;
         }
         ensure!(
             !start.require_exact || precision.issues.is_empty(),
@@ -1385,6 +1402,7 @@ impl Session {
             data,
             config,
             profiles,
+            interference,
             rows,
             hint_candidates: candidates,
             hint_lengths: lengths,

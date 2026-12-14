@@ -13,6 +13,7 @@ use std::collections::BTreeMap;
 
 pub(super) struct UnitProfile {
     pub definition: actor::Definition,
+    pub interference: Option<[i32; 4]>,
     pub orbs: [battle::Orb; 8],
     pub orb_count: usize,
     pub icons: Vec<[i32; 2]>,
@@ -115,6 +116,7 @@ pub(super) fn unit_profile(
         &mut definition,
     ))?;
     Ok(UnitProfile {
+        interference: kbcs_data::support::unit_interference(&form.raw, jp_1610),
         definition,
         orbs,
         orb_count,
@@ -598,6 +600,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
         };
         let UnitProfile {
             definition,
+            interference,
             orbs,
             orb_count,
             orb_ids,
@@ -696,7 +699,11 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                 ))?;
                 let selection =
                     equipment.selection(&equipment.eligibility(&member, &form, &talents)?);
-                let abilities = detail_abilities(&stats.abilities);
+                let mut abilities = detail_abilities(&stats.abilities);
+                if let Some(values) = interference {
+                    abilities["interference-up"] =
+                        kbcs_data::support::interference_ability(values, stats.abilities[2][0]);
+                }
                 let targets: Vec<_> = equipment::TARGETS
                     .iter()
                     .enumerate()

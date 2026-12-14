@@ -1008,6 +1008,14 @@ impl Battle {
         }
         NonNull::new(raw).map(Self).ok_or(3)
     }
+    /// 旧版のProfile ABIを変更せず、生成前の味方にJP16.1の妨害効果アップを設定する。
+    pub fn interference(&mut self, profile: usize, values: [i32; 4]) -> Result<(), u32> {
+        let index = i32::try_from(profile).map_err(|_| 1_u32)?;
+        let code = unsafe {
+            kbcs_core_battle_interference(self.0.as_ptr(), index, values.as_ptr())
+        };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
     pub fn viewport(&mut self, width: i32) -> Result<(), u32> {
         let code = unsafe { kbcs_core_battle_viewport(self.0.as_ptr(), width) };
         if code == 0 { Ok(()) } else { Err(code) }
@@ -1408,6 +1416,7 @@ unsafe extern "C" {
         out: *mut *mut RawBattle,
     ) -> u32;
     fn kbcs_core_battle_destroy(battle: *mut RawBattle);
+    fn kbcs_core_battle_interference(battle: *mut RawBattle, profile: i32, values: *const i32) -> u32;
     fn kbcs_core_battle_advance(
         battle: *mut RawBattle,
         input: *const battle_screen::Input,

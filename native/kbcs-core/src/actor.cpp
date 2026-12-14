@@ -125,6 +125,13 @@ struct Context {
  KbcsActorAttackSink attackSink=nullptr;void *attackUser=nullptr;int32_t attackEmitted=0;bool previewHit=false;
  std::vector<KbcsUnitActionBand> *actionBands=nullptr;
  int limit() const {return actorCount(actors);}
+ InterferenceBoost *boost(int side,int slot) const {
+  return activePool&&activePool->base==actors?activePool->boost(side,slot):nullptr;
+ }
+ int32_t slowChance(int side,int slot,int32_t base) const {
+  auto *b=boost(side,slot);
+  return b&&base&&b->active(actorAt(actors,side,slot))?int32_t(uint32_t(base)+uint32_t(b->bonus)):base;
+ }
  void selectAttack(int32_t side,int32_t slot,int32_t hit);
  int enemyCredit(int side,int slot){
   int maximum=0;if(!enemyDeath||!enemyDeathResult)throw std::out_of_range("enemy credit");

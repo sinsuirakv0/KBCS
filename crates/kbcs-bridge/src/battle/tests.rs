@@ -120,6 +120,132 @@ fn tick(battle: &mut Battle, ticks: i32) {
         .unwrap();
 }
 
+// 基準の停止35%と、強化対象の鈍足だけを持つ制御個体。生産・抽選・命中は通常の戦闘。
+fn interference_battle(seed: u32, chance: i32, boosted: bool) -> Battle {
+    let mut c = config();
+    c.seed = seed;
+    c.screen.present[..2].fill(1);
+    c.hit.effects.scenario_level = 1;
+    c.hit.effects.target_count = 1;
+    let mut raw = [0; 119];
+    for (index, value) in [
+        (0, 101), (1, 1), (3, 100), (4, 20), (5, 300), (10, 1), (12, 1), (13, 6),
+        (25, 35), (26, 8), (27, chance), (28, 50), (55, -1), (57, -1), (63, 1),
+        (66, -1), (110, -1),
+    ] {
+        raw[index] = value;
+    }
+    let mut enemy = [0; 113];
+    enemy[0] = 10000;
+    enemy[1] = 1;
+    enemy[10] = 1;
+    enemy[53] = -1;
+    let mut second = profile(&raw, 0, 3);
+    second.deployment_slot = 1;
+    let profiles = [profile(&raw, 0, 2), profile(&enemy, 1, 37), second];
+    let rows = [stage::Row([37, 1, 0, 1000, 1000, 100, 0, 0, 0, 100, 0, 100, 0, 0])];
+    let mut battle = Battle::new(&c, &profiles, &rows).unwrap();
+    if boosted {
+        let values = [50, 3, chance, 0];
+        assert_eq!(battle.interference(1, values), Err(1));
+        assert_eq!(battle.interference(3, values), Err(1));
+        for invalid in [[0, 3, chance, 0], [50, 2, chance, 0], [50, 3, chance, 1]] {
+            assert_eq!(battle.interference(0, invalid), Err(1));
+        }
+        battle.interference(0, values).unwrap();
+    }
+    battle.advance(&battle_screen::Input { control: 1000, ticks: 6, ..Default::default() }).unwrap();
+    let actor = &battle.actors().unwrap().0[0][1].words;
+    assert_eq!((actor[0], actor[52], actor[53]), (2, chance, 50));
+    edit(&mut battle, 0, 1, |w| { w[7] = 101; w[8] = 101; });
+    battle
+}
+
+#[test]
+fn interference_badge_uses_current_hp_and_one_clock_per_actor() {
+    let mut battle = interference_battle(1610, 25, true);
+    assert_eq!(battle.interference(0, [50, 3, 25, 0]), Err(1));
+    for (maximum, hp, expected) in [
+        (100, 51, None), (100, 50, Some(1)), (100, 49, Some(2)), (101, 51, None),
+        (101, 50, Some(3)), (101, 49, Some(4)), (101, 100, None), (1, 1, None),
+    ] {
+        edit(&mut battle, 0, 1, |w| { w[7] = maximum; w[8] = hp; });
+        tick(&mut battle, 1);
+        let badges: Vec<_> = battle.visuals().unwrap().iter()
+            .filter(|v| v.kind == 7 && v.phase == 0x34c8)
+            .map(|v| (v.side, v.slot, v.frame)).collect();
+        assert_eq!(badges, expected.map(|f| (0, 1, f)).into_iter().collect::<Vec<_>>());
+        assert_eq!(battle.actors().unwrap().0[0][1].words[52], 25);
+    }
+    edit(&mut battle, 0, 1, |w| { w[7] = 100; w[8] = 50; w[52] = 0; });
+    tick(&mut battle, 1);
+    assert!(!battle.visuals().unwrap().iter().any(|v| v.phase == 0x34c8));
+}
+
+#[test]
+fn interference_does_not_follow_a_reused_slot_or_a_missed_attack() {
+    let mut battle = interference_battle(1610, 50, true);
+    let x = battle.actors().unwrap().0[0][1].words[3];
+    edit(&mut battle, 0, 1, |w| w[8] = 50);
+    edit(&mut battle, 1, 1, |w| w[3] = x - 100);
+    tick(&mut battle, 3);
+    assert_eq!(battle.actors().unwrap().0[0][1].words[1], 2);
+    assert!(battle.visuals().unwrap().iter().any(|v| v.phase == 0x34c8));
+    let seed = battle.production().unwrap().1;
+    edit(&mut battle, 1, 1, |w| w[3] = 3200);
+    tick(&mut battle, 8);
+    assert_eq!(battle.production().unwrap().1, seed);
+    let target = &battle.actors().unwrap().0[1][1].words;
+    assert_eq!((target[8], target[61], target[62]), (10000, 0, 0));
+    edit(&mut battle, 0, 1, |w| { w[1] = 4; w[2] = 1000; });
+    tick(&mut battle, 1);
+    battle.advance(&battle_screen::Input { control: 1001, ticks: 6, ..Default::default() }).unwrap();
+    assert_eq!(battle.actors().unwrap().0[0][1].words[0], 3);
+    edit(&mut battle, 0, 1, |w| { w[7] = 101; w[8] = 50; });
+    tick(&mut battle, 1);
+    assert!(!battle.visuals().unwrap().iter().any(|v| v.phase == 0x34c8));
+}
+
+#[test]
+fn interference_rolls_on_hit_without_extra_rng_or_duration_change() {
+    let hit = |seed, chance, enabled, start, impact| {
+        let mut battle = interference_battle(seed, chance, enabled);
+        let x = battle.actors().unwrap().0[0][1].words[3];
+        edit(&mut battle, 0, 1, |w| w[8] = start);
+        edit(&mut battle, 1, 1, |w| w[3] = x - 100);
+        tick(&mut battle, 3);
+        assert_eq!(battle.actors().unwrap().0[0][1].words[1], 2);
+        assert_eq!(battle.actors().unwrap().0[1][1].words[8], 10000);
+        edit(&mut battle, 0, 1, |w| w[8] = impact);
+        for _ in 0..12 {
+            tick(&mut battle, 1);
+            let w = &battle.actors().unwrap().0[1][1].words;
+            if w[8] < 10000 {
+                return (battle.production().unwrap().1, w[8], w[61], w[62]);
+            }
+        }
+        panic!("直撃が成立しない");
+    };
+    for chance in [25, 50] {
+        let mut changed = false;
+        for seed in 1..=16 {
+            let normal = hit(seed, chance, false, 51, 51);
+            let high = hit(seed, chance, true, 50, 51);
+            let low = hit(seed, chance, true, 51, 50);
+            let reference = hit(seed, 2 * chance, false, 50, 49);
+            assert_eq!(high, normal);
+            assert_eq!(low, reference);
+            assert_eq!((normal.0, normal.1, normal.2), (low.0, low.1, low.2));
+            assert!(matches!(low.3, 0 | 50));
+            if chance == 50 {
+                assert_eq!(low.3, 50);
+            }
+            changed |= low.3 != normal.3;
+        }
+        assert!(changed);
+    }
+}
+
 #[test]
 fn stage_rule_10_scales_ally_and_enemy_base_speeds_not_zero() {
     // 36011、36018、36021、JP16.1.0で追加された36030。内部速度の単位は表示の2倍。

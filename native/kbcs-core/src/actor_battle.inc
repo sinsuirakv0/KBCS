@@ -430,6 +430,12 @@ struct KbcsBattle {
   std::copy_n(environment.spawned,2,battle.config.environment.spawned);
   if(slot>0){
    battle.profileIndex(request->side,slot)=index;
+   if(!request->side&&!battle.pool.boost_profiles.empty()){
+    auto &slots=battle.pool.boost_slots;
+    if(slots.size()<=size_t(slot))slots.resize(size_t(slot)+1);
+    // 枠再利用時は強化なしの別キャラも含め、個体ごとに時計を初期化する。
+    slots[slot]=battle.pool.boost_profiles[index];
+   }
    if(slot<51)battle.config.clock.forms[request->side][slot]=request->form;else battle.pool.extra[slot-51].forms[request->side]=request->form;
    if(!request->side){if(slot<51)battle.config.clock.kill_orb[slot]=p.definition.orb_present[18];else battle.pool.extra[slot-51].kill_orb=p.definition.orb_present[18];}
    battle.inspector.spawn(request->side,slot,index,battle.current_frame,actorAt(battle.actors,request->side,slot));
@@ -809,6 +815,18 @@ extern "C" uint32_t kbcs_core_battle_create(const KbcsBattleConfig *config,const
  }catch(const AttackFailure &error){delete battle;return error.code;}catch(...){delete battle;return 3;}
 }
 extern "C" void kbcs_core_battle_destroy(KbcsBattle *battle){delete battle;}
+extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t profile,const int32_t values[4]){
+ if(!battle||battle->failed||battle->current_frame||!values||profile<0||size_t(profile)>=battle->definitions.size())return 1;
+ const auto &p=battle->definitions[profile];
+ if(p.spawn.side||values[0]!=50||values[1]!=3||(values[2]!=25&&values[2]!=50)||values[3]!=0||
+    p.definition.cells[27]!=values[2]||p.definition.cells[28]!=50)return 1;
+ try{
+  auto &profiles=battle->pool.boost_profiles;
+  if(profiles.empty())profiles.resize(battle->definitions.size());
+  profiles[profile]={values[0],values[2],0};
+  return 0;
+ }catch(...){return 3;}
+}
 extern "C" uint32_t kbcs_core_battle_cheats(KbcsBattle *battle,uint32_t flags){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
  if(!battle||battle->failed||(flags&~31U))return 1;battle->cheats=flags;battle->used_cheats|=int32_t(flags);
@@ -1135,7 +1153,10 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
    const auto draw=[&](int phase,int at,int px,int py){list.push_back({7,side,slot,phase,at,px,py,w[5],{}});};
    // 006df1b0 / 006df3d8: ワープ待機19では本体も入口/出口も描かない。
    if(w[1]==18||w[1]==20)list.push_back({11,side,slot,w[1]==18?0x2b98:0x2bd0,w[2],x,y-350,w[5],{}});
-   if(w[1]!=14&&w[1]!=15&&w[1]!=18&&w[1]!=19&&w[1]!=20)for(int i=0;i<4;++i){const int px=x+i*(side?60:-60);switch(n_00a9cafc(context,side,slot,i)){
+   // 0070a408 / 009e0500。強化を持つ個体では表示キューの5枠目まで参照。
+   const auto *boost=battle->pool.boost(side,slot);
+   if(w[1]!=14&&w[1]!=15&&w[1]!=18&&w[1]!=19&&w[1]!=20)for(int i=0;i<(boost?5:4);++i){const int px=x+i*(side?60:-60);switch(n_00a9cafc(context,side,slot,i)){
+    case 6:if(boost)draw(0x34c8,boost->clock,px,y);break;
     case 1:if(int(n_00a9bfcc(context,side,slot))>0&&w[66]>0)draw(side?0x1d08:0x16e8,w[66]-n_00a9bfcc(context,side,slot),px,y);else if(int(n_00a9c1c4(context,side,slot))>0&&w[67]>0)draw(side?0x1c28:0x1608,w[67]-n_00a9c1c4(context,side,slot),px,y);break;
     case 2:if(int(n_00a9c3bc(context,side,slot))>0&&int(n_00a9c49c(context,side,slot))>0)draw(side?0x1ec8:0x18a8,n_00a9c49c(context,side,slot)-n_00a9c3bc(context,side,slot),px,y);else if(n_00a999e4(context,side,slot)>0)draw(side?0x1b48:0x1528,w[80],px,y);break;
     case 3:if(w[77]>0)draw(side?0x1de8:0x17c8,w[78],px,y);break;

@@ -88,6 +88,9 @@ fn form_value(form: &Form, search: bool, jp_1610: bool) -> Value {
         .iter()
         .filter(|p| !p.key.starts_with("target-") || p.key == "target-only")
         .map(ability)
+        .chain(crate::support::unit_interference(&form.raw, jp_1610).map(|values| {
+            crate::support::interference_ability(values, form.raw[27].unwrap_or_default() as i32)
+        }))
         .chain(crate::support::extension_abilities(&form.raw, width))
         .collect();
     let raw = |index| form.raw.get(index).copied().flatten();
