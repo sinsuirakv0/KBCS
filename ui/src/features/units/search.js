@@ -8,7 +8,7 @@ import {rarityIconHtml} from './view.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {researchSettings} from '../../shared/game/game-settings.js';
 import {createPagination} from '../../shared/browser/pagination.js';
-import {bindSearchFilters} from '../../shared/browser/search-filters.js';
+import {bindSearchFilters,updateSearchFilterCounts} from '../../shared/browser/search-filters.js';
 
 const form=mountUnitSearchForm();
 const element = id => document.getElementById(id);
@@ -57,6 +57,7 @@ function propertiesHtml(form) {
 
 async function render() {
   if (!database) return;
+  updateSearchFilterCounts(form,state);
   const revision=++nativeRevision,settings=structuredClone(state),pageSize=Number(element('unit-page-size').value);
   let result;
   try{result=await searchUnitPage(database,settings,page,pageSize);}
@@ -70,8 +71,6 @@ async function render() {
   element("unit-result-count").textContent = unitCount + "キャラ / " + rows.length + "形態";
   pagination.update(page,pageCount);
   element("unit-export").disabled = rows.length === 0;
-  const conditionCount = Number(Boolean(state.exclude)) + Number(Boolean(state.attackType)) + Number(Boolean(state.talentMode)) + Number(state.minForms>0)+Number(state.guaranteed)+Number(state.exactTargets)+Number(state.negateAbilities)+Object.values(state.ranges).filter(bounds => bounds.some(value => value !== "")).length;
-  element("unit-filter-summary").textContent = "詳細検索・計算条件" + (conditionCount ? "（" + conditionCount + "）" : "");
   const labels=[...(state.exclude?['除外名：'+state.exclude]:[]),...(state.negateAbilities?['選んだ特性・効果を除外']:[]),...(state.exactTargets?['選択属性のみ']:[]),...rangeFields.filter(([key])=>state.ranges[key].some(value=>value!=='')).map(([key,label])=>label+' '+(state.ranges[key][0]||'下限なし')+'〜'+(state.ranges[key][1]||'上限なし'))];
   element('unit-active-filters').textContent=labels.join(' / ');element('unit-active-filters').hidden=!labels.length;
   element('unit-search-calculation-note').textContent=(state.includeTalents?'属性・特性は本能・超本能の追加分も検索。':'')+'体力のお宝'+state.healthTreasure+'%・攻撃のお宝'+state.attackTreasure+'%・研究力Lv'+state.researchLevel+'（お宝'+state.researchTreasure+'%）を反映。'+(state.applyTalents?'第3形態以上の本能を最大Lvで反映。超本能は検索Lv60以上。':'本能は未適用。')+'特性倍率・本能玉・コンボは未適用。数値条件の時間はF（30F＝1秒）。';

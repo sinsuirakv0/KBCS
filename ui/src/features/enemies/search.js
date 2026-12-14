@@ -8,7 +8,7 @@ import {canPageEnemyStats,rangeFields,selectEnemyCandidates,selectEnemyRows} fro
 import {enemyImageHtml,enemyAttributesHtml,enemyAbilitiesHtml} from './view.js';
 import {readGameSettings,initializeGameSettings} from '../../shared/browser/game-settings.js';
 import {createPagination} from '../../shared/browser/pagination.js';
-import {bindSearchFilters} from '../../shared/browser/search-filters.js';
+import {bindSearchFilters,updateSearchFilterCounts} from '../../shared/browser/search-filters.js';
 const element=id=>document.getElementById(id),form=element('enemy-filters');
 function searchState(params,settings){
   return {...readEnemySettings(params,settings),query:params.get('q')||'',attributes:(params.get('attributes')||'').split(',').filter(Boolean),abilities:(params.get('abilities')||'').split(',').filter(Boolean),attributeMode:params.get('attributeMode')==='all'?'all':'any',abilityMode:params.get('abilityMode')==='any'?'any':'all',attackType:['単体','範囲'].includes(params.get('attackType'))?params.get('attackType'):'',negate:params.get('negate')==='true',ranges:Object.fromEntries(rangeFields.map(([key])=>[key,[params.get(key+'Min')||'',params.get(key+'Max')||'']])),sort:['id','name',...rangeFields.map(([key])=>key)].includes(params.get('sort'))?params.get('sort'):'id',direction:params.get('direction')==='desc'?'desc':'asc'};
@@ -65,6 +65,7 @@ function readControls() {
 }
 function showError(error){element('enemy-status').textContent=error.message;element('enemy-status').hidden=false;}
 async function render(){
+  updateSearchFilterCounts(form,state);
   const current=++revision,settings=structuredClone(state);
   resultSettings=null;
   page=1;

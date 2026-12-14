@@ -1,10 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import settingsCatalog from '../settings-catalog.js';
+import {detailFilterCount} from '../src/shared/browser/search-filters.js';
 import {createUnitSearchState} from '../src/features/units/search-controls.js';
 import {resolveUnitSearchRows,searchUnitPage} from '../native-unit-search.js';
 import {readPageParams,writePageParams,writeStageDetailParams} from '../native-state.js';
 import {resolveStageRoute,selectStageMaps,selectStageRows,stageDetailUrl,stageSearchUrl} from '../src/features/stages/model.js';
+
+test('詳細検索の件数はアイコン選択・計算設定と分け、有効な絞り込みだけを数える',()=>{
+  const unit=createUnitSearchState();
+  assert.equal(detailFilterCount(unit),0);
+  const options={...unit,level:60,applyTalents:true,targets:['red'],exclude:'　 ',guaranteed:true,negateAbilities:true};
+  assert.equal(detailFilterCount(options),0);
+  assert.equal(detailFilterCount({...options,abilities:['stop','slow']}),2);
+  assert.equal(detailFilterCount({...unit,exactTargets:true,minForms:3,talentMode:'normal',exclude:'ネコ'}),4);
+  const enemy={abilities:[],negate:true,health:150,seconds:false,attackType:'範囲',ranges:{hp:['0','90000'],speed:['','']}};
+  assert.equal(detailFilterCount(enemy),2);
+  assert.equal(detailFilterCount({...enemy,abilities:['stop']}),3);
+});
 
 test('キャラ検索は表示ページを計算し、数値条件とCSVは全候補を処理する',async()=>{
   const requests=[],growth=Array(201).fill(100);

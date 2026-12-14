@@ -112,6 +112,7 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 .workspace-search > .unit-list-meta, .workspace-search #enemy-results > .unit-list-meta { display:none; }
 .workspace-left .unit-filter-row { display:block; margin:8px 0; padding-bottom:6px; border-bottom:1px solid var(--color-border); }
 .workspace-left .unit-filter-label { display:block; padding:0 0 4px; }
+.workspace-left .search-filter-count { float:inline-end; color:var(--color-accent); font-variant-numeric:tabular-nums; }
 .workspace-left .db-filter-group { gap:3px; }
 .workspace-left .db-toolbar { margin-bottom:8px; gap:6px; }
 .workspace-left .unit-match-toolbar { display:grid; gap:5px; margin:8px 0; }
