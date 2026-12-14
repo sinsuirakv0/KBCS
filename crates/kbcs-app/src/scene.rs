@@ -1,4 +1,4 @@
-﻿use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, ensure};
 use kbcs_bridge::{
     render::{self, Command, Cut, Model, PaintInput, SceneInput},
     render_effects,
@@ -555,7 +555,7 @@ impl Scene {
                 .runtime
                 .as_mut()
                 .context("演出状態なし")?
-                .frame(input.frame)
+                .frame_for_view(input.frame, input.viewport_width)
                 .map_err(core)?;
             let sizes = [
                 self.sizes[5][0],

@@ -182,6 +182,8 @@ typedef struct { KbcsEffectSpec properties[KBCS_EFFECT_PROPERTIES]; int32_t firs
 typedef struct { int32_t asset,front,kind,variant; double x,y,frame,scale,sx,sy,angle,alpha,spacing; int32_t spacing_min,spacing_max,color[3]; } KbcsEffectParticle;
 uint32_t kbcs_core_effect_create(double,int32_t,const KbcsEffectSegment*,int32_t,const double*,int32_t,const int32_t*,const int32_t*,int32_t,uint32_t,void**);
 uint32_t kbcs_core_effect_frame(void*,int32_t,KbcsEffectParticle*,int32_t,int32_t*);
+// 既存のframeは画面幅0（従来の960幅）を使用する。
+uint32_t kbcs_core_effect_view_frame(void*,int32_t,int32_t,KbcsEffectParticle*,int32_t,int32_t*);
 void kbcs_core_effect_destroy(void*);
 
 uint32_t kbcs_core_weather_draw(const KbcsSceneLayout*,const KbcsEffectParticle*,const KbcsRenderCut*,int32_t,const KbcsRenderCut*,int32_t,const int32_t*,KbcsDrawCommand*);

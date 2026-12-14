@@ -96,9 +96,10 @@ unsafe extern "C" {
         seed: u32,
         handle: *mut *mut c_void,
     ) -> u32;
-    fn kbcs_core_effect_frame(
+    fn kbcs_core_effect_view_frame(
         handle: *mut c_void,
         frame: i32,
+        viewport: i32,
         output: *mut Particle,
         capacity: i32,
         written: *mut i32,
@@ -246,11 +247,15 @@ impl Runtime {
     }
     // 次のframe呼出まで借用する。大きな出力領域を毎F確保・ゼロ埋めしない。
     pub fn frame(&mut self, frame: i32) -> Result<&[Particle], u32> {
+        self.frame_for_view(frame, 0)
+    }
+    pub fn frame_for_view(&mut self, frame: i32, viewport: i32) -> Result<&[Particle], u32> {
         let mut written = 0;
         let code = unsafe {
-            kbcs_core_effect_frame(
+            kbcs_core_effect_view_frame(
                 self.handle.as_ptr(),
                 frame,
+                viewport,
                 self.output.as_mut_ptr(),
                 self.output.len() as i32,
                 &mut written,
@@ -333,4 +338,35 @@ fn scene_clock_reference_vectors() {
             }
         }
     }
+}
+
+#[test]
+fn live_effects_follow_the_viewport_without_advancing_or_rerolling() {
+    use serde_json::json;
+    let parameters = [
+        json!({"x":{"value":1030},"scale":{"value":1.3}}),
+        json!({"x":{"value":0,"base":"worldLeft"},"equallySpaced":{"value":784,"pos1":"0","pos2":"7"}}),
+        json!({"x":{"value":30,"base":"worldRight"}}),
+        json!({"x":{"min":{"value":0,"base":"worldLeft"},"max":{"value":0,"base":"worldRight"}}}),
+        json!({"x":{"value":20},"startX":{"value":20,"base":"worldLeft"},"vx":{"value":1},"lifeTime":{"value":120}}),
+    ];
+    let mut run = Runtime::new(5000., -1, &parameters, &[0; 5], &[1; 5], 0x12345678).unwrap();
+    let original = run.frame(0).unwrap()[3].x;
+    for (width, margin) in [(960,0.), (1138,181.8), (1280,326.6), (1422,471.4), (1493,544.2), (1920,979.6), (3840,2939.)] {
+        let v = run.frame_for_view(23, width).unwrap();
+        assert_eq!(v.len(), 5);
+        assert_eq!(v[0].x, 1030.);
+        assert_eq!((v[1].spacing, v[1].spacing_min, v[1].spacing_max), (784., 0, 7));
+        assert!((v[1].x + margin).abs() < 0.001);
+        assert!((v[2].x - 2030. - margin).abs() < 0.001);
+        assert!(((v[3].x + margin) / (2000. + 2. * margin) - original / 2000.).abs() < 0.0001);
+        assert!((v[4].x - 43. + margin).abs() < 0.001);
+        assert_eq!(v[4].frame, 23.);
+    }
+    let reset = run.frame_for_view(0, 1422).unwrap();
+    assert_eq!(reset[1].x, f64::from(-471.4_f32));
+    assert_eq!(reset[4].x, f64::from(-451.4_f32));
+    assert_eq!(run.frame_for_view(121, 1422).unwrap()[4].x, 20.);
+    assert!(run.frame_for_view(121, -1).is_err());
+    assert!(run.frame_for_view(121, 3841).is_err());
 }

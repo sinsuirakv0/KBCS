@@ -8,18 +8,46 @@
 namespace {
 constexpr double pi=3.141592653589793;
 double rad(double a){return a*pi/180.;}
-struct Particle {KbcsEffectParticle out{};int segment;double wait,life,angular,speed,vx,vy,direction,bounds[4];bool bounded[4];};
+struct Particle {
+  KbcsEffectParticle out{};int segment;double wait,life,angular,speed,vx,vy,direction,bounds[4];bool bounded[4];
+  // アスペクト変更時も発生時の同じ抽選比・速度・寿命を保つ。元座標は書き換えない。
+  double initial_margin=0,anchor=0,edge[2]{};
+  double x(double margin) const {return out.x+(margin-initial_margin)*anchor;}
+};
 struct Classic {int kind,index,variant,color;bool front;double x,y,phase,size,age,speed,angle,velocity,alpha,slope=0,fall_speed=0,amplitude=0,rotation=0;};
 struct Runtime {
   std::vector<KbcsEffectSegment> segments;std::vector<double> values;std::vector<int> assets,lengths;
   std::vector<Particle> particles;std::vector<Classic> weather;
   double width,minimum,margin,top,bottom,weather_top,weather_bottom,span;int classic,frame=0;uint32_t seed,state;
+  int viewport=0;
+  // JP16.1.0 00a4c458 / 005eb6ec。最小ズーム時の左右余白をワールド座標へ戻す。
+  // カメラの移動制限は従来の960幅。画面幅の拡張を現在のズームで割らない。
+  double horizontal_margin(int view) const {
+    if(view<=960)return 960/minimum-width;
+    const int world=std::max(1,int(std::lround(width*10.)));
+    const int percent=960000/world+1;
+    const int projected=percent*world/1000;
+    const int excess=int(int64_t(view-projected)*world/projected);
+    const float half=float(view-960)/2.f,scale=float(percent*100)/10000.f;
+    const float x=(float(-excess/20)+half)*scale+(-half*scale+half);
+    const int side=int(x*1000.f/float(percent)+float(excess/2));
+    return double(side)/10.;
+  }
   uint32_t next(){state^=state<<13;state^=state>>17;state^=state<<15;return state;}
   double random(double bound){if(!(bound>0)||!std::isfinite(bound))throw 1;return std::floor(double(next())/4294967296.*bound);}
   double base(int kind,double n,int asset) {
     switch(kind){case 1:return float(n-margin);case 2:return float(n+width+margin);case 3:return float(n+top);case 4:return float(n+bottom);
       case 6:return n+960;case 7:return n+640;case 8:return float(n/30);case 9:return float(n/100);case 10:return float(n*255/100);
       case 11:case 12:return float(n+(asset>=0?lengths[size_t(asset)]:0));case 13:return n*960;default:return float(n);}
+  }
+  // 005e1df8: worldLeft は -余白、worldRight は幅+余白。絶対指定は不動。
+  double anchor(const KbcsEffectSpec &s,int asset,double x) {
+    const auto sign=[](int kind){return kind==1?-1.:kind==2?1.:0.;};
+    if(s.kind!=2)return sign(s.base);
+    const double a=sign(s.low_base),b=sign(s.high_base);
+    if(a==b)return a;
+    const double low=base(s.low_base,s.low,asset),high=base(s.high_base,s.high,asset);
+    return low==high?a:a+(b-a)*std::clamp((x-low)/(high-low),0.,1.);
   }
   double sample(const KbcsEffectSpec &s,int asset,std::unordered_map<int,double> &groups,double fallback=0,bool integer=false){
     if(!s.kind)return fallback;
@@ -45,6 +73,9 @@ struct Runtime {
     p.out.scale=value(6,1);p.out.sx=value(7,1);p.out.sy=value(8,1);p.out.angle=value(9);p.angular=value(10);p.out.alpha=value(11,255);
     p.speed=value(12);p.vx=value(13);p.vy=value(14);p.direction=value(15);p.out.front=s[20].base==14;
     for(int i=0;i<4;++i){p.bounded[i]=s[16+i].kind!=0;p.bounds[i]=p.bounded[i]?value(16+i):0;}
+    p.initial_margin=margin;
+    p.anchor=anchor(s[initial&&s[22].kind?22:1],p.out.asset,p.out.x);
+    for(int i=0;i<2;++i)p.edge[i]=anchor(s[16+i],p.out.asset,p.bounds[i]);
     if(s[21].kind){p.out.spacing_min=int(s[21].low);p.out.spacing_max=int(s[21].high);p.out.spacing=base(s[21].base,s[21].value,p.out.asset);}
     if(p.out.spacing_min>p.out.spacing_max||p.out.spacing_max-p.out.spacing_min>4096)throw 1;
   }
@@ -69,7 +100,10 @@ struct Runtime {
       p.out.x=float(p.out.x+float(p.vx+float(p.speed*float(std::cos(rad(p.direction))))));
       p.out.y=float(p.out.y+float(p.vy+float(p.speed*float(std::sin(rad(p.direction))))));
       p.out.angle=float(p.out.angle+p.angular);const double previous=p.out.frame++;
-      if((p.life>0&&previous>=p.life)||(p.bounded[0]&&p.out.x<p.bounds[0])||(p.bounded[1]&&p.out.x>p.bounds[1])||(p.bounded[2]&&p.out.y<p.bounds[2])||(p.bounded[3]&&p.out.y>p.bounds[3]))spawn(p,false);
+      const double delta=margin-p.initial_margin;
+      if((p.life>0&&previous>=p.life)||(p.bounded[0]&&p.x(margin)<p.bounds[0]+delta*p.edge[0])||
+         (p.bounded[1]&&p.x(margin)>p.bounds[1]+delta*p.edge[1])||(p.bounded[2]&&p.out.y<p.bounds[2])||
+         (p.bounded[3]&&p.out.y>p.bounds[3]))spawn(p,false);
     }
     const double zoom=minimum*100;
     for(auto &p:weather){++p.phase;switch(p.kind){
@@ -110,11 +144,20 @@ extern "C" uint32_t kbcs_core_effect_create(double width,int32_t classic,const K
 }
 extern "C" void kbcs_core_effect_destroy(void *handle){delete static_cast<Runtime*>(handle);}
 extern "C" uint32_t kbcs_core_effect_frame(void *handle,int32_t frame,KbcsEffectParticle *output,int32_t capacity,int32_t *written){
-  if(!handle||!output||!written||frame<0||frame>1000000||capacity<1||capacity>16384)return 1;
+  return kbcs_core_effect_view_frame(handle,frame,0,output,capacity,written);
+}
+extern "C" uint32_t kbcs_core_effect_view_frame(void *handle,int32_t frame,int32_t viewport,KbcsEffectParticle *output,int32_t capacity,int32_t *written){
+  if(!handle||!output||!written||frame<0||frame>1000000||capacity<1||capacity>16384||viewport<0||viewport>3840)return 1;
   auto &state=*static_cast<Runtime*>(handle);
-  try{if(frame<state.frame)state.reset();while(state.frame<frame)state.update();
+  try{
+    const bool resized=state.viewport!=viewport;
+    if(resized){state.viewport=viewport;state.margin=state.horizontal_margin(viewport);}
+    if(frame<state.frame||(resized&&state.frame==0))state.reset();
+    while(state.frame<frame)state.update();
     std::vector<KbcsEffectParticle> result;
-    for(const auto &p:state.particles)if(p.wait<=0)result.push_back(p.out);
+    for(const auto &p:state.particles)if(p.wait<=0){
+      result.push_back(p.out);result.back().x=p.x(state.margin);
+    }
     const int colors[7][3]={{255,255,255},{255,180,180},{180,255,180},{180,180,255},{255,255,180},{255,180,255},{180,255,255}};
     for(const auto &p:state.weather){KbcsEffectParticle command{};command.asset=-1;command.kind=p.kind;command.front=p.front;command.variant=p.variant;command.x=p.x;command.y=p.y;command.scale=p.size/100;command.sx=command.sy=1;command.alpha=255;std::fill_n(command.color,3,255);
       if(p.kind==1){std::copy_n(colors[state.classic==14?0:p.color],3,command.color);command.alpha=std::max(0.,std::sin(rad(p.age*.45)))*255;}
