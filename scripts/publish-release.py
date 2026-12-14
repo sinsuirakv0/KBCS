@@ -48,10 +48,25 @@ def asset_hashes(release):
     return {asset["name"]: (asset["size"], asset.get("digest")) for asset in release["assets"]}
 
 
+def not_found(result, *, release=False):
+    if not result.returncode:
+        return False
+    # 認証・レート制限・通信エラーを「未作成」と解釈して書き込まない。
+    message = result.stderr.strip()
+    if "(HTTP 404)" in message or (release and message == "release not found"):
+        return True
+    raise RuntimeError(message or "GitHubの既存データを確認できません")
+
+
 def main():
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8-sig"))["workspace"]["package"]["version"]
     tag = os.environ.get("KBCS_RELEASE_TAG") or os.environ["GITHUB_REF_NAME"]
     commit = os.environ.get("KBCS_RELEASE_COMMIT") or os.environ["GITHUB_SHA"]
+    repository = os.environ["GITHUB_REPOSITORY"]
+    if (repository != "sinsuirakv0/KBCS" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+            or os.environ.get("KBCS_PUBLISH") != "true"
+            or os.environ.get("GITHUB_REF") not in ("refs/heads/main", "refs/tags/" + tag)):
+        raise ValueError("公式mainまたは該当タグで公開を明示した手動実行ではありません")
     if subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip() != commit:
         raise ValueError("公開対象とcheckoutのコミットが一致しません")
     if tag != "kbcs-v" + version:
@@ -61,11 +76,12 @@ def main():
         raise ValueError("この版のリリース説明がありません")
     folder = ROOT / ".local/release"
     files, hashes = package_files(folder, version, commit, os.environ["KBCS_RELEASE_PLATFORM"])
-    repository = os.environ["GITHUB_REPOSITORY"]
     # 同じrunの全環境を同じソースへ固定する。既存タグは移動させない。
     ref_url = f"repos/{repository}/git/ref/tags/{tag}"
     reference = gh("api", ref_url, check=False)
-    if reference.returncode:
+    if not_found(reference):
+        if os.environ["GITHUB_REF"] != "refs/heads/main":
+            raise ValueError("指定された既存タグが見つからないため、再作成せず中止します")
         gh("api", f"repos/{repository}/git/refs", "--method", "POST", "-f", "ref=refs/tags/" + tag, "-f", "sha=" + commit)
         reference = gh("api", ref_url)
     target = json.loads(reference.stdout)["object"]
@@ -74,7 +90,7 @@ def main():
     if target["type"] != "commit" or target["sha"] != commit:
         raise ValueError("既存タグが別のコミットを指しています。タグを変更せず中止します")
     existing = gh("release", "view", tag, "--json", "isDraft,apiUrl", check=False)
-    if existing.returncode:
+    if not_found(existing, release=True):
         gh("release", "create", tag, "--verify-tag", "--draft", "--prerelease", "--title", "KBCS " + version, "--notes-file", notes)
         existing = gh("release", "view", tag, "--json", "isDraft,apiUrl")
     # ドラフトはタグのREST取得では404になるため、CLIで解決したrelease IDを使う。

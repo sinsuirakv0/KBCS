@@ -160,8 +160,7 @@ pub fn import_with_progress(
     fs::create_dir_all(root.join("official"))?;
     let lock_path = root.join("update.lock");
     let mut lock_file = crate::releases::lock(&lock_path)?;
-    lock_file.set_len(0)?;
-    writeln!(lock_file, "{}", std::process::id())?;
+    lock_file.record_pid()?;
     progress.message("データソース・採用元の検証".into());
     let integrated;
     let location = if location == crate::DEFAULT_SOURCE {

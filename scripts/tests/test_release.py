@@ -18,6 +18,35 @@ PUBLISH_SPEC.loader.exec_module(publisher)
 
 
 class ReleaseTest(unittest.TestCase):
+    def test_dispatch_mode_is_read_only_by_default(self):
+        for ref in ["refs/heads/main", "refs/tags/kbcs-v0.1.38", "refs/heads/ci/build-test"]:
+            for repository in [release.REPOSITORY, "fork/KBCS"]:
+                with self.subTest(ref=ref, repository=repository):
+                    mode = release.validate_mode("workflow_dispatch", repository, ref, False, "")
+                    self.assertTrue(mode.startswith("ビルドのみ"))
+                    with self.assertRaisesRegex(ValueError, "publish"):
+                        release.validate_mode("workflow_dispatch", repository, ref, False, "0.2.0")
+        for ref, version in [("refs/heads/main", ""), ("refs/heads/main", "0.2.0"), ("refs/tags/kbcs-v0.1.38", "")]:
+            mode = release.validate_mode("workflow_dispatch", release.REPOSITORY, ref, True, version)
+            self.assertTrue(mode.startswith("公開"))
+        for ref, version in [("refs/heads/ci/build-test", ""), ("refs/heads/main", "v0.2.0"),
+                             ("refs/tags/kbcs-v0.1.38", "0.2.0"), ("refs/tags/kbcs-vinvalid", "")]:
+            with self.subTest(ref=ref, version=version), self.assertRaises(ValueError):
+                release.validate_mode("workflow_dispatch", release.REPOSITORY, ref, True, version)
+        with self.assertRaises(ValueError):
+            release.validate_mode("workflow_dispatch", "fork/KBCS", "refs/heads/main", True, "")
+
+    def test_only_dedicated_build_branches_allow_push_and_never_publish(self):
+        branch = "refs/heads/ci/build-smoke"
+        self.assertTrue(release.validate_mode("push", release.REPOSITORY, branch, False, "").startswith("ビルドのみ"))
+        for ref in ["refs/heads/main", "refs/tags/kbcs-v0.1.38", "refs/heads/feature", branch + "/nested"]:
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                release.validate_mode("push", release.REPOSITORY, ref, False, "")
+        for event, repository, publish in [("push", "fork/KBCS", False), ("push", release.REPOSITORY, True),
+                                            ("pull_request", release.REPOSITORY, False)]:
+            with self.subTest(event=event, repository=repository), self.assertRaises(ValueError):
+                release.validate_mode(event, repository, branch, publish, "")
+
     def test_version_selection(self):
         tags = ["native-v15.7.2", "kbcs-v0.1.8", "kbcs-v0.1.36"]
         self.assertEqual(release.select_version("0.1.36", tags)[0], "0.1.37")
@@ -45,12 +74,16 @@ class ReleaseTest(unittest.TestCase):
             (root / "README.md").write_text('インストールファイル（v0.1.36）\nkbcs-v0.1.36/KBCS-0.1.36-macos-x64.zip\n', encoding="utf-8-sig")
             release.git(root, "add", ".")
             release.git(root, "commit", "-m", "fixture")
-            release.git(root, "tag", "kbcs-v0.1.36")
+            release.git(root, "tag", "-a", "kbcs-v0.1.36", "-m", "fixture")
             (root / "feature.txt").write_text("new source\n", encoding="ascii")
             release.git(root, "add", "feature.txt")
             release.git(root, "commit", "-m", "feature")
             release.git(root, "remote", "add", "origin", str(remote))
             release.git(root, "push", "origin", "main", "--tags")
+            # Actionsと同じ履歴1件・ローカルタグなしで、remoteだけを採番根拠にする。
+            root = base / "shallow"
+            release.git(base, "clone", "--branch", "main", "--depth=1", "--no-tags", remote.as_uri(), str(root))
+            self.assertEqual(release.git(root, "tag", "--list"), "")
             source = release.git(root, "rev-parse", "HEAD")
             prepared = release.prepare(root, source=source, publish_branch=True)
             self.assertEqual(prepared["version"], "0.1.37")
@@ -65,6 +98,9 @@ class ReleaseTest(unittest.TestCase):
 
             release.git(root, "checkout", "--detach", source)
             self.assertEqual(release.prepare(root, source=source, publish_branch=True), prepared)
+            with self.assertRaisesRegex(ValueError, "再実行"):
+                release.git(root, "checkout", "--detach", source)
+                release.prepare(root, source=source, publish_branch=True, requested="0.3.0")
             changed = release.prepare(root, source=prepared["commit"], publish_branch=True, requested="0.2.0")
             self.assertEqual(changed["version"], "0.2.0")
             with self.assertRaisesRegex(ValueError, "main"):
@@ -107,6 +143,7 @@ class PublisherTest(unittest.TestCase):
                 "target": target, "archive": name + ".zip"}), encoding="utf-8")
             (self.folder / (name + ".zip.sha256")).write_text(f"{digest}  {name}.zip\n", encoding="ascii")
         self.environment = {"GITHUB_REPOSITORY": "sinsuirakv0/KBCS", "KBCS_RELEASE_TAG": "kbcs-v0.1.38",
+                            "GITHUB_EVENT_NAME": "workflow_dispatch", "GITHUB_REF": "refs/heads/main", "KBCS_PUBLISH": "true",
                             "KBCS_RELEASE_COMMIT": self.commit, "KBCS_RELEASE_PLATFORM": "windows-x64"}
         self.tag_commit, self.created, self.draft = None, False, True
         self.assets, self.uploads, self.deleted = {}, [], []
@@ -150,7 +187,8 @@ class PublisherTest(unittest.TestCase):
             self.draft = False
         else:
             self.fail("Unexpected GitHub call: " + str(args))
-        return subprocess.CompletedProcess(args, code, json.dumps(output), "")
+        missing = "release not found" if args[0] == "release" else "gh: Not Found (HTTP 404)"
+        return subprocess.CompletedProcess(args, code, json.dumps(output), missing if code else "")
 
     def publish(self, platform="windows-x64"):
         environment = {**self.environment, "KBCS_RELEASE_PLATFORM": platform}
@@ -169,6 +207,29 @@ class PublisherTest(unittest.TestCase):
             count = len(self.uploads)
             self.publish(platform)
             self.assertEqual(len(self.uploads), count)
+
+    def test_publisher_checks_permission_even_if_caller_passes_publish(self):
+        for key, value in [("GITHUB_REPOSITORY", "fork/KBCS"), ("GITHUB_EVENT_NAME", "push"),
+                           ("GITHUB_REF", "refs/heads/ci/build-test"), ("GITHUB_REF", "refs/tags/kbcs-v0.1.99"),
+                           ("KBCS_PUBLISH", "false")]:
+            with self.subTest(key=key, value=value), patch.dict(self.environment, {key: value}), self.assertRaises(ValueError):
+                self.publish()
+            self.assertIsNone(self.tag_commit)
+            self.assertFalse(self.created)
+        self.environment["GITHUB_REF"] = "refs/tags/kbcs-v0.1.38"
+        with self.assertRaisesRegex(ValueError, "再作成"):
+            self.publish()
+        self.assertIsNone(self.tag_commit)
+        self.tag_commit = self.commit
+        self.publish()
+        self.assertEqual(len(self.uploads), 3)
+
+    def test_ambiguous_github_errors_do_not_create_a_tag_or_release(self):
+        for error in ["gh: Forbidden (HTTP 403)", "gh: Bad Gateway (HTTP 502)", "connection reset"]:
+            with self.subTest(error=error), patch.object(self, "gh", return_value=subprocess.CompletedProcess(
+                    [], 1, "", error)) as gh, self.assertRaises(RuntimeError):
+                self.publish()
+            self.assertEqual(gh.call_count, 1)
 
     def test_wrong_source_and_cpu_are_rejected_before_upload(self):
         self.tag_commit = "b" * 40

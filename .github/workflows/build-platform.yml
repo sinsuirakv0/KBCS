@@ -15,6 +15,12 @@ on:
       commit:
         required: true
         type: string
+      phone-digest:
+        required: true
+        type: string
+      use-cache:
+        required: true
+        type: boolean
       tag:
         required: false
         type: string
@@ -28,6 +34,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   CARGO_INCREMENTAL: '0'
+  CARGO_NET_RETRY: '4'
   RUSTUP_TOOLCHAIN: 1.98.1
   MACOSX_DEPLOYMENT_TARGET: '14.0'
 
@@ -44,10 +51,11 @@ jobs:
           ref: ${{ inputs.commit }}
           persist-credentials: false
           sparse-checkout: |
-            /*
-            !/research/reference/
-            !/research/comparisons/
-          sparse-checkout-cone-mode: false
+            .cargo
+            crates
+            native
+            scripts
+            ui
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.13'
@@ -55,8 +63,12 @@ jobs:
         with:
           name: kbcs-phone-runtime
           path: .local/phone-runtime
-      - name: Set phone runtime path
-        run: echo "KBCS_PHONE_WASM_DIR=$GITHUB_WORKSPACE/.local/phone-runtime" >> "$GITHUB_ENV"
+      - name: Verify both phone runtime files before installing compilers
+        env:
+          PHONE_DIGEST: ${{ inputs.phone-digest }}
+        run: |
+          python scripts/build-phone-runtime.py --output .local/phone-runtime --verify "$PHONE_DIGEST"
+          echo "KBCS_PHONE_WASM_DIR=$GITHUB_WORKSPACE/.local/phone-runtime" >> "$GITHUB_ENV"
       - name: Install Rust
         run: rustup toolchain install 1.98.1 --profile minimal --component clippy --target "$TARGET" --no-self-update
         env:
@@ -65,17 +77,35 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/setup-windows-ci.ps1
+      - name: Identify pinned third-party dependencies
+        id: deps
+        if: inputs.use-cache
+        run: python scripts/build-cache.py >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         id: cache
+        if: inputs.use-cache
+        continue-on-error: true
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
-          key: build-v2-${{ inputs.platform }}-rust1981-llvm20260922-${{ hashFiles('Cargo.lock') }}-${{ inputs.commit }}-${{ github.run_attempt }}
-          restore-keys: |
-            build-v2-${{ inputs.platform }}-rust1981-llvm20260922-${{ hashFiles('Cargo.lock') }}-
-            build-v2-${{ inputs.platform }}-rust1981-llvm20260922-
+          path: &dependency-paths |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/release
+            target/${{ inputs.target }}/release
+          key: build-v3-${{ inputs.platform }}-${{ env.RUSTUP_TOOLCHAIN }}-${{ hashFiles('scripts/setup-windows-ci.ps1') }}-${{ steps.deps.outputs.digest }}
+      - name: Report cache mode and ignore incomplete restores
+        env:
+          ENABLED: ${{ inputs.use-cache }}
+          CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        run: |
+          if [[ "$ENABLED" != true ]]; then
+            echo "依存キャッシュ: 無効（全件ビルド）" >> "$GITHUB_STEP_SUMMARY"
+          elif [[ "$CACHE_HIT" == true ]]; then
+            echo "依存キャッシュ: 一致（再アップロードなし）" >> "$GITHUB_STEP_SUMMARY"
+          else
+            if [[ -d target ]]; then cargo clean --locked; fi
+            echo "依存キャッシュ: 未取得（全件ビルド）" >> "$GITHUB_STEP_SUMMARY"
+          fi
       - name: Check Rust lints before building release tests
         id: clippy
         run: cargo clippy --workspace --all-targets --release --locked --target "$TARGET" -- -D warnings
@@ -104,17 +134,23 @@ jobs:
           if-no-files-found: error
           compression-level: 0
           retention-days: 14
-      - name: Save compiler cache even after a failed build
-        if: ${{ !cancelled() && steps.cache.outputs.cache-primary-key != '' && steps.cache.outputs.cache-hit != 'true' }}
+      - name: Keep only dependencies in the cache
+        id: trim
+        if: inputs.use-cache && steps.cache.outcome == 'success' && steps.cache.outputs.cache-primary-key != '' && steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        env:
+          TARGET: ${{ inputs.target }}
+        run: cargo clean --release --locked --target "$TARGET" -p kbcs-app -p kbcs-data -p kbcs-bridge
+      - name: Save dependencies once after a successful build
+        if: steps.trim.outcome == 'success'
+        continue-on-error: true
         uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
         with:
-          path: |
-            ~/.cargo/registry
-            ~/.cargo/git
-            target
+          path: *dependency-paths
           key: ${{ steps.cache.outputs.cache-primary-key }}
       - name: Upload build timings
         if: ${{ !cancelled() }}
+        continue-on-error: true
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: timings-${{ inputs.platform }}
@@ -157,7 +193,7 @@ jobs:
   publish:
     name: Publish ${{ inputs.platform }}
     needs: build
-    if: inputs.publish && github.repository == 'sinsuirakv0/KBCS' && github.event_name != 'pull_request'
+    if: inputs.publish && github.repository == 'sinsuirakv0/KBCS' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == format('refs/tags/{0}', inputs.tag))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -171,6 +207,11 @@ jobs:
         with:
           ref: ${{ inputs.commit }}
           persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Cargo.toml
+            /scripts/publish-release.py
+            /docs/releases/
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.13'
@@ -181,6 +222,7 @@ jobs:
       - name: Verify this platform and publish without waiting for other builds
         env:
           GH_TOKEN: ${{ github.token }}
+          KBCS_PUBLISH: ${{ inputs.publish && 'true' || 'false' }}
           KBCS_RELEASE_TAG: ${{ inputs.tag }}
           KBCS_RELEASE_COMMIT: ${{ inputs.commit }}
           KBCS_RELEASE_PLATFORM: ${{ inputs.platform }}

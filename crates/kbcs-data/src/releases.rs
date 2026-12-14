@@ -828,7 +828,27 @@ pub fn installed(directory: &Path) -> Result<Installed> {
     parse_json(&fs::read(directory.join("release.json"))?)
 }
 
-pub fn lock(path: &Path) -> Result<File> {
+/// 所有スコープだけで排他を保持する。ファイル自体は削除しない。
+#[must_use]
+pub struct FileLock(File);
+
+impl FileLock {
+    pub(crate) fn record_pid(&mut self) -> Result<()> {
+        self.0.set_len(0)?;
+        writeln!(self.0, "{}", std::process::id())?;
+        Ok(())
+    }
+}
+
+impl Drop for FileLock {
+    fn drop(&mut self) {
+        // closeだけでは、並行起動した子が複製した記述子の寿命まで排他が残り得る。
+        // 明示解除が失敗しても、従来通りFile自体はこの直後に閉じる。
+        let _ = self.0.unlock();
+    }
+}
+
+pub fn lock(path: &Path) -> Result<FileLock> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -838,7 +858,7 @@ pub fn lock(path: &Path) -> Result<File> {
     // ファイルの有無ではなくOSの排他を使う。異常終了後も次回の更新を妨げない。
     file.try_lock()
         .context("別のKBCSが更新中です。終了後に再試行してください")?;
-    Ok(file)
+    Ok(FileLock(file))
 }
 
 #[cfg(test)]
@@ -1163,9 +1183,14 @@ mod tests {
             assert!(extract(&path, &root.join("wrong"), Some("Unit"), 5, 1, &|_| {}).is_err());
             let lock_path = root.join("download.lock");
             let locked = lock(&lock_path)?;
+            // 子プロセスが同じファイル記述子を一時的に保持する状況を再現する。
+            #[cfg(unix)]
+            let duplicate = locked.0.try_clone()?;
             assert!(lock(&lock_path).is_err());
             drop(locked);
-            assert!(lock(&lock_path).is_ok());
+            let _next = lock(&lock_path)?;
+            #[cfg(unix)]
+            drop(duplicate);
             Ok(())
         })();
         fs::remove_dir_all(root)?;

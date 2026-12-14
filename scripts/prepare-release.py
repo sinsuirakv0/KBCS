@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 # mainの配布版を確定し、三環境が同じ版・同じコミットをビルドする。
+import argparse
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,27 @@ def version_key(value):
 
 def current_version(root):
     return tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8-sig"))["workspace"]["package"]["version"]
+
+
+def validate_mode(event, repository, ref, publish, requested):
+    if event == "push":
+        if repository != REPOSITORY or not re.fullmatch(r"refs/heads/ci/build-[^/]+", ref) or publish:
+            raise ValueError("pushで許可されるのは公式のci/build-*ブランチのビルドのみです")
+    elif event != "workflow_dispatch":
+        raise ValueError("想定外のビルド起動方法です")
+    if not publish:
+        if requested:
+            raise ValueError("versionだけでは公開できません。公開する場合はpublishをオンにしてください")
+        return "ビルドのみ（採番・タグ作成・GitHub Releasesへの公開なし）"
+    if repository != REPOSITORY:
+        raise ValueError("公式リポジトリ以外では公開できません")
+    if ref == "refs/heads/main":
+        if requested:
+            version_key(requested)
+        return "公開（main、" + (requested or "自動採番") + "）"
+    if not re.fullmatch("refs/tags/kbcs-v" + VERSION, ref) or requested:
+        raise ValueError("公開はmain、またはversionが空の既存kbcs-vX.Y.Zタグに限定しています")
+    return "公開（既存タグ " + ref.removeprefix("refs/tags/") + "）"
 
 
 def select_version(current, tags, requested=""):
@@ -106,21 +128,32 @@ def prepare(root, requested="", source="", publish_branch=False, tag="", reuse_t
         return {"commit": source, "version": current, "tag": "", "publish": "false"}
     if git(root, "status", "--porcelain"):
         raise ValueError("変更済みの作業ツリーでは配布版を準備できません")
-    git(root, "fetch", "origin", "refs/heads/main:refs/remotes/origin/main", "--tags")
-    tip = git(root, "rev-parse", "refs/remotes/origin/main")
+    # 採番に必要なのは配布タグ名と指し先。解析資料を含む履歴全体は取得しない。
+    listing = git(root, "ls-remote", "origin", "refs/heads/main", "refs/tags/kbcs-v*")
+    refs = {name: sha for sha, name in (line.split() for line in listing.splitlines())}
+    tip = refs.get("refs/heads/main")
+    if not tip:
+        raise ValueError("remote mainを確認できません")
     marker = "KBCS-Release-Source: " + source
     if tip != source:
         # 同じrunの再実行では、前回の自動コミットを再利用して採番を重ねない。
-        if git(root, "rev-parse", tip + "^") != source or marker not in git(root, "log", "-1", "--format=%B", tip).splitlines():
+        shallow = git(root, "rev-parse", "--is-shallow-repository") == "true"
+        git(root, "fetch", "--no-tags", *(["--depth=2", "--filter=blob:none"] if shallow else []),
+            "origin", "refs/heads/main")
+        if (git(root, "rev-parse", "FETCH_HEAD") != tip
+                or git(root, "rev-list", "-1", "--parents", tip).split() != [tip, source]
+                or marker not in git(root, "log", "-1", "--format=%B", tip).splitlines()):
             raise ValueError("mainが更新されたため、古いコミットからの公開を中止します")
         git(root, "checkout", "--detach", tip)
         version = current_version(root)
         if requested and requested != version:
             raise ValueError("再実行で別の版には変更できません。新しい手動実行で指定してください")
         return {"commit": tip, "version": version, "tag": "kbcs-v" + version, "publish": "true"}
-    tags = git(root, "tag", "--list", "kbcs-v*").splitlines()
+    tags = [name.removeprefix("refs/tags/") for name in refs if name.startswith("refs/tags/kbcs-v")]
     existing = "kbcs-v" + current
-    if (requested or reuse_tag) and existing in tags and git(root, "rev-parse", existing + "^{commit}") == source and (not requested or requested == current):
+    tag_ref = "refs/tags/" + existing
+    target = refs.get(tag_ref + "^{}", refs.get(tag_ref))
+    if (requested or reuse_tag) and target == source and (not requested or requested == current):
         return {"commit": source, "version": current, "tag": existing, "publish": "true"}
     version, previous = select_version(current, tags, requested)
     update_files(root, version, previous)
@@ -132,12 +165,26 @@ def prepare(root, requested="", source="", publish_branch=False, tag="", reuse_t
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
     ref = os.environ.get("GITHUB_REF", "")
-    trusted = os.environ.get("GITHUB_REPOSITORY") == REPOSITORY
-    result = prepare(ROOT, requested=os.environ.get("KBCS_RELEASE_VERSION", ""), source=os.environ.get("GITHUB_SHA", ""),
-                     publish_branch=trusted and ref == "refs/heads/main",
-                     tag=ref.removeprefix("refs/tags/") if trusted and ref.startswith("refs/tags/kbcs-v") else "",
-                     reuse_tag=os.environ.get("GITHUB_EVENT_NAME") == "push")
+    requested = os.environ.get("KBCS_RELEASE_VERSION", "")
+    publish = os.environ.get("KBCS_PUBLISH") == "true"
+    mode = validate_mode(os.environ.get("GITHUB_EVENT_NAME"), os.environ.get("GITHUB_REPOSITORY"),
+                         ref, publish, requested)
+    if args.check:
+        print(mode)
+        if summary := os.environ.get("GITHUB_STEP_SUMMARY"):
+            with open(summary, "a", encoding="utf-8") as stream:
+                stream.write("## " + mode + "\n")
+        return
+    if not publish:
+        raise ValueError("publishの明示指定がないため、採番・公開しません")
+    result = prepare(ROOT, requested=requested, source=os.environ["GITHUB_SHA"],
+                     publish_branch=ref == "refs/heads/main",
+                     tag=ref.removeprefix("refs/tags/") if ref.startswith("refs/tags/") else "",
+                     reuse_tag=False)
     if output := os.environ.get("GITHUB_OUTPUT"):
         with open(output, "a", encoding="utf-8") as stream:
             for name, value in result.items():

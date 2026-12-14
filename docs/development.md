@@ -66,6 +66,8 @@ DBの既定保存先は `%LOCALAPPDATA%/KBCS`。`--data-dir` または `KBCS_DAT
 
 ## CIのビルド成果物
 
+既定は採番・公開を伴わないビルド。公式 `ci/build-*` ブランチへのpush、または `gh workflow run build.yml --ref main` で検証する。公開するときだけ公式mainまたは既存の配布タグで `-f publish=true` を明示する。[手順と再実行](../scripts/docs/release.md)を参照。
+
 [Build Windows and macOS](https://github.com/sinsuirakv0/KBCS/actions/workflows/build.yml)で対象端末のビルドジョブを確認する。成功したジョブの成果物は`KBCS-windows-x64`、`KBCS-macos-arm64`、`KBCS-macos-x64`で、取得にはGitHubへのログインが必要。外側のZIPを展開し、内側のZIPを[インストール手順](../README.md#インストール手順)に従って使う。OSごとの公開条件は[リリース手順](../scripts/docs/release.md)に記録する。
 
 ## 構成と資料

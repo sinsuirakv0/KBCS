@@ -1,10 +1,21 @@
 name: Build Windows and macOS
+run-name: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && '公開' || 'ビルドのみ' }} · ${{ github.ref_name }}
 
 on:
+  push:
+    branches: ['ci/build-*']
   workflow_dispatch:
     inputs:
+      publish:
+        description: 'GitHub Releases に公開（公式 main または既存 kbcs-v タグ限定）'
+        type: boolean
+        default: false
+      use_cache:
+        description: 'ネイティブビルドの依存キャッシュを利用（切り分け時はオフ）'
+        type: boolean
+        default: true
       version:
-        description: 'Release version X.Y.Z (blank: automatic patch)'
+        description: '公開する場合のみ指定 X.Y.Z（main で空欄なら自動採番）'
         required: false
         type: string
 
@@ -12,16 +23,20 @@ permissions:
   contents: read
 
 concurrency:
-  group: build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: build-${{ github.workflow }}-${{ inputs.publish && 'release' || github.ref }}
+  cancel-in-progress: ${{ !inputs.publish }}
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: '4'
+  KBCS_PUBLISH: ${{ inputs.publish && 'true' || 'false' }}
+  KBCS_RELEASE_VERSION: ${{ inputs.version }}
 
 jobs:
   prepare:
     name: Prepare release version
-    if: github.repository == 'sinsuirakv0/KBCS' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/kbcs-v'))
+    needs: checks
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.repository == 'sinsuirakv0/KBCS' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/kbcs-v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -34,49 +49,64 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 0
+          ref: ${{ github.sha }}
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Cargo.toml
+            /Cargo.lock
+            /README.md
+            /crates/*/Cargo.toml
+            /scripts/prepare-release.py
+            /docs/releases/
           persist-credentials: ${{ github.ref == 'refs/heads/main' }}
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.13'
-      - name: Test release tooling
-        run: python -m unittest discover -s scripts/tests
       - name: Select and commit release version
         id: version
-        env:
-          KBCS_RELEASE_VERSION: ${{ inputs.version }}
         run: python scripts/prepare-release.py
 
   checks:
-    name: Check UI and release tooling
+    name: Check build mode, UI and release tooling
+    if: github.repository == 'sinsuirakv0/KBCS' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
           sparse-checkout: |
-            /*
-            !/research/reference/
-            !/research/comparisons/
-          sparse-checkout-cone-mode: false
+            .cargo
+            .github
+            crates
+            native
+            scripts
+            ui
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: '3.13'
+      - name: Validate build mode before any release write
+        run: python scripts/prepare-release.py --check
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '24'
       - name: Test UI logic
         run: node --test ui/tests/*.test.mjs
       - name: Test release tooling
-        if: github.repository != 'sinsuirakv0/KBCS' || (github.ref != 'refs/heads/main' && !startsWith(github.ref, 'refs/tags/kbcs-v'))
         run: python -m unittest discover -s scripts/tests
+      - name: Catch shared Rust lint failures before reserving a release version
+        if: inputs.publish
+        run: |
+          rustup toolchain install 1.98.1 --profile minimal --component clippy --no-self-update
+          cargo +1.98.1 clippy --workspace --all-targets --release --locked -- -D warnings
 
   phone-runtime:
     name: Build phone WebAssembly
-    needs: prepare
-    if: ${{ !cancelled() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped') }}
+    needs: [checks, prepare]
+    if: ${{ !cancelled() && needs.checks.result == 'success' && ((!inputs.publish && needs.prepare.result == 'skipped') || (inputs.publish && needs.prepare.outputs.publish == 'true' && needs.prepare.result == 'success')) }}
+    outputs:
+      digest: ${{ steps.runtime.outputs.digest }}
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -89,21 +119,35 @@ jobs:
             crates
             native
             scripts
+      - name: Check out Emscripten SDK 5.0.3
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: emscripten-core/emsdk
+          ref: a620cf1d71c62dfdfbb0c01fe0a371e2af2dda6c
+          path: .local/emsdk
+          persist-credentials: false
       - name: Build the phone runtime
+        id: runtime
         run: |
           rustup toolchain install 1.98.1 --profile minimal --target wasm32-unknown-emscripten --no-self-update
-          git clone --depth 1 --branch 5.0.3 https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          "$RUNNER_TEMP/emsdk/emsdk" install 5.0.3
-          "$RUNNER_TEMP/emsdk/emsdk" activate 5.0.3
-          source "$RUNNER_TEMP/emsdk/emsdk_env.sh"
+          .local/emsdk/emsdk install 5.0.3
+          .local/emsdk/emsdk activate 5.0.3
+          source .local/emsdk/emsdk_env.sh
           RUSTUP_TOOLCHAIN=1.98.1 python3 scripts/build-phone-runtime.py --output .local/phone-runtime
+          node --input-type=module <<'JS'
+          import createRuntime from './.local/phone-runtime/kbcs-phone.mjs';
+          const runtime = await createRuntime();
+          for (const name of ['input', 'output', 'length', 'call']) {
+            if (typeof runtime['_kbcs_phone_' + name] !== 'function') throw Error('Missing export: ' + name);
+          }
+          JS
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: kbcs-phone-runtime
           path: .local/phone-runtime/*
           if-no-files-found: error
           include-hidden-files: true
-          retention-days: 1
+          retention-days: 14
 
   build:
     name: ${{ matrix.platform }}
@@ -131,4 +175,6 @@ jobs:
       target: ${{ matrix.target }}
       commit: ${{ needs.prepare.outputs.commit || github.sha }}
       tag: ${{ needs.prepare.outputs.tag || '' }}
-      publish: ${{ needs.prepare.outputs.publish == 'true' }}
+      phone-digest: ${{ needs.phone-runtime.outputs.digest }}
+      use-cache: ${{ github.event_name == 'push' || inputs.use_cache }}
+      publish: ${{ github.event_name == 'workflow_dispatch' && inputs.publish && needs.prepare.outputs.publish == 'true' }}

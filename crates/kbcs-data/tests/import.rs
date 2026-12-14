@@ -1,4 +1,4 @@
-use anyhow::Result;
+use anyhow::{Context, Result};
 use kbcs_data::{
     import,
     model::{animation_length, numeric_rows},
@@ -703,9 +703,9 @@ fn managed_update_counts_checked_files_and_finished_units_per_batch() -> Result<
     let run = |repair| {
         import::import_with_progress(managed.to_str().unwrap(), &root, "jp", &events, repair)
     };
-    let report = run(false)?;
+    let report = run(false).context("初回取り込み")?;
     let log = events.0.lock().unwrap().drain(..).collect::<Vec<_>>();
-    assert!(log.last().unwrap().1.is_null());
+    assert!(log.last().is_some_and(|(_, p)| p.is_null()));
     let mut largest = 0;
     let mut units = 0;
     for batch in log.split(|(_, p)| p.is_null()).filter(|b| !b.is_empty()) {
@@ -734,11 +734,19 @@ fn managed_update_counts_checked_files_and_finished_units_per_batch() -> Result<
         log.iter()
             .any(|(m, _)| m.as_deref() == Some("キャラ取り込み: 1/1"))
     );
-    run(false)?;
+    run(false).context("完成DBの再利用")?;
     assert!(events.0.lock().unwrap().drain(..).all(|(_, p)| p.is_null()));
-    write(&managed, "Data/check0.txt", b"broken")?;
-    assert!(run(true).is_err());
-    assert!(events.0.lock().unwrap().last().unwrap().1.is_null());
+    // 同サイズの破損を検出する。排他の失敗など、検査前のエラーで通さない。
+    write(&managed, "Data/check0.txt", b"Data/checkX.txt")?;
+    let error = run(true).expect_err("再構築で破損した原本を検出しませんでした");
+    assert_eq!(
+        error.root_cause().to_string(),
+        "サイズ/SHA-256不一致: Data/check0.txt",
+        "再構築: {error:#}"
+    );
+    let log = events.0.lock().unwrap();
+    assert!(log.iter().any(|(_, p)| p["phase"] == "source"));
+    assert!(log.last().is_some_and(|(_, p)| p.is_null()));
     Ok(())
 }
 

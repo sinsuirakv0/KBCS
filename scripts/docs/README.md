@@ -33,4 +33,4 @@ sync-battle-ui.pyのアトラスへimg031_jaを追加し、以前に追加され
 
 setup-windows-ci.ps1が検証済みLLVM-MinGW 20260922をSHA確認後に導入する。package.pyはビルド済みtargetをWindows x64/Mac arm64/Mac x64用ZIPへまとめ、CPU種別・単独起動・SHAを検査する。UIとresearchの生成は実行しない。workflow・署名・本体更新との命名契約は[ビルド設計](../../crates/kbcs-app/docs/build.md)を参照。
 
-publish-release.pyは全CPUの版/commit/ZIP-SHAとアップロード先のSHAを照合後、タグのドラフトを公開開発版へ変更する。公開済みリリースは更新しない。
+[手動で公開を指定した実行](release.md)に限り、publish-release.pyが成功したOSごとに版/commit/ZIP-SHAとアップロード先のSHAを照合する。完成した既存の配布物は上書きしない。
