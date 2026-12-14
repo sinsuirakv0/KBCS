@@ -70,7 +70,7 @@ fn ability(property: &Property) -> Value {
     value
 }
 
-fn form_value(form: &Form, search: bool) -> Value {
+fn form_value(form: &Form, search: bool, jp_1610: bool) -> Value {
     let pre = form
         .attacks
         .iter()
@@ -82,12 +82,13 @@ fn form_value(form: &Form, search: bool) -> Value {
         .filter(|property| property.key.starts_with("target-") && property.key != "target-only")
         .map(|p| p.key.trim_start_matches("target-"))
         .collect();
+    let width = crate::support::unit_extension_start(&form.raw, jp_1610);
     let abilities: Vec<_> = form
         .properties
         .iter()
         .filter(|p| !p.key.starts_with("target-") || p.key == "target-only")
         .map(ability)
-        .chain(crate::support::extension_abilities(&form.raw, 119))
+        .chain(crate::support::extension_abilities(&form.raw, width))
         .collect();
     let raw = |index| form.raw.get(index).copied().flatten();
     let mut value = json!({"name":form.name,"index":form.index,"code":(["f","c","s","u"][form.index]),"hp":form.hp,"knockbacks":form.knockbacks,"speed":form.speed,"attacks":form.attacks.iter().map(|a|a.damage).collect::<Vec<_>>(),"foreswings":form.attacks.iter().map(|a|a.foreswing).collect::<Vec<_>>(),"attackCycle":form.attack_cycle,"backswing":form.animation_length.zip(pre).map(|(length,pre)|(length-pre).max(0)),"range":form.range,"castleRange":if raw(45).is_some_and(|v|v!=0){raw(44)}else{Some(form.range)},"cost":form.cost,"respawn":form.respawn_raw*2,"attackInterval":form.interval_raw,"attackType":if form.area{"範囲"}else{"単体"},"targets":targets,"abilities":abilities,"icon":form.icon_path,"ranges":form.attacks.iter().filter_map(|a|a.range).filter(|[a,b]|a!=b).map(|[a,b]|[a.min(b),a.max(b)]).collect::<Vec<_>>(),"width":raw(9),"layers":[raw(14),raw(15)]});
@@ -145,6 +146,7 @@ pub fn search_index(database: &Database, region: &str) -> Result<Value> {
 
 fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value> {
     let metadata = database.metadata()?;
+    let jp_1610 = crate::support::jp_1610(&metadata);
     let equipment = if search {
         BTreeMap::new()
     } else {
@@ -176,7 +178,7 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
             if (form.icon_path.is_none() && !form.is_spirit) || form.animation_length.is_none() {
                 continue;
             }
-            let value = form_value(&form, search);
+            let value = form_value(&form, search, jp_1610);
             for ability in value["abilities"].as_array().into_iter().flatten() {
                 abilities.insert(
                     ability["key"].as_str().unwrap_or_default().to_owned(),

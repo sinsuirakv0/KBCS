@@ -514,6 +514,7 @@ impl Session {
             .find(|s| s["index"] == snapshot["stage"]["index"])
             .context("面が見つかりません")?;
         let mut precision = kbcs_data::support::Precision::checked();
+        let jp_1610 = kbcs_data::support::jp_1610(&metadata);
         if metadata.get("version").map(String::as_str) != settings["version"].as_str() {
             precision.note("ruleset", kbcs_bridge::ruleset_version().into());
         }
@@ -905,7 +906,7 @@ impl Session {
                 icons,
                 ..
             } = unit_profile(
-                member, &form, &talents, &equipment, !fixed_formation, &mut precision,
+                member, &form, &talents, &equipment, !fixed_formation, jp_1610, &mut precision,
             )?;
             if let Some(out) = orb_icons.get_mut(slot) {
                 *out = icons;
@@ -978,13 +979,17 @@ impl Session {
             environment.castle_slot = 1;
         }
         let enemies = kbcs_data::enemies::read(&database.connection, region)?;
+        let enemy_width = kbcs_data::support::enemy_extension_start(
+            jp_1610,
+            enemies.iter().map(|enemy| enemy.raw.as_slice()),
+        );
         for id in ids {
             ensure!(id >= 0, "敵ID範囲外");
             let enemy = enemies
                 .iter()
                 .find(|e| e.id == id as u32)
                 .context("敵原本なし")?;
-            for (column, _) in kbcs_data::support::extension_cells(&enemy.raw, 113) {
+            for (column, _) in kbcs_data::support::extension_cells(&enemy.raw, enemy_width) {
                 precision.note("enemyColumn", column as i64);
             }
             let definition = native(actor::Definition::from_raw(

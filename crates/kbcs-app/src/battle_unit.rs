@@ -27,9 +27,11 @@ pub(super) fn unit_profile(
     talents: &[Talent],
     equipment: &equipment::Catalog,
     use_equipment: bool,
+    jp_1610: bool,
     precision: &mut Precision,
 ) -> Result<UnitProfile> {
-    for (column, _) in kbcs_data::support::extension_cells(&form.raw, 119) {
+    let width = kbcs_data::support::unit_extension_start(&form.raw, jp_1610);
+    for (column, _) in kbcs_data::support::extension_cells(&form.raw, width) {
         precision.note("unitColumn", column as i64);
     }
     let mut definition = native(actor::Definition::from_raw(
@@ -607,6 +609,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &talents,
             &equipment,
             true,
+            kbcs_data::support::jp_1610(&metadata),
             &mut level_precision,
         )?;
         if input.assume_orb_effects && form.index >= 2 {

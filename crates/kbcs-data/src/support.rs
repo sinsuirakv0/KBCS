@@ -1,5 +1,34 @@
 use serde::Serialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+
+// 旧版や未確認の版に新しい列の意味を仮定しない。列番号は原本の0起算。
+pub fn jp_1610(metadata: &BTreeMap<String, String>) -> bool {
+    metadata.get("region").is_some_and(|v| v == "jp")
+        && metadata.get("version_code").is_some_and(|v| v == "1601000")
+        && metadata.get("version").is_some_and(|v| v == "16.1.0")
+}
+
+const INACTIVE_INTERFERENCE: [Option<i64>; 4] = [Some(0), Some(-1), Some(0), Some(0)];
+
+pub fn enemy_extension_start<'a>(
+    current: bool,
+    mut rows: impl Iterator<Item = &'a [Option<i64>]>,
+) -> usize {
+    // 敵は全件が無効値の公開版だけを認識。実値・欠損を検出したら旧来の診断に戻す。
+    if current && rows.all(|row| row.get(113..117) == Some(&INACTIVE_INTERFERENCE)) {
+        117
+    } else {
+        113
+    }
+}
+
+pub fn unit_extension_start(row: &[Option<i64>], current: bool) -> usize {
+    if current && row.get(119..123) == Some(&INACTIVE_INTERFERENCE) {
+        123
+    } else {
+        119
+    }
+}
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -89,6 +118,35 @@ fn new_nonzero_ability_cells_keep_source_index_and_value() {
     assert_eq!(effects[0]["support"], "unsupported");
     assert_eq!(effects[0]["column"], 3);
     assert_eq!(effects[0]["value"], -3);
+}
+
+#[test]
+fn jp1610_inactive_selector_requires_the_complete_known_suffix() {
+    let mut enemy = vec![Some(0); 113];
+    enemy.extend(INACTIVE_INTERFERENCE);
+    enemy.push(Some(19));
+    let mut other = enemy.clone();
+    let width = |current, second: &[Option<i64>]| {
+        enemy_extension_start(current, [enemy.as_slice(), second].into_iter())
+    };
+    assert_eq!(width(false, &other), 113);
+    assert_eq!(width(true, &other[..116]), 113);
+    assert_eq!(width(true, &other), 117);
+    let cells: Vec<_> = extension_cells(&enemy, width(true, &other)).collect();
+    assert_eq!(cells, [(117, 19)]);
+    other[116] = Some(1);
+    assert_eq!(width(true, &other), 113);
+    other[116] = None;
+    assert_eq!(width(true, &other), 113);
+    let mut unit = vec![Some(0); 119];
+    unit.extend(INACTIVE_INTERFERENCE);
+    unit.push(Some(-7));
+    assert_eq!(unit_extension_start(&unit, false), 119);
+    assert_eq!(unit_extension_start(&unit[..122], true), 119);
+    assert_eq!(unit_extension_start(&unit, true), 123);
+    assert_eq!(extension_cells(&unit, 123).next(), Some((123, -7)));
+    unit[119] = Some(1);
+    assert_eq!(unit_extension_start(&unit, true), 119);
 }
 
 impl Precision {

@@ -291,7 +291,12 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
     let metadata = database.metadata()?;
     let mut enemies = Vec::new();
     let mut options: Vec<Value> = Vec::new();
-    for enemy in read(&database.connection, region)? {
+    let records = read(&database.connection, region)?;
+    let width = crate::support::enemy_extension_start(
+        crate::support::jp_1610(&metadata),
+        records.iter().map(|enemy| enemy.raw.as_slice()),
+    );
+    for enemy in records {
         let get = |column| enemy.raw.get(column).copied().flatten().unwrap_or(0);
         let mut attributes: Vec<_> = definitions
             .attributes
@@ -303,7 +308,7 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
             attributes.push("base".into());
         }
         let mut abilities = abilities(&enemy.raw);
-        abilities.extend(crate::support::extension_abilities(&enemy.raw, 113));
+        abilities.extend(crate::support::extension_abilities(&enemy.raw, width));
         for ability in &abilities {
             if !options.iter().any(|value| value["key"] == ability["key"]) {
                 options.push(json!({"key":ability["key"],"label":ability["label"]}));
