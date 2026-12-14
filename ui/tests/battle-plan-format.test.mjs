@@ -88,7 +88,7 @@ test('戦闘JSON：DB、マップ、パターン、編成の保存版・全枠�
 
 test('戦闘JSON：範囲外、空き枠、未対応項目、履歴の型・順序違反を読込時と適用時に拒否',()=>{
   const invalid=[
-    p=>p.schemaVersion=2,p=>p.kind='other',p=>p.initialSeed=0,p=>p.initialSeed=-1,p=>p.initialSeed=4294967296,
+    p=>p.schemaVersion=3,p=>p.kind='other',p=>p.initialSeed=0,p=>p.initialSeed=-1,p=>p.initialSeed=4294967296,
     p=>p.initialSeed='1',p=>p.commands=null,p=>delete p.commands,p=>p.commands[0].frame=1,
     p=>p.commands[0].frame=-1,p=>p.commands[2].frame=1000001,p=>p.commands[0].slot=1,p=>p.commands[0].slot=10,
     p=>p.commands[0].slot=-1,p=>p.commands[0].slot=0.5,p=>p.commands[0].times=3,p=>p.formation.slots.pop(),
@@ -104,6 +104,55 @@ test('戦闘JSON：範囲外、空き枠、未対応項目、履歴の型・順�
     assert.throws(()=>applyBattlePlan(snapshot(),value),Error,String(change));
   }
   assert.throws(()=>parseBattlePlan('['),/構文/);
+});
+
+test('戦闘JSON v2：同一Fの砲・生産・切替を往復し、自動発射は再入力しない',()=>{
+  const current=snapshot();current.items.sniper=true;
+  const events=[
+    {frame:0,kind:'sniper',source:'manual',count:1},
+    {frame:0,kind:'deploy',slot:0,source:'plan',count:1},
+    {frame:0,kind:'cannon',source:'plan',count:1},
+    {frame:2,kind:'sniper',source:'plan',count:1},
+    {frame:1000000,kind:'cannon',source:'computer',count:1},
+  ];
+  const value=makeBattlePlan(current,{...history(),events});
+  assert.equal(value.schemaVersion,2);
+  assert.deepEqual(parse(value).events,events);
+  const commands=[{frame:0,action:'sniper'},{frame:0,slot:0},{frame:0,action:'cannon'},{frame:2,action:'sniper'}];
+  assert.deepEqual(value.commands,commands);
+  assert.deepEqual(applyBattlePlan(current,parse(value)),{...current,seed:4294967295,battleOrders:commands,battleOrdersVersion:2});
+  assert.throws(()=>parse({...value,schemaVersion:1}),/v2/);
+  assert.throws(()=>parse({...value,items:{...value.items,sniper:false}}),/スニャイパー/);
+  for(const change of [
+    v=>v.commands[0].action='other',v=>v.commands[0].action=7,v=>v.commands[0].action=null,
+    v=>v.commands[0].slot=0,v=>v.commands[0].enabled=true,v=>v.commands[0].frame=1,
+    v=>v.commands[2].frame=1000001,v=>v.commands[3].frame=-1,v=>v.commands[3].frame=1.2,
+    v=>v.events[0].count=2,v=>v.events[0].slot=0,v=>v.events[0].source='computer',
+  ]){
+    const other=structuredClone(value);change(other);
+    assert.throws(()=>parse(other),Error,String(change));
+    assert.throws(()=>applyBattlePlan(current,other),Error,String(change));
+  }
+  assert.equal(plan().schemaVersion,1);
+});
+
+test('戦闘JSON v2：編成の内容照合を明示した時だけ別の保存先を許す',()=>{
+  const value={...plan(),schemaVersion:2},current=snapshot();
+  current.formationId=12;current.formationRevision=23;
+  assert.throws(()=>applyBattlePlan(current,value),/編成ID/);
+  value.formation.match='content';
+  assert.equal(applyBattlePlan(current,parse(value)).formationId,12);
+  assert.equal(applyBattlePlan(current,parse(value)).formationRevision,23);
+  assert.throws(()=>parse({...value,schemaVersion:1}));
+  assert.throws(()=>parse({...value,formation:{...value.formation,match:'skip'}}));
+  for(const mutate of [
+    s=>s.buildId='other',s=>s.stage.index++,s=>s.stage.patternSource='other',s=>s.crown++,
+    s=>s.formation.slots.reverse(),s=>s.formation.slots[0].level++,s=>s.formation.slots[0].talents[2]++,
+    s=>s.formation.cannon.id++,s=>s.formation.profile.treasures.B++,s=>s.items.rich=true,s=>s.speed=3,
+  ]){
+    const other=structuredClone(current);mutate(other);
+    assert.throws(()=>applyBattlePlan(other,value),/一致/);
+  }
 });
 test('戦闘JSON：各4096件とUTF-8 1 MiBの境界。超過分を切り捨てない',()=>{
   const event={frame:1000000,slot:9,source:'manual',kind:'deploy',count:1};

@@ -1,12 +1,13 @@
 import {battleItems} from './battle-support.js';
 import {formationDisplayName} from './formation-model.js';
 
-// これは初期条件の照合票と生産入力。JSON側の設定で編成・DB・ステージを置き換えない。
+// 初期条件の照合票と入力列。JSON側の設定で編成・DB・ステージを置き換えない。
 export const battlePlanLimit=1024*1024;
 export const battlePlanMaxEntries=4096;
 export const battlePlanMaxFrame=1000000;
 const maxU32=0xffffffff;
 const kind='kbcs-battle-plan';
+const actions=['cannon','sniper'];
 const itemKeys=battleItems.map(item=>item.key);
 const planKeys=['schemaVersion','kind','version','buildId','initialSeed','stage','formation','items','speed','fixedMoney','commands','events','history'];
 const counters=['planned','processed','rejected','cheats'];
@@ -50,9 +51,12 @@ function fingerprint(formation){
   return 'fnv1a64:'+hash.toString(16).padStart(16,'0');
 }
 
-function conditions({version,buildId,stage,formation,items,speed,fixedMoney}){
+function conditions({version,buildId,stage,formation,items,speed,fixedMoney,schemaVersion}){
   fields(stage,'ステージ',['mapKey','mapName','index','name','crown','patternSource']);
-  fields(formation,'編成',['id','revision','name','slots','fingerprint']);
+  const formationKeys=['id','revision','name','slots','fingerprint'];
+  if(schemaVersion===2)formationKeys.push('match');
+  fields(formation,'編成',formationKeys);
+  if(Object.hasOwn(formation,'match')&&formation.match!=='content')throw Error('未対応の編成照合方法です。');
   if(typeof formation.fingerprint!=='string'||!/^fnv1a64:[0-9a-f]{16}$/.test(formation.fingerprint))
     throw Error('編成の識別値を確認してください。');
   fields(items,'アイテム',itemKeys);
@@ -70,7 +74,8 @@ function conditions({version,buildId,stage,formation,items,speed,fixedMoney}){
       index:number(stage.index,'ステージ番号'),name:text(stage.name,'ステージ名'),crown:number(stage.crown,'冠',1),
       patternSource:stage.patternSource===null?null:text(stage.patternSource,'出現パターン')},
     formation:{id:number(formation.id,'編成ID',1),revision:number(formation.revision,'編成の保存版',1),
-      name:text(formation.name,'編成名'),slots,fingerprint:formation.fingerprint},
+      name:text(formation.name,'編成名'),slots,fingerprint:formation.fingerprint,
+      ...(formation.match==='content'?{match:'content'}:{})},
     items:flags,speed:number(speed,'速度',flags.speedup?2:1,flags.speedup?3:1),
     fixedMoney:fixedMoney===null?null:number(fixedMoney,'固定所持金',0,10000000),
   };
@@ -92,38 +97,54 @@ function snapshotConditions(snapshot){
   });
 }
 
-function entries(values,slots,isEvent){
-  const label=isEvent?'生産履歴':'生産命令';
+function entries(values,required,schemaVersion,isEvent){
+  const label=isEvent?'操作履歴':'出撃命令';
   if(!Array.isArray(values)||values.length>battlePlanMaxEntries)throw Error(label+'は'+battlePlanMaxEntries+'件以内の配列で指定してください。');
   let previous=-1;
   return Array.from(values,(entry,i)=>{
     const row=label+(i+1)+'件目';
-    fields(entry,row,isEvent?['frame','slot','source','kind','count']:['frame','slot']);
-    const frame=number(entry.frame,row+' frame',0,battlePlanMaxFrame),slot=number(entry.slot,row+' slot',0,9);
+    const control=isEvent?actions.includes(entry?.kind):Object.hasOwn(entry??{},'action');
+    const keys=isEvent?['frame','source','kind','count']:['frame'];
+    if(!control)keys.push('slot');
+    else if(!isEvent)keys.push('action');
+    fields(entry,row,keys);
+    const frame=number(entry.frame,row+' frame',0,battlePlanMaxFrame);
     if(frame<previous)throw Error(row+'：frameは昇順で指定してください。同じフレームは配列順になります。');
-    if(!slots[slot])throw Error(row+'：slot '+slot+' は空き枠です。');
     previous=frame;
+    if(isEvent&&!['manual','computer','plan'].includes(entry.source))throw Error(row+'：操作元が不正です。');
+    if(control){
+      const action=isEvent?entry.kind:entry.action;
+      if(schemaVersion!==2)throw Error(row+'：砲・スニャイパーの操作にはv2が必要です。');
+      if(!actions.includes(action))throw Error(row+'：未対応の操作です。');
+      if(action==='sniper'&&!required.items.sniper)throw Error(row+'：スニャイパーを選択してください。');
+      if(!isEvent)return {frame,action};
+      if(action==='sniper'&&entry.source==='computer')throw Error(row+'：スニャイパーの操作元が不正です。');
+      return {frame,source:entry.source,kind:action,count:number(entry.count,row+' count',1,1)};
+    }
+    const slot=number(entry.slot,row+' slot',0,9);
+    if(!required.formation.slots[slot])throw Error(row+'：slot '+slot+' は空き枠です。');
     if(!isEvent)return {frame,slot};
-    if(!['manual','computer','plan'].includes(entry.source)||!['deploy','summon'].includes(entry.kind))
-      throw Error(row+'：生産元または種類が不正です。');
+    if(!['deploy','summon'].includes(entry.kind))throw Error(row+'：操作の種類が不正です。');
     return {frame,slot,source:entry.source,kind:entry.kind,count:number(entry.count,row+' count',1,maxU32)};
   });
 }
 function summary(history){
   if(history===undefined)return {truncated:false,planned:0,processed:0,rejected:0,cheats:0};
-  fields(history,'生産履歴の集計',['truncated',...counters]);
+  fields(history,'操作履歴の集計',['truncated',...counters]);
   const result={truncated:boolean(history.truncated,'履歴の打ち切り')};
   for(const key of counters)result[key]=number(history[key],key,0,key==='cheats'?31:battlePlanMaxEntries);
   if(result.rejected>result.processed||result.processed>result.planned)
-    throw Error('生産履歴の予定・処理・失敗件数が一致しません。');
+    throw Error('操作履歴の予定・処理・失敗件数が一致しません。');
   return result;
 }
 function normalize(plan){
   fields(plan,'戦闘JSON',planKeys);
-  if(plan.schemaVersion!==1||plan.kind!==kind)throw Error('戦闘JSONの種類またはバージョンが違います。');
-  const required=conditions(plan),slots=required.formation.slots;
-  return {schemaVersion:1,kind,...required,initialSeed:number(plan.initialSeed,'初期シード',1,maxU32),
-    commands:entries(plan.commands,slots,false),events:entries(plan.events===undefined?[]:plan.events,slots,true),
+  const {schemaVersion}=plan;
+  if(![1,2].includes(schemaVersion)||plan.kind!==kind)throw Error('戦闘JSONの種類またはバージョンが違います。');
+  const required=conditions(plan);
+  return {schemaVersion,kind,...required,initialSeed:number(plan.initialSeed,'初期シード',1,maxU32),
+    commands:entries(plan.commands,required,schemaVersion,false),
+    events:entries(plan.events===undefined?[]:plan.events,required,schemaVersion,true),
     history:summary(plan.history)};
 }
 
@@ -138,11 +159,13 @@ export function parseBattlePlan(raw){
 export function makeBattlePlan(snapshot,history){
   const required=snapshotConditions(snapshot);
   const initialSeed=number(history?.initialSeed,'初期シード',1,maxU32);
-  const events=entries(history.events,required.formation.slots,true);
-  // 同じ操作で複数体を生産しても入力は1回。自動生産はコアに任せて二重投入しない。
-  const commands=events.filter(event=>event.source!=='computer').map(({frame,slot})=>({frame,slot}));
+  const events=entries(history.events,required,2,true);
+  // 旧形式で表せる記録はv1を維持。ニャンピュータの生産・発射は二重投入しない。
+  const schemaVersion=snapshot.battleOrdersVersion===2||events.some(event=>actions.includes(event.kind))?2:1;
+  const commands=events.filter(event=>event.source!=='computer').map(({frame,slot,kind})=>
+    actions.includes(kind)?{frame,action:kind}:{frame,slot});
   const {truncated,planned,processed,rejected,cheats}=history;
-  const plan={schemaVersion:1,kind,...required,initialSeed,commands,events,
+  const plan={schemaVersion,kind,...required,initialSeed,commands,events,
     history:summary({truncated,planned,processed,rejected,cheats})};
   checkSize(JSON.stringify(plan));
   return plan;
@@ -155,7 +178,9 @@ export function applyBattlePlan(snapshot,value){
   match(current.stage.mapKey===plan.stage.mapKey&&current.stage.index===plan.stage.index,'マップ・ステージ');
   match(current.stage.crown===plan.stage.crown,'冠');
   match(current.stage.patternSource===plan.stage.patternSource,'出現パターン');
-  match(current.formation.id===plan.formation.id&&current.formation.revision===plan.formation.revision,'編成ID・保存版');
+  // 別の端末で同じ編成を保存した場合。明示指定時も全枠・編成全体は必ず照合する。
+  if(plan.formation.match!=='content')
+    match(current.formation.id===plan.formation.id&&current.formation.revision===plan.formation.revision,'編成ID・保存版');
   current.formation.slots.forEach((member,i)=>{
     const other=plan.formation.slots[i];
     match(member?.unitId===other?.unitId&&member?.form===other?.form,'編成の枠'+(i+1));
@@ -164,5 +189,5 @@ export function applyBattlePlan(snapshot,value){
   match(itemKeys.every(key=>current.items[key]===plan.items[key]),'アイテム');
   match(current.speed===plan.speed,'速度');
   match(current.fixedMoney===plan.fixedMoney,'固定所持金');
-  return {...snapshot,seed:plan.initialSeed,battleOrders:plan.commands};
+  return {...snapshot,seed:plan.initialSeed,battleOrders:plan.commands,...(plan.schemaVersion===2?{battleOrdersVersion:2}:{})};
 }

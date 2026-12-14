@@ -9,7 +9,7 @@ import {
 const number = value => value.toLocaleString('ja-JP');
 const pageSize = 12;
 const sizeError = '出撃プランは1 MiB以下のJSONを指定してください。';
-const scopeNote = '対象は味方の生産・召喚のみ。すべての操作や戦闘結果の一致は保証しません。';
+const scopeNote = '同じ論理Fでは上から順に1回ずつ実行します。戦闘結果の一致は保証しません。';
 
 function warnings({history}) {
   const notes = [];
@@ -51,7 +51,7 @@ function showPlan(preview, plan, filename, snapshot, cheatOptions) {
     </table>
     <div class="table-actions"><label>命令の表示範囲<select aria-label="出撃命令の表示範囲"></select></label></div>
     <table class="data-sheet" aria-label="出撃命令">
-      <thead><tr><th scope="col">論理F</th><th scope="col">編成枠</th><th scope="col">slot</th><th scope="col">キャラ</th></tr></thead>
+      <thead><tr><th scope="col">論理F</th><th scope="col">編成枠</th><th scope="col">slot</th><th scope="col">キャラ／操作</th></tr></thead>
       <tbody></tbody>
     </table>
     <p class="battle-plan-note" data-plan="warnings"></p>`;
@@ -61,10 +61,12 @@ function showPlan(preview, plan, filename, snapshot, cheatOptions) {
     ['ファイル', filename],
     ['初期シード', String(plan.initialSeed)],
     ['ステージ', mapName + '（' + stage.mapKey + '） / ' + (stage.index + 1) + ' ' + stageName + ' / 冠' + stage.crown],
-    ['編成', formationName + '（ID ' + formation.id + ' / 版 ' + formation.revision + '）'],
+    ['編成', formationName + '（ID ' + (snapshot?.formationId ?? formation.id) + ' / 版 ' + (snapshot?.formationRevision ?? formation.revision) + '）'],
     ['アイテム', (enabled.join('、') || 'なし') + (items.speedup ? ' / ' + plan.speed + '倍' : '')],
-    ['出撃命令', number(commands.length) + '件。編成枠1～10はJSONのslot 0～9に対応。'],
+    ['出撃命令', 'v' + plan.schemaVersion + ' / ' + number(commands.length) + '件。編成枠1～10はJSONのslot 0～9に対応。'],
   ];
+  if (formation.match === 'content') rows.push(['編成照合',
+    '内容で照合。ファイルのID ' + formation.id + ' / 版 ' + formation.revision + ' と異なる保存先でも、編成内容の一致が必要です。']);
   if (stage.patternSource != null) rows.push(['出現パターン', stage.patternSource]);
   if (plan.fixedMoney != null) rows.push(['初期所持金', number(plan.fixedMoney) + '円']);
   if (cheatOptions) {
@@ -89,9 +91,16 @@ function showPlan(preview, plan, filename, snapshot, cheatOptions) {
   function page() {
     const start = Number(select.value);
     body.replaceChildren();
-    for (const {frame, slot} of commands.slice(start, start + pageSize)) {
+    for (const {frame, slot, action} of commands.slice(start, start + pageSize)) {
       const row = body.insertRow();
-      for (const value of [frame, slot + 1, slot, member(formation.slots[slot])]) row.insertCell().textContent = value;
+      row.insertCell().textContent = frame;
+      if (action) {
+        const cell = row.insertCell();
+        cell.colSpan = 3;
+        cell.textContent = action === 'cannon' ? 'にゃんこ砲を発射' : 'スニャイパー ON／OFF 切替';
+      } else {
+        for (const value of [slot + 1, slot, member(formation.slots[slot])]) row.insertCell().textContent = value;
+      }
     }
   }
   select.addEventListener('change', page);
@@ -111,7 +120,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone, cheatOptions}) {
           <button type="button" data-plan="template">今の編成で雛形を保存</button>
           <button type="button" data-plan="clear" hidden>プランを解除</button>
         </div>
-        <p>PCでのテスト出撃用。1 MiB以下、命令は最大${number(battlePlanMaxEntries)}件、0～${number(battlePlanMaxFrame)}F。</p>
+        <p>PCでのテスト出撃用。v1は生産・召喚、v2は砲発射・スニャイパー切替にも対応。1 MiB以下、最大${number(battlePlanMaxEntries)}件、0～${number(battlePlanMaxFrame)}F。</p>
         <div data-plan="preview" hidden></div>
         <button type="button" class="is-primary" data-plan="confirm" hidden>内容を確認してテスト出撃に設定</button>
         <p data-plan="status" role="status"></p>
@@ -184,7 +193,7 @@ export function mountPlanSetup(root, {getSnapshot, isPhone, cheatOptions}) {
       const snapshot = await getSnapshot();
       if (current !== revision) return;
       const empty = {initialSeed: snapshot.seed, events: [], truncated: false, planned: 0, processed: 0, rejected: 0, cheats: 0};
-      download(makeBattlePlan(snapshot, empty), 'battle-template');
+      download(makeBattlePlan({...snapshot, battleOrdersVersion: 2}, empty), 'battle-template');
       status(message, '雛形のダウンロードを開始しました。同じ初期シードを使うには読み込んでください。');
     } catch (error) {
       if (current === revision) status(message, error.message, true);
@@ -237,7 +246,7 @@ export function mountPlanRecord(root, {snapshot, getHistory, isPhone}) {
       <button type="button" data-plan="save">出撃JSONを保存</button>
     </div>
     <p data-plan="status" role="status"></p>
-    <p class="muted">取得時点までに受理された手動・プランの生産・召喚が対象。自動生産は履歴のみ。結果の一致は保証しません。</p>`;
+    <p class="muted">成立した生産・召喚・砲発射・スニャイパー切替が対象。ニャンピュータの操作は履歴のみ。結果の一致は保証しません。</p>`;
   const node = name => root.querySelector('[data-plan="' + name + '"]');
   const refresh = node('refresh'), save = node('save'), message = node('status');
   node('seed').textContent = '初期シード ' + snapshot.seed;
