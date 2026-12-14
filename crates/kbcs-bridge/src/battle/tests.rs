@@ -121,6 +121,35 @@ fn tick(battle: &mut Battle, ticks: i32) {
 }
 
 #[test]
+fn stage_rule_10_scales_ally_and_enemy_base_speeds_not_zero() {
+    // 36011、36018、36021、JP16.1.0で追加された36030。内部速度の単位は表示の2倍。
+    for (mode, value, base, expected) in [
+        (0, 0, [11, 13], [22, 26]),
+        (1, 12, [11, 13], [24, 24]),
+        (1, 25, [11, 13], [50, 50]),
+        (2, 200, [11, 13], [44, 52]),
+        (1, 12, [0, 0], [0, 0]),
+    ] {
+        let mut c = config();
+        c.screen.present[0] = 1;
+        let mut profiles = [profile(&[1000, 2, base[0], 10, 20, 100, 0, 60], 0, 2),
+                            profile(&[1000, 2, base[1], 10, 20, 100, 0, 60], 1, 3)];
+        for p in &mut profiles {
+            p.definition.speed_rule = mode;
+            p.definition.speed_value = value;
+        }
+        let mut battle = Battle::new(
+            &c, &profiles, &[stage::Row([3, 1, 0, 1000, 1000, 100, 0, 0, 0, 100, 0, 100, 0, 0])],
+        ).unwrap();
+        battle.advance(&battle_screen::Input { control: 1000, ticks: 6, ..Default::default() }).unwrap();
+        let (actors, _) = battle.actors().unwrap();
+        assert_eq!(actors[0][1].words[0], 2);
+        assert_eq!(actors[1][1].words[0], 3);
+        assert_eq!([actors[0][1].words[10], actors[1][1].words[10]], expected);
+    }
+}
+
+#[test]
 fn native_frame_marks_and_enemy_castle_are_connected() {
     let mut battle = Battle::new(&config(), &[], &[]).unwrap();
     for side in 0..2 {

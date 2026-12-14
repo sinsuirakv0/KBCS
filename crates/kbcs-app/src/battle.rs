@@ -243,6 +243,34 @@ fn native<T>(value: std::result::Result<T, u32>) -> Result<T> {
     value.map_err(|code| anyhow::anyhow!("戦闘コア: {code}"))
 }
 
+// JP16.1.0 00b03eb0：特殊ルール10は味方、敵の順でそれぞれ方式と値を持つ。
+// 速度0の維持と本能・コンボ後の整数計算は従来どおり個体生成側で行う。
+#[cfg(not(target_os = "emscripten"))]
+fn apply_speed_rule(
+    profiles: &mut [battle::Profile],
+    parameters: Option<&Value>,
+    precision: &mut kbcs_data::support::Precision,
+) -> Result<()> {
+    let Some(parameters) = parameters else {
+        return Ok(());
+    };
+    let [ally_mode, ally, enemy_mode, enemy]: [i32; 4] =
+        serde_json::from_value(parameters.clone()).context("移動速度ルールの4列が不正です")?;
+    let by_side = [(ally_mode, ally), (enemy_mode, enemy)];
+    if by_side.iter().any(|&(mode, value)| !matches!(mode, 1 | 2) || value < 0) {
+        precision.note("stageRule", 10);
+        return Ok(());
+    }
+    for profile in profiles {
+        let &(mode, value) = by_side
+            .get(profile.spawn.side as usize)
+            .context("移動速度ルールの陣営が不正です")?;
+        profile.definition.speed_rule = mode;
+        profile.definition.speed_value = value;
+    }
+    Ok(())
+}
+
 #[cfg(not(target_os = "emscripten"))]
 fn text(db: &Database, path: &str) -> Result<String> {
     Ok(String::from_utf8(db.source(path)?.3)?
@@ -1031,6 +1059,7 @@ impl Session {
             });
             models.push(model);
         }
+        apply_speed_rule(&mut profiles, rule(10), &mut precision)?;
         let mut screen = start.config;
         let mut state = start.state;
         set_sortie_speed(snapshot, &mut screen, &mut state);
@@ -2161,6 +2190,29 @@ fn paint_packets(
 
 #[cfg(test)]
 mod tests {
+    #[cfg(not(target_os = "emscripten"))]
+    #[test]
+    fn stage_speed_rule_is_independent_of_sortie_speed_and_actor_order() {
+        use super::{apply_speed_rule, battle, json};
+        use kbcs_data::support::Precision;
+
+        // Profileは整数のみのPODで、ここでは陣営と速度補正だけを参照する。
+        let mut profiles: [battle::Profile; 3] = unsafe { std::mem::zeroed() };
+        profiles[1].spawn.side = 1;
+        let mut precision = Precision::checked();
+        apply_speed_rule(&mut profiles, None, &mut precision).unwrap();
+        assert!(profiles.iter().all(|p| p.definition.speed_rule == 0));
+        apply_speed_rule(&mut profiles, Some(&json!([1, 12, 2, 200])), &mut precision).unwrap();
+        assert_eq!(
+            profiles.each_ref().map(|p| (p.definition.speed_rule, p.definition.speed_value)),
+            [(1, 12), (2, 200), (1, 12)]
+        );
+        assert!(precision.issues.is_empty());
+        assert!(apply_speed_rule(&mut profiles, Some(&json!([1, 12])), &mut precision).is_err());
+        apply_speed_rule(&mut profiles, Some(&json!([3, 12, 2, 200])), &mut precision).unwrap();
+        assert_eq!(precision.issues.first().unwrap().id, 10);
+    }
+
     #[test]
     fn sortie_speed_overrides_stale_battle_inputs() {
         use super::{battle_screen, json, set_sortie_speed};
