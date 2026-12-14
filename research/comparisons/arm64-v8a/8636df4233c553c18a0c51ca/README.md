@@ -1,4 +1,4 @@
-﻿# ネイティブ関数のバージョン間追跡
+# ネイティブ関数のバージョン間追跡
 
 [追跡SQLite](https://github.com/sinsuirakv0/KBCS/releases/download/native-analysis-16.0.4-arm64-v8a-4354c9d872fdec97/native-tracking-9c6a87134536a51262323e2b.sqlite.gz) · [集計と出典](summary.json)
 
@@ -10,7 +10,6 @@ SQLite SHA-256 `ad3a37cf1055d9f4fa7782fe39f088fb2bcb731d17c14ed1a68ba1040102c8cf
 ## 連続版の比較
 
 - [v16.0.2 → v16.0.3](0-1/README.md)
-- [v16.0.3 → v16.0.4](1-2/README.md)
 
 ## 3版経路の検証
 

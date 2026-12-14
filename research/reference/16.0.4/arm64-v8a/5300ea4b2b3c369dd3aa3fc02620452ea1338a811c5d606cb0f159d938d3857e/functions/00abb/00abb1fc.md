@@ -1,4 +1,4 @@
-﻿# 00abb1fc
+# 00abb1fc
 
 版: 16.0.4 / arm64-v8a / libnative-lib.so
 
@@ -15,10 +15,13 @@ SO SHA-256: `5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e`
 
 - **前の公開版 v16.0.3**
   - 採用 · [関数詳細 `00abaf78`](../../../../../16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00aba/00abaf78.md) · 移動量 `+0x284`
-  - [v16.0.3 → v16.0.4 当該関数比較](../../../../../../comparisons/arm64-v8a/8636df4233c553c18a0c51ca/1-2/no_difference_in_scope-0012.md#compare-23c26dce69a38bb5dba967b9d27225e7)
+  - [v16.0.3 → v16.0.4 当該関数比較](../../../../../../comparisons/arm64-v8a/6cfd95537e948eaa82cd0a0f/0-1/no_difference_in_scope-0012.md#compare-23c26dce69a38bb5dba967b9d27225e7)
   - [v16.0.3の関数一覧](../../../../../16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/README.md)
 
-- **次の公開版** 公開版なし
+- **次の公開版 v16.1.0**
+  - 採用 · [関数詳細 `00abe538`](../../../../../16.1.0/arm64-v8a/ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd/functions/00abe/00abe538.md) · 移動量 `+0x333c`
+  - [v16.0.4 → v16.1.0 当該関数比較](../../../../../../comparisons/arm64-v8a/6cfd95537e948eaa82cd0a0f/1-2/no_difference_in_scope-0009.md#compare-7565ebeeda501fa353a376fa0051d24d)
+  - [v16.1.0の関数一覧](../../../../../16.1.0/arm64-v8a/ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd/README.md)
 
 [版の関数一覧](../../README.md) · [全バージョン一覧](../../../../../README.md)
 <!-- /kbcs-version-function-tracking -->

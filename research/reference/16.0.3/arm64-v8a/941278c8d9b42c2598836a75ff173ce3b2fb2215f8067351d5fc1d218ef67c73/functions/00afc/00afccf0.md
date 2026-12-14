@@ -1,4 +1,4 @@
-﻿# 00afccf0
+# 00afccf0
 
 版: 16.0.3 / arm64-v8a / libnative-lib.so
 
@@ -20,7 +20,7 @@ SO SHA-256: `941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73`
 
 - **次の公開版 v16.0.4**
   - 採用 · [関数詳細 `00afcf74`](../../../../../16.0.4/arm64-v8a/5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e/functions/00afc/00afcf74.md) · 移動量 `+0x284`
-  - [v16.0.3 → v16.0.4 当該関数比較](../../../../../../comparisons/arm64-v8a/8636df4233c553c18a0c51ca/1-2/priority-0067.md#compare-769faa4009829c227edb015074ad7183)
+  - [v16.0.3 → v16.0.4 当該関数比較](../../../../../../comparisons/arm64-v8a/6cfd95537e948eaa82cd0a0f/0-1/priority-0067.md#compare-769faa4009829c227edb015074ad7183)
   - [v16.0.4の関数一覧](../../../../../16.0.4/arm64-v8a/5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e/README.md)
 
 [版の関数一覧](../../README.md) · [全バージョン一覧](../../../../../README.md)

@@ -8,6 +8,7 @@
 - [v16.0.0 → v16.0.1 · arm64-v8a](arm64-v8a/6bf8de28d08f0f4f0e3c832d/0-1/README.md)
 - [v16.0.1 → v16.0.2 · arm64-v8a](arm64-v8a/d102850eb939af4f4bb0eaf5/0-1/README.md)
 - [v16.0.2 → v16.0.3 · arm64-v8a](arm64-v8a/8636df4233c553c18a0c51ca/0-1/README.md)
-- [v16.0.3 → v16.0.4 · arm64-v8a](arm64-v8a/8636df4233c553c18a0c51ca/1-2/README.md)
+- [v16.0.3 → v16.0.4 · arm64-v8a](arm64-v8a/6cfd95537e948eaa82cd0a0f/0-1/README.md)
+- [v16.0.4 → v16.1.0 · arm64-v8a](arm64-v8a/6cfd95537e948eaa82cd0a0f/1-2/README.md)
 
 [版別の関数資料](../reference/README.md)

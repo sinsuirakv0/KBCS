@@ -1,4 +1,4 @@
-﻿# ChatGPT用ネイティブ解析資料
+# ChatGPT用ネイティブ解析資料
 
 対象: 16.0.3 / arm64-v8a / libnative-lib.so。
 SO SHA-256: `941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73`。
@@ -24,7 +24,7 @@ GitHub連携の検索結果が不十分なら、既知のファイルパスを�
 <!-- kbcs-version-tracking-neighbors -->
 [前の公開版との比較 v16.0.2](../../../../comparisons/arm64-v8a/8636df4233c553c18a0c51ca/0-1/README.md)
 
-[次の公開版との比較 v16.0.4](../../../../comparisons/arm64-v8a/8636df4233c553c18a0c51ca/1-2/README.md)
+[次の公開版との比較 v16.0.4](../../../../comparisons/arm64-v8a/6cfd95537e948eaa82cd0a0f/0-1/README.md)
 <!-- /kbcs-version-tracking-neighbors -->
 
 ## アドレス索引

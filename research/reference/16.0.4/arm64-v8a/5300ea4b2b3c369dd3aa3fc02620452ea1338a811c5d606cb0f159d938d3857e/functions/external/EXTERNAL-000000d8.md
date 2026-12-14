@@ -1,4 +1,4 @@
-﻿# EXTERNAL:000000d8
+# EXTERNAL:000000d8
 
 版: 16.0.4 / arm64-v8a / libnative-lib.so
 
@@ -15,10 +15,13 @@ SO SHA-256: `5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e`
 
 - **前の公開版 v16.0.3**
   - 採用 · [関数詳細 `EXTERNAL:000000d8`](../../../../../16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/external/EXTERNAL-000000d8.md)
-  - [v16.0.3 → v16.0.4 当該関数比較](../../../../../../comparisons/arm64-v8a/8636df4233c553c18a0c51ca/1-2/unavailable-0006.md#compare-a193d985490bac43312d799b33361c08)
+  - [v16.0.3 → v16.0.4 当該関数比較](../../../../../../comparisons/arm64-v8a/6cfd95537e948eaa82cd0a0f/0-1/unavailable-0006.md#compare-a193d985490bac43312d799b33361c08)
   - [v16.0.3の関数一覧](../../../../../16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/README.md)
 
-- **次の公開版** 公開版なし
+- **次の公開版 v16.1.0**
+  - 採用 · [関数詳細 `EXTERNAL:000000d8`](../../../../../16.1.0/arm64-v8a/ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd/functions/external/EXTERNAL-000000d8.md)
+  - [v16.0.4 → v16.1.0 当該関数比較](../../../../../../comparisons/arm64-v8a/6cfd95537e948eaa82cd0a0f/1-2/unavailable-0005.md#compare-4f3b658d9217fc88c346439e650b1acc)
+  - [v16.1.0の関数一覧](../../../../../16.1.0/arm64-v8a/ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd/README.md)
 
 [版の関数一覧](../../README.md) · [全バージョン一覧](../../../../../README.md)
 <!-- /kbcs-version-function-tracking -->

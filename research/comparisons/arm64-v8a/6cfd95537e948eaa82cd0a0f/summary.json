@@ -1,0 +1,932 @@
+{
+  "complete": true,
+  "configuration": "7d6720e8c72c824877fc6255",
+  "cpu_seconds": 8421.330592771,
+  "cycles": {
+    "conflict": 2,
+    "consistent": 19782,
+    "gap_candidate": 49,
+    "partial": 4029,
+    "temporary_change_candidate": 4
+  },
+  "engine": {
+    "blocks.py": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+    "comparison_pages.py": "a5e95f53370e0ff6405fd5cdd6284b0c8c684a144abb9744083ad17da8c98b3e",
+    "effects.py": "b2dc50b8ff133148d2e1aee40c972cc1a33881a986204efd9bdfd23feb9964e3",
+    "engine.py": "2d4b0d8f50f5936253861172c1e1f95e7818ea7188ccf5784cfdf4d868b4bc0d",
+    "features.py": "9bfb1e3b79e18926d2813c069095c9a7af71d82de7c62b10349b5361f12a07f2",
+    "instruction_matcher.py": "b01439116463c2dccc92bae89b1cb71ce7e1a3c879e92ec63fa01eaee7ff900c",
+    "interval_alignment.py": "7016f2ee32d362e8e1023cf182b4a8db62b21d1b236f127ebacd13be169d9b67",
+    "logic.py": "5935ef06271518c37022d84c69301f939bbb7f4183435138b1c3bc2f3862dbf2",
+    "matching-policy.json": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+    "publication_gate.py": "45ac7a139989758fae28895785feb1c40b4d5623cb83e0fbb999fb2d8be8e7af",
+    "relations.py": "fbbdd041279e5f71514426421db0f077990ad049f26157c36e4c35c232bd4412",
+    "report.py": "6b877e5518b00d069df34fcfcbf7debe81b5c1f7d37478740f3fb5828bdf0352",
+    "structure.py": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+    "tracking.py": "509ae224d92edcd94685ca2707f993a7f4b2219b264433d76d2a75eb91d1d62e",
+    "tracking_pages.py": "0e26d1778d3ffac96a0b40d3c9c60ede1387ea51faada66e793f9427c6b8bdeb",
+    "tracking_pair.py": "f6f22c0cebd78f9066f46ff2d465a7439a52e50ca3b64d28418eb201836a2064"
+  },
+  "format": 3,
+  "pairs": {
+    "0-1": {
+      "baseline_coverage": [
+        {
+          "count": 23656,
+          "external": 0,
+          "side": "new",
+          "status": "accepted"
+        },
+        {
+          "count": 2715,
+          "external": 0,
+          "side": "new",
+          "status": "review"
+        },
+        {
+          "count": 3,
+          "external": 0,
+          "side": "new",
+          "status": "unresolved"
+        },
+        {
+          "count": 295,
+          "external": 1,
+          "side": "new",
+          "status": "accepted"
+        },
+        {
+          "count": 23656,
+          "external": 0,
+          "side": "old",
+          "status": "accepted"
+        },
+        {
+          "count": 2714,
+          "external": 0,
+          "side": "old",
+          "status": "review"
+        },
+        {
+          "count": 1,
+          "external": 0,
+          "side": "old",
+          "status": "unresolved"
+        },
+        {
+          "count": 295,
+          "external": 1,
+          "side": "old",
+          "status": "accepted"
+        }
+      ],
+      "impacts": {
+        "branch_value": 1150,
+        "call_argument_candidate": 4287,
+        "call_target": 1157,
+        "return_value_candidate": 422,
+        "store_condition": 1034,
+        "store_destination": 1264,
+        "store_value": 4341,
+        "unresolved_branch_alignment": 1390,
+        "unresolved_call_alignment": 1080,
+        "unresolved_return_alignment": 655,
+        "unresolved_store_alignment": 1966
+      },
+      "importance": {
+        "critical": 9904,
+        "high": 2992,
+        "none": 3121,
+        "review": 7785
+      },
+      "initial_accepted": 23951,
+      "initial_held": 151,
+      "initial_timing": {
+        "features": {
+          "new": {
+            "reused": 0,
+            "seconds": 17.041136555000094
+          },
+          "old": {
+            "reused": 0,
+            "seconds": 16.814912898999978
+          }
+        },
+        "matching_seconds": 66.79964817099994,
+        "total_before_export_seconds": 172.41796038299992,
+        "validation_seconds": 69.45903183100017
+      },
+      "inspection": {
+        "detailed": 21386,
+        "forced_by_references": 104,
+        "skipped": 1836,
+        "unavailable": 580
+      },
+      "instruction_matching": {
+        "accepted": 1,
+        "candidate_pairs": 11293,
+        "data_anchors": 1187,
+        "policy": {
+          "cfg_rounds": 4,
+          "format": 1,
+          "maximum_alignment_product": 262144,
+          "maximum_assignment_component": 8,
+          "maximum_candidates": 24,
+          "maximum_posting_functions": 8,
+          "maximum_search_keys": 128,
+          "maximum_window_keys": 64,
+          "minimum_assignment_gap": 4,
+          "minimum_block_instructions": 4,
+          "minimum_cfg_coverage": 0.98,
+          "minimum_instruction_coverage": 0.98,
+          "minimum_mapped_references": 2,
+          "minimum_rank_margin": 4,
+          "window_instructions": 4
+        },
+        "size_budget_skipped": 3511
+      },
+      "layout": {
+        "different_count": 8,
+        "equal_count": 2033
+      },
+      "logic": {
+        "alignment_unresolved": 1097,
+        "data_change_candidate": 13,
+        "detail_skipped": 1836,
+        "logic_change_candidate": 10500,
+        "machine_only_observed": 2334,
+        "no_difference_in_scope": 1285,
+        "reference_sensitive": 5857,
+        "reference_unresolved": 120,
+        "structure_or_reference_change": 180,
+        "unavailable": 580
+      },
+      "named_holdout_rates": {
+        "abstention_rate": 0.0899400399733511,
+        "correct_among_answered": 1.0
+      },
+      "passes": {
+        "pass1_load": {
+          "cpu_seconds": 0.2769736879999982,
+          "process_peak_rss_bytes": 1220898816,
+          "seconds": 0.27698590699992565
+        },
+        "pass2_structure": {
+          "cpu_seconds": 683.4095157850002,
+          "process_peak_rss_bytes": 1685544960,
+          "seconds": 683.5445246250001
+        },
+        "pass3_logic": {
+          "cpu_seconds": 401.3413132590001,
+          "process_peak_rss_bytes": 1685544960,
+          "seconds": 401.36785934399995
+        },
+        "pass4_hypotheses": {
+          "cpu_seconds": 510.4972132979997,
+          "process_peak_rss_bytes": 1685544960,
+          "seconds": 510.5287097979999
+        }
+      },
+      "reference_states": {
+        "changed": 12097,
+        "equal": 9691,
+        "not_tested": 580,
+        "unresolved": 1434
+      },
+      "refined_accepted": 2,
+      "refinement": {
+        "rounds": [
+          {
+            "accepted": 1,
+            "candidates": 108,
+            "collisions": {
+              "new": 91,
+              "old": 96
+            },
+            "held": 107,
+            "round": 1
+          }
+        ],
+        "shape_collisions": {
+          "new": 91,
+          "old": 96
+        }
+      },
+      "review": {
+        "competing_candidates": 5729,
+        "initial_match_conflict": 302,
+        "merge_candidate": 317,
+        "path_conflict": 2,
+        "split_candidate": 304,
+        "unresolved": 5724
+      },
+      "seconds": 1595.8771474149999,
+      "unmatched": [
+        2864,
+        2867
+      ],
+      "validation": {
+        "abstained": 135,
+        "correct": 1366,
+        "hidden_symbols": 1501,
+        "scope": "Named functions only; not a proof for unnamed functions",
+        "wrong": 0,
+        "wrong_examples": []
+      }
+    },
+    "0-2": {
+      "baseline_coverage": [
+        {
+          "count": 19757,
+          "external": 0,
+          "side": "new",
+          "status": "accepted"
+        },
+        {
+          "count": 6682,
+          "external": 0,
+          "side": "new",
+          "status": "review"
+        },
+        {
+          "count": 10,
+          "external": 0,
+          "side": "new",
+          "status": "unresolved"
+        },
+        {
+          "count": 295,
+          "external": 1,
+          "side": "new",
+          "status": "accepted"
+        },
+        {
+          "count": 19757,
+          "external": 0,
+          "side": "old",
+          "status": "accepted"
+        },
+        {
+          "count": 6613,
+          "external": 0,
+          "side": "old",
+          "status": "review"
+        },
+        {
+          "count": 1,
+          "external": 0,
+          "side": "old",
+          "status": "unresolved"
+        },
+        {
+          "count": 295,
+          "external": 1,
+          "side": "old",
+          "status": "accepted"
+        }
+      ],
+      "impacts": {
+        "branch_count": 1,
+        "branch_value": 939,
+        "call_argument_candidate": 4877,
+        "call_count": 1,
+        "call_target": 908,
+        "return_count": 1,
+        "return_value_candidate": 428,
+        "store_condition": 1140,
+        "store_count": 1,
+        "store_destination": 913,
+        "store_value": 3424,
+        "unresolved_branch_alignment": 2720,
+        "unresolved_call_alignment": 2043,
+        "unresolved_return_alignment": 1164,
+        "unresolved_store_alignment": 3551
+      },
+      "importance": {
+        "critical": 10019,
+        "high": 2531,
+        "none": 1613,
+        "review": 5701
+      },
+      "initial_accepted": 20052,
+      "initial_held": 189,
+      "initial_timing": {
+        "features": {
+          "new": {
+            "reused": 26744,
+            "seconds": 2.382653497999854
+          },
+          "old": {
+            "reused": 26666,
+            "seconds": 2.11287903199991
+          }
+        },
+        "matching_seconds": 133.312345155,
+        "total_before_export_seconds": 277.80820340800005,
+        "validation_seconds": 137.93903898999997
+      },
+      "inspection": {
+        "detailed": 18723,
+        "forced_by_references": 83,
+        "skipped": 562,
+        "unavailable": 579
+      },
+      "instruction_matching": {
+        "accepted": 0,
+        "candidate_pairs": 38633,
+        "data_anchors": 1183,
+        "policy": {
+          "cfg_rounds": 4,
+          "format": 1,
+          "maximum_alignment_product": 262144,
+          "maximum_assignment_component": 8,
+          "maximum_candidates": 24,
+          "maximum_posting_functions": 8,
+          "maximum_search_keys": 128,
+          "maximum_window_keys": 64,
+          "minimum_assignment_gap": 4,
+          "minimum_block_instructions": 4,
+          "minimum_cfg_coverage": 0.98,
+          "minimum_instruction_coverage": 0.98,
+          "minimum_mapped_references": 2,
+          "minimum_rank_margin": 4,
+          "window_instructions": 4
+        },
+        "size_budget_skipped": 9591
+      },
+      "layout": {
+        "different_count": 14,
+        "equal_count": 2334,
+        "reordered": 3
+      },
+      "logic": {
+        "alignment_unresolved": 1713,
+        "data_change_candidate": 3,
+        "detail_skipped": 562,
+        "logic_change_candidate": 10202,
+        "machine_only_observed": 2070,
+        "no_difference_in_scope": 1051,
+        "reference_sensitive": 3481,
+        "reference_unresolved": 112,
+        "structure_or_reference_change": 91,
+        "unavailable": 579
+      },
+      "named_holdout_rates": {
+        "abstention_rate": 0.09526982011992005,
+        "correct_among_answered": 1.0
+      },
+      "passes": {
+        "pass1_load": {
+          "cpu_seconds": 0.3049676440004987,
+          "process_peak_rss_bytes": 1851228160,
+          "seconds": 0.30498014200020407
+        },
+        "pass2_structure": {
+          "cpu_seconds": 1413.7665064879993,
+          "process_peak_rss_bytes": 1856331776,
+          "seconds": 1413.9060102120002
+        },
+        "pass3_logic": {
+          "cpu_seconds": 321.6346659290002,
+          "process_peak_rss_bytes": 1856331776,
+          "seconds": 321.6565584150003
+        },
+        "pass4_hypotheses": {
+          "cpu_seconds": 1135.0399530100003,
+          "process_peak_rss_bytes": 1856331776,
+          "seconds": 1135.112509063999
+        }
+      },
+      "reference_states": {
+        "changed": 11892,
+        "equal": 6244,
+        "not_tested": 579,
+        "unresolved": 1149
+      },
+      "refined_accepted": 1,
+      "refinement": {
+        "rounds": [
+          {
+            "accepted": 1,
+            "candidates": 14,
+            "collisions": {
+              "new": 96,
+              "old": 98
+            },
+            "held": 13,
+            "round": 1
+          }
+        ],
+        "shape_collisions": {
+          "new": 96,
+          "old": 98
+        }
+      },
+      "review": {
+        "competing_candidates": 13673,
+        "initial_match_conflict": 378,
+        "merge_candidate": 301,
+        "path_conflict": 2,
+        "split_candidate": 298,
+        "unresolved": 13668
+      },
+      "seconds": 2871.3946282550005,
+      "unmatched": [
+        6802,
+        6880
+      ],
+      "validation": {
+        "abstained": 143,
+        "correct": 1358,
+        "hidden_symbols": 1501,
+        "scope": "Named functions only; not a proof for unnamed functions",
+        "wrong": 0,
+        "wrong_examples": []
+      }
+    },
+    "1-2": {
+      "baseline_coverage": [
+        {
+          "count": 19865,
+          "external": 0,
+          "side": "new",
+          "status": "accepted"
+        },
+        {
+          "count": 6574,
+          "external": 0,
+          "side": "new",
+          "status": "review"
+        },
+        {
+          "count": 10,
+          "external": 0,
+          "side": "new",
+          "status": "unresolved"
+        },
+        {
+          "count": 295,
+          "external": 1,
+          "side": "new",
+          "status": "accepted"
+        },
+        {
+          "count": 19865,
+          "external": 0,
+          "side": "old",
+          "status": "accepted"
+        },
+        {
+          "count": 6506,
+          "external": 0,
+          "side": "old",
+          "status": "review"
+        },
+        {
+          "count": 3,
+          "external": 0,
+          "side": "old",
+          "status": "unresolved"
+        },
+        {
+          "count": 295,
+          "external": 1,
+          "side": "old",
+          "status": "accepted"
+        }
+      ],
+      "impacts": {
+        "branch_count": 1,
+        "branch_value": 950,
+        "call_argument_candidate": 4871,
+        "call_count": 1,
+        "call_target": 926,
+        "return_count": 1,
+        "return_value_candidate": 430,
+        "store_condition": 1149,
+        "store_count": 1,
+        "store_destination": 896,
+        "store_value": 3471,
+        "unresolved_branch_alignment": 2740,
+        "unresolved_call_alignment": 2052,
+        "unresolved_return_alignment": 1174,
+        "unresolved_store_alignment": 3544
+      },
+      "importance": {
+        "critical": 10052,
+        "high": 2526,
+        "none": 1632,
+        "review": 5762
+      },
+      "initial_accepted": 20160,
+      "initial_held": 189,
+      "initial_timing": {
+        "features": {
+          "new": {
+            "reused": 0,
+            "seconds": 17.19726764699999
+          },
+          "old": {
+            "reused": 26669,
+            "seconds": 2.083109841000123
+          }
+        },
+        "matching_seconds": 126.27335145999996,
+        "total_before_export_seconds": 278.51078179499996,
+        "validation_seconds": 130.92097647399987
+      },
+      "inspection": {
+        "detailed": 18671,
+        "forced_by_references": 100,
+        "skipped": 722,
+        "unavailable": 579
+      },
+      "instruction_matching": {
+        "accepted": 0,
+        "candidate_pairs": 38078,
+        "data_anchors": 1183,
+        "policy": {
+          "cfg_rounds": 4,
+          "format": 1,
+          "maximum_alignment_product": 262144,
+          "maximum_assignment_component": 8,
+          "maximum_candidates": 24,
+          "maximum_posting_functions": 8,
+          "maximum_search_keys": 128,
+          "maximum_window_keys": 64,
+          "minimum_assignment_gap": 4,
+          "minimum_block_instructions": 4,
+          "minimum_cfg_coverage": 0.98,
+          "minimum_instruction_coverage": 0.98,
+          "minimum_mapped_references": 2,
+          "minimum_rank_margin": 4,
+          "window_instructions": 4
+        },
+        "size_budget_skipped": 9254
+      },
+      "layout": {
+        "different_count": 14,
+        "equal_count": 2375,
+        "reordered": 6
+      },
+      "logic": {
+        "alignment_unresolved": 1687,
+        "data_change_candidate": 3,
+        "detail_skipped": 722,
+        "logic_change_candidate": 10255,
+        "machine_only_observed": 2118,
+        "no_difference_in_scope": 910,
+        "reference_sensitive": 3494,
+        "reference_unresolved": 112,
+        "structure_or_reference_change": 92,
+        "unavailable": 579
+      },
+      "named_holdout_rates": {
+        "abstention_rate": 0.09460359760159893,
+        "correct_among_answered": 1.0
+      },
+      "passes": {
+        "pass1_load": {
+          "cpu_seconds": 0.34692932799998744,
+          "process_peak_rss_bytes": 1685544960,
+          "seconds": 0.34693317399978696
+        },
+        "pass2_structure": {
+          "cpu_seconds": 1349.6754270480005,
+          "process_peak_rss_bytes": 1851228160,
+          "seconds": 1349.7885762570004
+        },
+        "pass3_logic": {
+          "cpu_seconds": 326.9609629339993,
+          "process_peak_rss_bytes": 1851228160,
+          "seconds": 326.9847675029996
+        },
+        "pass4_hypotheses": {
+          "cpu_seconds": 1138.2712107940006,
+          "process_peak_rss_bytes": 1851228160,
+          "seconds": 1138.3428877200004
+        }
+      },
+      "reference_states": {
+        "changed": 11928,
+        "equal": 6314,
+        "not_tested": 579,
+        "unresolved": 1151
+      },
+      "refined_accepted": 1,
+      "refinement": {
+        "rounds": [
+          {
+            "accepted": 1,
+            "candidates": 16,
+            "collisions": {
+              "new": 96,
+              "old": 95
+            },
+            "held": 15,
+            "round": 1
+          }
+        ],
+        "shape_collisions": {
+          "new": 96,
+          "old": 95
+        }
+      },
+      "review": {
+        "competing_candidates": 13461,
+        "initial_match_conflict": 378,
+        "merge_candidate": 344,
+        "path_conflict": 2,
+        "split_candidate": 309,
+        "unresolved": 13456
+      },
+      "seconds": 2815.842077478,
+      "unmatched": [
+        6697,
+        6772
+      ],
+      "validation": {
+        "abstained": 142,
+        "correct": 1359,
+        "hidden_symbols": 1501,
+        "scope": "Named functions only; not a proof for unnamed functions",
+        "wrong": 0,
+        "wrong_examples": []
+      }
+    }
+  },
+  "peak_rss_bytes": 1856331776,
+  "run": "6cfd95537e948eaa82cd0a0f",
+  "seconds": 8422.532563820001,
+  "sources": [
+    {
+      "block_engine_sha256": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+      "cache_sha256": "84acc58a0616af1476985d2ca03eac5f2afd29c14960021f938b7373d14c2de0",
+      "identity": {
+        "analysis_revision": "9afc4f9e264e1fda",
+        "analysis_timed_out": false,
+        "architecture": "arm64-v8a",
+        "library": "libnative-lib.so",
+        "sha256": "941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73",
+        "snapshot_format": "ephemeral_project",
+        "source_manifest": {
+          "architecture": "arm64-v8a",
+          "archiveBytes": 181606400,
+          "archiveSha256": "a160e1a410d36d8b75ad992330790c1dc60e8c7c254898f5d7334b7aae7857be",
+          "archiveTag": "source-jp-1600030-3f1fecfdfc1e6ba3",
+          "baseApk": {
+            "bytes": 26315552,
+            "member": "./jp.co.ponos.battlecats/jp.co.ponos.battlecats.apk",
+            "sha256": "61eb5e31ff7fce3cb69d1cd617030c09da4f030e69855baa1d2d4a78d57456b8"
+          },
+          "compactVersion": "160003",
+          "library": "libnative-lib.so",
+          "librarySha256": "941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73",
+          "nativeApk": {
+            "bytes": 15909754,
+            "member": "./jp.co.ponos.battlecats/jp.co.ponos.battlecats.config.arm64_v8a.apk",
+            "sha256": "74d33716fea7454a3b2f4f73c3975bb2cad3cface83016a88bed10a7e533ff3f",
+            "split": "config.arm64_v8a"
+          },
+          "packageName": "jp.co.ponos.battlecats",
+          "schemaVersion": 2,
+          "signingCertificateSha256": "baf876d554213331c6fe5f6bbf9ae9af2f95c20e82b14bc232b0ac3a77680cb1",
+          "source": "google-play",
+          "versionCode": 1600030,
+          "versionName": "16.0.3"
+        },
+        "version": "16.0.3",
+        "version_code": 1600030
+      },
+      "index_sha256": "a4f8ba407d8820740963fc046921429605beaed6ae9000f61ffadf30e205ee72",
+      "indexer_sha256": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+      "policy_sha256": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+      "provenance": "receipt_verified",
+      "reference_validator_sha256": "2c3f712a3c5e6866777ce03b778775969f0897f7d6c69468d51989854b558428",
+      "schema": 1,
+      "structure_sha256": "0aee5d68dfde8f260846a79a9c791bb57dfa889e5a2e868110cd9bcdf751013e"
+    },
+    {
+      "block_engine_sha256": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+      "cache_sha256": "b458a6f3841dd5ec99eb66792f76c200be07e387ba68ffad40f5a2c9302bd049",
+      "identity": {
+        "analysis_revision": "4354c9d872fdec97",
+        "analysis_timed_out": false,
+        "architecture": "arm64-v8a",
+        "library": "libnative-lib.so",
+        "sha256": "5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e",
+        "snapshot_format": "ephemeral_project",
+        "source_manifest": {
+          "architecture": "arm64-v8a",
+          "archiveBytes": 181606400,
+          "archiveSha256": "2a42fe05c7d72765fb422c6d664ca6755c4486face374a86b2a78b9687f3e9f7",
+          "archiveTag": "source-jp-1600040-fda0968bf8254361",
+          "baseApk": {
+            "bytes": 26315552,
+            "member": "./jp.co.ponos.battlecats/jp.co.ponos.battlecats.apk",
+            "sha256": "1a61ab075d67fca6e0b2c54a86396de68fb5598eaea8b2ebae113df1d9d32612"
+          },
+          "compactVersion": "160004",
+          "library": "libnative-lib.so",
+          "librarySha256": "5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e",
+          "nativeApk": {
+            "bytes": 15909754,
+            "member": "./jp.co.ponos.battlecats/jp.co.ponos.battlecats.config.arm64_v8a.apk",
+            "sha256": "26e49f705feda5209c15900d53098e41e4ef3009dc359bb806c91e232efdd9ff",
+            "split": "config.arm64_v8a"
+          },
+          "packageName": "jp.co.ponos.battlecats",
+          "schemaVersion": 2,
+          "signingCertificateSha256": "baf876d554213331c6fe5f6bbf9ae9af2f95c20e82b14bc232b0ac3a77680cb1",
+          "source": "google-play",
+          "versionCode": 1600040,
+          "versionName": "16.0.4"
+        },
+        "version": "16.0.4",
+        "version_code": 1600040
+      },
+      "index_sha256": "a77dd6c7ee8e32443eaa4d4316dc2a5330205bd4f18884408e177e40d56fa800",
+      "indexer_sha256": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+      "policy_sha256": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+      "provenance": "receipt_verified",
+      "reference_validator_sha256": "2c3f712a3c5e6866777ce03b778775969f0897f7d6c69468d51989854b558428",
+      "schema": 1,
+      "structure_sha256": "e67e0e11c0af6014f814efa5159560601d67954285d09c33ef6110b544767836"
+    },
+    {
+      "block_engine_sha256": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+      "cache_sha256": "4ceecd27b99708d223b6da57d58e36d24402fbef4885019ac22b0e1b193d3536",
+      "identity": {
+        "analysis_revision": "d54b323c1fe3ccbb",
+        "analysis_timed_out": false,
+        "architecture": "arm64-v8a",
+        "library": "libnative-lib.so",
+        "sha256": "ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd",
+        "snapshot_format": "ephemeral_project",
+        "source_manifest": {
+          "architecture": "arm64-v8a",
+          "archiveBytes": 185917440,
+          "archiveSha256": "631062c4f4da4e94d6fab6ad89f4ad0d0a6b57945638e8b93cfa21081e61ff5f",
+          "archiveTag": "source-jp-1601000-a4351633fdf7bb97",
+          "baseApk": {
+            "bytes": 26418822,
+            "member": "./jp.co.ponos.battlecats/jp.co.ponos.battlecats.apk",
+            "sha256": "4348d36be11972f68554188ba3aa1a581669caceb13c2ee74ed6a131e3a87b51"
+          },
+          "compactVersion": "160100",
+          "library": "libnative-lib.so",
+          "librarySha256": "ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd",
+          "nativeApk": {
+            "bytes": 16434128,
+            "member": "./jp.co.ponos.battlecats/jp.co.ponos.battlecats.config.arm64_v8a.apk",
+            "sha256": "6aed3dc1dff3860776beeeb01b83c1f90ee3581dc61856d0398078d6c64eae73",
+            "split": "config.arm64_v8a"
+          },
+          "packageName": "jp.co.ponos.battlecats",
+          "schemaVersion": 2,
+          "signingCertificateSha256": "baf876d554213331c6fe5f6bbf9ae9af2f95c20e82b14bc232b0ac3a77680cb1",
+          "source": "google-play",
+          "versionCode": 1601000,
+          "versionName": "16.1.0"
+        },
+        "version": "16.1.0",
+        "version_code": 1601000
+      },
+      "index_sha256": "6e8eae50226d8440e7bace258c8a9668c956a5d5b5110a0afb732e2fd193ff2f",
+      "indexer_sha256": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+      "policy_sha256": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+      "provenance": "receipt_verified",
+      "reference_validator_sha256": "2c3f712a3c5e6866777ce03b778775969f0897f7d6c69468d51989854b558428",
+      "schema": 1,
+      "structure_sha256": "b4cfe0926061f557284c046a2ee3a415cf9f67577607d508f270c2c0d4b5dc32"
+    }
+  ],
+  "structure": [
+    {
+      "coverage": {
+        "available": 26076,
+        "indirect_flows": 18628,
+        "missing_in_backfill": 0,
+        "no_instructions": 295,
+        "unresolved_indirect_flows": 14678
+      },
+      "export_seconds": 54.108803578,
+      "process_metrics": {
+        "decompiler_child_memory_included": false,
+        "decompiler_style": "decompile",
+        "heap_limit": "1536M",
+        "jvm_peak_working_set_bytes": 1828712448,
+        "native_memory_limit_mb": 4096,
+        "native_memory_measurement": "rss",
+        "native_observed_peak_private_bytes": 1548873728,
+        "wall_seconds": 385.320492629
+      },
+      "program": {
+        "disassembly": true,
+        "ghidra": "12.1.2",
+        "image_base": "00100000",
+        "language": "AARCH64:LE:64:v8A",
+        "program_id": "3440b6bda0ebc7fc",
+        "reference_format": 1,
+        "schema": 1,
+        "sha256": "941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73",
+        "type": "program"
+      },
+      "source": {
+        "block_engine_sha256": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+        "cache_sha256": "84acc58a0616af1476985d2ca03eac5f2afd29c14960021f938b7373d14c2de0",
+        "index_sha256": "a4f8ba407d8820740963fc046921429605beaed6ae9000f61ffadf30e205ee72",
+        "indexer_sha256": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+        "policy_sha256": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+        "provenance": "receipt_verified",
+        "reference_validator_sha256": "2c3f712a3c5e6866777ce03b778775969f0897f7d6c69468d51989854b558428",
+        "schema": 1,
+        "structure_sha256": "0aee5d68dfde8f260846a79a9c791bb57dfa889e5a2e868110cd9bcdf751013e"
+      }
+    },
+    {
+      "coverage": {
+        "available": 26079,
+        "indirect_flows": 18624,
+        "missing_in_backfill": 0,
+        "no_instructions": 295,
+        "unresolved_indirect_flows": 14674
+      },
+      "export_seconds": 48.440159428,
+      "process_metrics": {
+        "decompiler_child_memory_included": false,
+        "decompiler_style": "decompile",
+        "heap_limit": "1024M",
+        "jvm_peak_working_set_bytes": 701132800,
+        "native_memory_limit_mb": 8192,
+        "native_memory_measurement": "rss",
+        "native_observed_peak_private_bytes": 0,
+        "wall_seconds": 52.766000942000005
+      },
+      "program": {
+        "disassembly": true,
+        "ghidra": "12.1.2",
+        "image_base": "00100000",
+        "language": "AARCH64:LE:64:v8A",
+        "program_id": "3447e4a443ea119c",
+        "reference_format": 1,
+        "schema": 1,
+        "sha256": "5300ea4b2b3c369dd3aa3fc02620452ea1338a811c5d606cb0f159d938d3857e",
+        "type": "program"
+      },
+      "source": {
+        "block_engine_sha256": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+        "cache_sha256": "b458a6f3841dd5ec99eb66792f76c200be07e387ba68ffad40f5a2c9302bd049",
+        "index_sha256": "a77dd6c7ee8e32443eaa4d4316dc2a5330205bd4f18884408e177e40d56fa800",
+        "indexer_sha256": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+        "policy_sha256": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+        "provenance": "receipt_verified",
+        "reference_validator_sha256": "2c3f712a3c5e6866777ce03b778775969f0897f7d6c69468d51989854b558428",
+        "schema": 1,
+        "structure_sha256": "e67e0e11c0af6014f814efa5159560601d67954285d09c33ef6110b544767836"
+      }
+    },
+    {
+      "coverage": {
+        "available": 26154,
+        "indirect_flows": 18691,
+        "missing_in_backfill": 0,
+        "no_instructions": 295,
+        "unresolved_indirect_flows": 14734
+      },
+      "export_seconds": 45.717880509,
+      "process_metrics": {
+        "decompiler_child_memory_included": false,
+        "decompiler_style": "decompile",
+        "heap_limit": "1024M",
+        "jvm_peak_working_set_bytes": 727023616,
+        "native_memory_limit_mb": 8192,
+        "native_memory_measurement": "rss",
+        "native_observed_peak_private_bytes": 0,
+        "wall_seconds": 49.17715174099999
+      },
+      "program": {
+        "disassembly": true,
+        "ghidra": "12.1.2",
+        "image_base": "00100000",
+        "language": "AARCH64:LE:64:v8A",
+        "program_id": "344e53b1ec7af0bc",
+        "reference_format": 1,
+        "schema": 1,
+        "sha256": "ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd",
+        "type": "program"
+      },
+      "source": {
+        "block_engine_sha256": "4ec04820e7aceb3581a69ca72af3fe7339d306487bec02f6379be6548b1cdd4a",
+        "cache_sha256": "4ceecd27b99708d223b6da57d58e36d24402fbef4885019ac22b0e1b193d3536",
+        "index_sha256": "6e8eae50226d8440e7bace258c8a9668c956a5d5b5110a0afb732e2fd193ff2f",
+        "indexer_sha256": "1320f2985781f2ed526942eb18f05ced41e2abf854fbe79c828c6ee861998665",
+        "policy_sha256": "4cb96d7dbc022a08174ebd7fd529c46385551faac6318fb80a41a77d77de50a7",
+        "provenance": "receipt_verified",
+        "reference_validator_sha256": "2c3f712a3c5e6866777ce03b778775969f0897f7d6c69468d51989854b558428",
+        "schema": 1,
+        "structure_sha256": "b4cfe0926061f557284c046a2ee3a415cf9f67577607d508f270c2c0d4b5dc32"
+      }
+    }
+  ]
+}
