@@ -1,4 +1,5 @@
-import {escapeHtml} from './src/shared/game/database-view.js';
+import {pictureBookTalentHtml,isUnknownColumn,unknownColumnsHtml} from './picture-book.js';
+import {escapeHtml,abilityIconHtml} from './src/shared/game/database-view.js';
 
 export const isUnsupported = effect => effect?.support === 'unsupported';
 export const unsupportedEffect = 'この効果は現在のKBCSでは未実装です。今後のKBCSのアップデートをお待ちください。';
@@ -21,9 +22,30 @@ export function battlePrecisionReasons(issues,{dataVersion,calculationVersion,ru
   });
 }
 
-export function unsupportedTalentHtml(talent) {
+export function unsupportedTalentHtml(talent,catalog) {
   const raw = talent.raw;
   const id = `本能ID ${talent.id}`;
   const parameters = raw ? `枠 ${raw.slot + 1} ／ 原本最大Lv ${raw.cells[1]} ／ パラメータ ${raw.cells.slice(2,10).join(', ')}` : '';
-  return `<div class="unit-talent-entry"><strong>${escapeHtml(talent.name)}（未実装）</strong><div>${escapeHtml(id)}</div><div>${escapeHtml(talent.description)}</div><small>${escapeHtml(parameters)}</small><p>${unsupportedEffect}</p></div>`;
+  return `<div class="unit-talent-entry"><strong>${pictureBookTalentHtml(catalog,talent)}（未実装）</strong><div>${escapeHtml(id)}</div><div>${escapeHtml(talent.description)}</div><small>${escapeHtml(parameters)}</small><p>詳細仕様は未確認。シミュレーターには未反映です。</p></div>`;
+}
+
+// 計算条件が一致しなくても、確認できる原本と未確認の列は失わない。
+// キャラ名・既存特性・列の値だけを示し、別版のステータスは算出しない。
+export function rawTraitsHtml(catalog,records,talents=[]) {
+  const rows=records.map(record=>{
+    const abilities=record.abilities??[];
+    const known=abilities.filter(item=>!isUnknownColumn(item)).map(ability=>{
+      const icon=catalog.propertyAtlas?.icons?.[ability.key]||catalog.propertyImages?.[ability.key]
+        ?abilityIconHtml(catalog,ability,false):'';
+      return '<li>'+icon+escapeHtml(ability.label)+'</li>';
+    }).join('');
+    const extra=unknownColumnsHtml(abilities);
+    return '<tr><th scope="row">'+escapeHtml(record.name)+'</th><td>'+
+      (known?'<ul class="unit-abilities">'+known+'</ul>':'確認済みの特性なし')+
+      (extra?'<div>追加データ ／ '+extra+'</div>':'')+'</td></tr>';
+  }).join('');
+  const unknown=talents.filter(isUnsupported).map(item=>unsupportedTalentHtml(item,catalog)).join('');
+  return '<table class="data-sheet" data-raw-traits><caption>計算前の特性（原本）</caption>'+
+    '<colgroup><col class="data-sheet-label"><col></colgroup><tbody>'+rows+
+    (unknown?'<tr><th scope="row">未対応の本能</th><td>'+unknown+'</td></tr>':'')+'</tbody></table>';
 }

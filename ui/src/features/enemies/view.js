@@ -1,3 +1,4 @@
+import {isUnknownColumn,unknownColumnsHtml} from '../../../picture-book.js';
 import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from '../../shared/game/database-view.js';
 import {statInfo} from '../../shared/browser/stat-help.js';
 import {attackDetails,unitInformationRow,unitStatHelp} from '../units/sheet.js';
@@ -49,10 +50,11 @@ export function enemySheetHtml(database,enemy,stats,settings) {
   const multiple=stats.attacks.length>1;
   const abilityList=abilities=>enemyAbilitiesHtml(database,{...enemy,abilities},settings,stats);
   const formatGroup=items=>'<ul class="unit-abilities unit-ability-list">'+items+'</ul>';
+  const unknown=unknownColumnsHtml(enemy.abilities);
   const properties=['特性','耐性','無効'].map(label=>{
-    const group=enemy.abilities.filter(ability=>!attackTraits.has(ability.key)&&abilityGroup(ability)===label);
+    const group=enemy.abilities.filter(ability=>!attackTraits.has(ability.key)&&!isUnknownColumn(ability)&&abilityGroup(ability)===label);
     return group.length?unitInformationRow(label,formatGroup(abilityList(group))):'';
-  }).join('')||unitInformationRow('特性','なし');
+  }).join('')||unitInformationRow('特性',unknown?'確認済みの特性なし':'なし');
   const traits=formatGroup('<li>'+propertyIconHtml(database,enemy.attackType==='範囲'?'area':'single',enemy.attackType)+
     '</li>'+abilityList(enemy.abilities.filter(ability=>attackTraits.has(ability.key)))+
     (multiple?'<li>連続攻撃 '+stats.attacks.length+'回</li>':''));
@@ -75,6 +77,7 @@ export function enemySheetHtml(database,enemy,stats,settings) {
       value('待機時間',formatTime(wait,settings.seconds))])+
     '</div></td></tr>'+
     unitInformationRow('属性・種族',enemyAttributesHtml(database,enemy)||'なし')+properties+
+    (unknown?unitInformationRow('追加データ',unknown):'')+
     (multiple?unitInformationRow('連続攻撃',attackDetails({...enemy,hitRanges:enemy.hitRanges??enemy.ranges},stats,value=>formatTime(value,settings.seconds),true)):
       enemy.ranges.length?unitInformationRow('攻撃範囲',escapeHtml(enemy.ranges[0].join('〜'))):'')+
     unitInformationRow('攻撃待機',formatTime(Math.max(0,enemy.attackInterval-1),settings.seconds)+statInfo('攻撃待機'),true)+

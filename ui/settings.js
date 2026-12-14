@@ -1,3 +1,4 @@
+import {pictureBookHtml} from './picture-book.js';
 import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
 import {readBattleSettings,saveBattleSettings} from './battle-settings.js';
@@ -41,7 +42,10 @@ fastMotion.onchange=()=>{
 };
 element('settings-display').onclick=()=>openSiteSettings('database');element('settings-transfer').onclick=()=>openSiteSettings('transfer');
 async function refreshStatus(){
- statusValue=await request('/api/status');busy=statusValue.busy;
+ const status=await request('/api/status');
+ const completed=busy&&!status.busy;
+ statusValue=status;busy=statusValue.busy;
+ if(completed&&section==='data'&&manual)void refreshData().catch(showError);
  element('settings-data-version').textContent=statusValue.metadata?statusValue.metadata.region.toUpperCase()+' データv'+statusValue.metadata.version:'データ未導入';
  element('settings-task').textContent=updates?.busy?updates.message:busy?statusValue.message:'';
  if(!element('asset-source').value)element('asset-source').value=statusValue.source;
@@ -54,10 +58,26 @@ async function refreshStatus(){
  report.hidden=!task.verification;
  report.textContent=report.hidden?'':JSON.stringify(task.verification,null,2);
 }
+let summaryRevision=0;
 async function refreshData(){
+ const revision=++summaryRevision;
  const value=await request('/api/data/summary');
+ if(revision!==summaryRevision)return;
+ const host=element('database-picture-book');
+ const open=host.querySelector('details')?.open;
+ host.innerHTML=pictureBookHtml({...value,gameVersion:value.metadata?.version,region:value.metadata?.region},{
+  both:true,
+  supportNote:row=>row.id===88&&row.talentId===73&&row.support==='supported'?'本能「にゃんコンボ解放」に対応済み':'',
+ });
+ if(open&&host.firstElementChild)host.firstElementChild.open=true;
  renderStats(element('database-summary'),[['保存先の空き容量',bytes(value.storage?.available)],['キャラ',value.counts.unit],['形態',value.counts.form],['敵キャラ',value.counts.enemy],['ステージ',value.counts.stage_entry],['素材索引',value.counts.asset_reference],['変換器',(value.metadata?.importer_version??'未導入')+' → '+value.importerVersion]]);
  element('database-metadata').textContent=JSON.stringify({database:value.database,metadata:value.metadata,error:value.databaseError},null,2);
+ await refreshStatus();
+}
+async function beginManualImport(body){
+ await request('/api/import',body);
+ // 最初の状態確認より先に取り込みが完了した場合も、一覧を更新する。
+ busy=true;
  await refreshStatus();
 }
 element('import-form').onsubmit=event=>{event.preventDefault();manual=false;void downloadUpdate('data').catch(showError);};
@@ -71,7 +91,7 @@ element('manual-import-form').onsubmit=event=>{
   return;
  }
  manual=true;
- void request('/api/import',{source}).then(refreshStatus).catch(showError);
+ void beginManualImport({source}).catch(showError);
 };
 element('update-check').onclick=()=>checkUpdates().catch(showError);element('app-update').onclick=()=>downloadUpdate('app').catch(showError);element('app-apply').onclick=()=>applyUpdate().catch(showError);
 element('data-verify').onclick=()=>{manual=true;return request('/api/data/verify',{}).then(refreshStatus).catch(showError);};
@@ -79,7 +99,7 @@ element('data-rebuild').onclick=async()=>{try{
  if(!await confirmAction('DBを作り直します','保存済みの原本から、新しいDBを生成して切り替えます。編成・持ち物は保持します。'))return;
  manual=true;await refreshStatus();const metadata=statusValue.metadata;if(!metadata)throw Error('先にデータ取得・更新を実行してください');
  const source=statusValue.rebuildSource;if(!source)throw Error('原本の取得元を確認できません。手動取り込み元を確認してください。');
- await request('/api/import',{source,rebuild:true});await refreshStatus();
+ await beginManualImport({source,rebuild:true});
  }catch(error){showError(error);}};
 const repair=document.createElement('button');repair.id='data-repair';repair.textContent='原本を再取得・修復';repair.onclick=async()=>{if(await confirmAction('原本を再取得します','配布版の全ZIPを再ダウンロードし、原本とDBを作り直します。通信量が大きくなります。手動取り込みのデータを使用中の場合も、配布版に切り替わります。')){manual=false;downloadUpdate('repair').catch(showError);}};element('data-rebuild').after(repair);
 function renderFiles(){

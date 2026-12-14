@@ -1,3 +1,4 @@
+import {isUnknownColumn,unknownColumnsHtml} from '../../../picture-book.js';
 import {abilityGroup,abilityIconHtml,escapeHtml,formatNumber,formatTime,propertyIconHtml,imageHtml,rarityIconHtml,abilitiesHtml,interferenceText} from './view.js';
 import {statInfo} from '../../shared/browser/stat-help.js';
 export const unitStatHelp={
@@ -28,7 +29,7 @@ export function attackDetails(form,stats,time,detail){
   });
   return '<ol class="unit-hit-details">'+entries.join('')+'</ol>';
 }
-function abilityRows(database,abilities,seconds){
+function abilityRows(database,abilities,seconds,empty){
   const groups={特性:[],耐性:[],無効:[]};
   for(const ability of abilities){
     const {key,label,resistance,probability,duration,level,percent,health,power,range}=ability;
@@ -49,11 +50,14 @@ function abilityRows(database,abilities,seconds){
     if(factors.length)values.push(factors.join(' / '));
     const text=escapeHtml(name)+(values.length?'<span class="unit-ability-values">（'+escapeHtml(values.join('・'))+'）</span>':'');
     const content=key==='spirit'?'<a href="/pages/unit-detail/?id='+ability.unitId+'">'+text+'</a>':text;
-    groups[group].push('<li>'+abilityIconHtml(database,ability,seconds)+'<span>'+content+'</span></li>');
+    const iconKey=resist?key.replace(/-immune$/,'-resist'):key;
+    const icon=ability.orb||database.propertyAtlas?.icons[iconKey]||database.propertyImages?.[iconKey]
+      ?abilityIconHtml(database,ability,seconds):'';
+    groups[group].push('<li>'+icon+'<span>'+content+'</span></li>');
   }
   return Object.entries(groups).map(([label,items])=>items.length?
     information(label,'<ul class="unit-abilities unit-ability-list">'+items.join('')+'</ul>'):'').join('')||
-    information('特性','なし');
+    information('特性',empty);
 }
 
 const traitFactors={
@@ -79,10 +83,12 @@ export function unitSheetHtml(database,unit,profile,settings,extraRows='',{detai
   const stats=profile.stats,time=value=>formatTime(value,settings.seconds);
   const cells=(label,value)=>'<th scope="row">'+label+'</th><td class="unit-value">'+escapeHtml(value)+(detail&&value!=='—'&&unitStatHelp[label]?statInfo(label):'')+'</td>';
   const traits=new Set(['omni','long-range','multi-hit']);
-  const abilities=form.abilities.filter(ability=>!traits.has(ability.key));
+  const unknown=unknownColumnsHtml(form.abilities);
+  const abilities=form.abilities.filter(ability=>!traits.has(ability.key)&&!isUnknownColumn(ability));
   const attackTraits='<ul class="unit-abilities"><li>'+propertyIconHtml(database,form.attackType==='範囲'?'area':'single',form.attackType)+'</li>'+
     abilitiesHtml(database,form.abilities.filter(ability=>traits.has(ability.key)),settings.seconds)+
     (stats.attacks.length>1?'<li>連続攻撃 '+stats.attacks.length+'回</li>':'')+'</ul>';
+  const empty=unknown?'確認済みの特性なし':'なし';
   const normalAbilities=detail?'':abilitiesHtml(database,abilities,settings.seconds);
   const rarity=rarityIconHtml(database,unit)+(unit.isSpirit?'・精霊':'');
   const portrait=imageHtml(database,form,56,43);
@@ -103,8 +109,9 @@ export function unitSheetHtml(database,unit,profile,settings,extraRows='',{detai
     '<tr>'+cells('コスト',formatNumber(stats.cost))+cells('攻撃頻度',time(stats.attackCycle))+cells('攻撃発生',time(stats.foreswing))+'</tr>'+
     '<tr>'+cells('再生産',time(stats.respawn))+cells('待機時間',time(detail?stats.wait:stats.attackCycle==null?null:stats.attackCycle-form.foreswings.at(-1)))+cells('攻撃後',time(stats.backswing))+'</tr>'+
     (form.targets.length?information('対象',form.targets.map(key=>propertyIconHtml(database,key,database.targets.find(target=>target.key===key)?.label||key)).join(' ')):'')+
-    (detail?abilityRows(database,abilities,settings.seconds):
-      information('攻撃特性',attackTraits)+information('特性',normalAbilities?'<ul class="unit-abilities">'+normalAbilities+'</ul>':'なし'))+
+    (detail?abilityRows(database,abilities,settings.seconds,empty):
+      information('攻撃特性',attackTraits)+information('特性',normalAbilities?'<ul class="unit-abilities">'+normalAbilities+'</ul>':empty))+
+    (unknown?information('追加データ',unknown):'')+
     (showRanges?information('攻撃範囲',escapeHtml(form.ranges.map(range=>range.join('〜')).join(' / '))):'')+
     (multiple?information('連続攻撃',attackDetails(form,stats,time,detail)):'')+
     (detail&&stats.attackWait!=null?information('攻撃待機',escapeHtml(time(stats.attackWait))+statInfo('攻撃待機'),true):'')+extraRows+'</tbody></table>';

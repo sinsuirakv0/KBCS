@@ -255,6 +255,49 @@ pub fn dispatch(service: &Service, path: &str, job: impl FnOnce(Service, bool) +
     workers.submit(path, move |accepted| job(service, accepted));
 }
 
+// CLI の書き出しは論理パスのまま、表示用の画像だけを取得時の DB に固定する。
+// 読み込み後に更新された場合、別版の画像を古い座標で切り出さない。
+fn pin_property_atlas(value: &mut Value) {
+    if value["propertyAtlas"]["path"] != "Image/img015.png" {
+        return;
+    }
+    let Some((build, revision)) = value["buildId"]
+        .as_str()
+        .or_else(|| value["metadata"]["build_id"].as_str())
+        .zip(
+            value["revision"]
+                .as_str()
+                .or_else(|| value["metadata"]["revision"].as_str()),
+        )
+        .filter(|(build, revision)| !build.is_empty() && !revision.is_empty())
+    else {
+        return;
+    };
+    let query = url::form_urlencoded::Serializer::new(String::new())
+        .append_pair("localBuild", build)
+        .append_pair("localRevision", revision)
+        .finish();
+    value["propertyAtlas"]["path"] = json!(format!("Image/img015.png?{query}"));
+}
+
+#[test]
+fn property_atlas_is_bound_to_its_catalog_snapshot() {
+    for mut value in [
+        json!({"buildId":"A & B","revision":"r1"}),
+        json!({"metadata":{"build_id":"A & B","revision":"r1"}}),
+    ] {
+        value["propertyAtlas"] = json!({"path":"Image/img015.png"});
+        pin_property_atlas(&mut value);
+        assert_eq!(
+            value["propertyAtlas"]["path"],
+            "Image/img015.png?localBuild=A+%26+B&localRevision=r1"
+        );
+    }
+    let mut missing = json!({"propertyAtlas":{"path":""}});
+    pin_property_atlas(&mut missing);
+    assert_eq!(missing["propertyAtlas"]["path"], "");
+}
+
 impl Service {
     #[cfg(any(windows, target_os = "macos"))]
     pub fn discard_recording_uploads(&self) {
@@ -534,10 +577,9 @@ impl Service {
         }
         if path == "/api/data/summary" {
             ensure!(method == "GET", "GETが必要です");
-            return Ok(Reply::json(kbcs_data::maintenance::summary(
-                &self.root,
-                &self.region,
-            )?));
+            let mut summary = kbcs_data::maintenance::summary(&self.root, &self.region)?;
+            pin_property_atlas(&mut summary);
+            return Ok(Reply::json(summary));
         }
         if path == "/api/data/verify" {
             ensure!(
@@ -1533,7 +1575,7 @@ impl Service {
             }
             // 重い生成中は共有ロックを保持しない。別カタログの取得を妨げない。
             let database = Database::open_path(&current)?;
-            let value = if category == "profile-icons" {
+            let mut value = if category == "profile-icons" {
                 kbcs_data::view::profile_icons(&database, &self.region)?
             } else if category == "motion-choices" {
                 kbcs_data::motions::choices(&database, &self.region, &motion_kind)?
@@ -1556,6 +1598,9 @@ impl Service {
             } else {
                 kbcs_data::view::catalog(&database, &self.region)?
             };
+            if matches!(category, "units" | "enemies") {
+                pin_property_atlas(&mut value);
+            }
             let bytes = serde_json::to_vec(&value)?;
             let bytes = if gzip {
                 let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());

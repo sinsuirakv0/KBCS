@@ -292,6 +292,7 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
     let mut enemies = Vec::new();
     let mut options: Vec<Value> = Vec::new();
     let records = read(&database.connection, region)?;
+    let book = crate::picture_book::load(database)?;
     let width = crate::support::enemy_extension_start(
         crate::support::jp_1610(&metadata),
         records.iter().map(|enemy| enemy.raw.as_slice()),
@@ -335,6 +336,6 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
             .collect::<Vec<_>>()
     };
     Ok(
-        json!({"schemaVersion":1,"gameVersion":metadata.get("version"),"revision":metadata.get("revision"),"datasetId":metadata.get("dataset_id"),"buildId":metadata.get("build_id"),"imageBase":"/api/asset/","propertyAtlas":crate::view::property_atlas(database,&definitions.icons)?,"attributes":choices(&definitions.attributes),"species":choices(&definitions.species),"abilities":options,"enemies":enemies}),
+        json!({"schemaVersion":1,"region":region,"gameVersion":metadata.get("version"),"revision":metadata.get("revision"),"datasetId":metadata.get("dataset_id"),"buildId":metadata.get("build_id"),"imageBase":"/api/asset/","propertyAtlas":crate::view::property_atlas(&book,&definitions.icons)?,"pictureBookExtensions":book.extensions(),"attributes":choices(&definitions.attributes),"species":choices(&definitions.species),"abilities":options,"enemies":enemies}),
     )
 }

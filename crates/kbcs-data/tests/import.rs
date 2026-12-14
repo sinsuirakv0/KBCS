@@ -63,6 +63,16 @@ fn source(root: &Path, region: &str) -> Result<()> {
 }
 
 fn source_layout(root: &Path, region: &str, storage: Option<u32>, local: &str) -> Result<()> {
+    fixture_layout(root, region, storage, local, false)
+}
+
+fn fixture_layout(
+    root: &Path,
+    region: &str,
+    storage: Option<u32>,
+    local: &str,
+    with_book: bool,
+) -> Result<()> {
     let header = json!({"schemaVersion":1,"datasetId":"fixture","buildId":"fixture-build","sourceRegion":region,"versionCode":1,"versionName":"fixture"});
     let mut settings = vec!["0"; 63];
     for (column, value) in [
@@ -95,6 +105,9 @@ fn source_layout(root: &Path, region: &str, storage: Option<u32>, local: &str) -
         (59, "1"),
     ] {
         enemy[column] = value;
+    }
+    if with_book {
+        enemy.extend(["0", "-1", "0", "0", "57", "0"]);
     }
     let reserved = vec!["0"; 113].join(",");
     let mut unit_row = "100,3,10,8,15,140,50,75,0,320,0,0,0,8"
@@ -221,6 +234,45 @@ fn source_layout(root: &Path, region: &str, storage: Option<u32>, local: &str) -
             json!({"path":path,"size":bytes.len(),"sha256":hash(bytes),"sourceKind":"local"}),
         );
     }
+    if with_book {
+        let axis: String = (0..16).map(|i| format!("{i},0,0,0,0\n")).collect();
+        let title = |name: &str| format!("{}【{name}】,説明", "＠\n".repeat(16 + 90));
+        for (logical, bytes) in [
+            (
+                "Data/nyankoPictureBookData_Attribute.csv",
+                axis.into_bytes(),
+            ),
+            (
+                "Data/nyankoPictureBookData_EffectAbility.csv",
+                b"90,15,1,0,-1,0,1".to_vec(),
+            ),
+            (
+                "res/nyankoPictureBook2_ja.csv",
+                title("新しい味方名").into_bytes(),
+            ),
+            (
+                "res/EnemyPictureBook2_ja.csv",
+                title("新しい敵名").into_bytes(),
+            ),
+            (
+                "ImageData/img015.imgcut",
+                b"[imgcut]\n0\nimg015.png\n1\n0,0,1,1".to_vec(),
+            ),
+            (
+                "Image/img015.png",
+                include_bytes!("fixtures/pixel.png").to_vec(),
+            ),
+        ] {
+            let path = format!("{region}/Local/{local}/{logical}");
+            write(root, &path, &bytes)?;
+            files.insert(
+                logical.into(),
+                json!({
+                    "path":path, "size":bytes.len(), "sha256":hash(&bytes), "sourceKind":"local",
+                }),
+            );
+        }
+    }
     let mut inputs = json!({});
     if storage == Some(2) {
         let audio = b"fixture";
@@ -278,6 +330,51 @@ fn source_layout(root: &Path, region: &str, storage: Option<u32>, local: &str) -
 }
 
 #[test]
+fn import_uses_new_book_metadata_without_assigning_the_new_effect() -> Result<()> {
+    let temp = Fixture(std::env::temp_dir().join(format!(
+        "kbcs-book-{}-{}",
+        std::process::id(),
+        SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()
+    )));
+    let assets = temp.0.join("assets");
+    let root = temp.0.join("data");
+    fs::create_dir_all(&assets)?;
+    git(&assets, &["init", "-q"]);
+    source(&assets, "jp")?;
+    commit(&assets);
+    import::import(assets.to_str().unwrap(), &root, "jp", |_| {})?;
+    let old = Database::open(&root, "jp")?;
+    fixture_layout(&assets, "jp", None, "fixture", true)?;
+    commit(&assets);
+    import::import(assets.to_str().unwrap(), &root, "jp", |_| {})?;
+    let db = Database::open(&root, "jp")?;
+    assert!(kbcs_data::support::picture_book_extensions(&old)?.is_empty());
+    // 原本のフォルダを移動しても、変換器で保持した同一版の素材だけで表示できる。
+    fs::rename(&assets, temp.0.join("moved"))?;
+    let view = kbcs_data::enemies::catalog(&db, "jp")?;
+    let item = &view["pictureBookExtensions"][0];
+    assert_eq!(item["id"], 90);
+    assert_eq!(item["support"], "unsupported");
+    assert_eq!(item["label"], "新しい味方名");
+    assert_eq!(item["enemyLabel"], "新しい敵名");
+    assert_eq!(item["icon"], json!({"x":0,"y":0,"width":1,"height":1}));
+    let abilities = view["enemies"][0]["abilities"].as_array().unwrap();
+    let extra: Vec<_> = abilities
+        .iter()
+        .filter(|entry| entry["support"] == "unsupported")
+        .collect();
+    assert_eq!(extra.len(), 1);
+    assert_eq!(extra[0]["column"], 117);
+    assert_eq!(extra[0]["value"], 57);
+    assert_ne!(extra[0]["label"], item["enemyLabel"]);
+    assert_eq!(
+        kbcs_data::maintenance::summary(&root, "jp")?["pictureBookExtensions"][0],
+        *item
+    );
+    Ok(())
+}
+
+#[test]
 fn import_is_offline_repeatable_region_safe_and_preserves_old_db_on_failure() -> Result<()> {
     let temporary = Fixture(std::env::temp_dir().join(format!(
         "kbcs-test-{}-{}",
@@ -293,6 +390,14 @@ fn import_is_offline_repeatable_region_safe_and_preserves_old_db_on_failure() ->
     commit(&assets);
     let first = import::import(assets.to_str().unwrap(), &root, "jp", |_| {})?;
     let old = Database::open(&root, "jp")?;
+    // 図鑑CSVも画像もない旧データで、敵一覧と検索用データは引き続き利用可能。
+    let enemy_view = kbcs_data::enemies::catalog(&old, "jp")?;
+    assert_eq!(enemy_view["pictureBookExtensions"], json!([]));
+    assert_eq!(enemy_view["propertyAtlas"]["icons"], json!({}));
+    let search = kbcs_data::view::search_index(&old, "jp")?;
+    assert!(search.get("pictureBookExtensions").is_none());
+    assert_eq!(search["propertyAtlas"]["icons"], json!({}));
+
     assert_eq!(
         kbcs_data::stage_media::scene_source(&old, 1001)?["files"]["Data/bg1001.json"],
         ""

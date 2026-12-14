@@ -1,3 +1,5 @@
+import {rawTraitsHtml} from '../../../effect-support.js';
+import {pictureBookHtml} from '../../../picture-book.js';
 import {readEnemySettings,writeEnemySettings} from '/native-enemy-statistics.js';
 import {calculateEnemyStats,prepareEnemyStatistics} from '/native-enemy-statistics.js';
 import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
@@ -111,8 +113,11 @@ async function render() {
   try{await prepareEnemyStatistics([{enemy,settings},...(comparison.enabled&&peer?[{enemy:peer,settings:comparison.same?settings:comparison.settings}]:[])]);}
   catch(error){
     if(current!==revision)return;
-    if(finishLoading)settleLoading(error);
-    else element('enemy-sheet-output').textContent=error.message;
+    if(finishLoading){
+      settleLoading(error);
+      element('enemy-sheet-output').innerHTML=rawTraitsHtml(database,[enemy]);
+      element('enemy-content').hidden=false;
+    }else element('enemy-sheet-output').textContent=error.message;
     return;
   }
   if(current!==revision)return;
@@ -149,6 +154,8 @@ function initialize() {
   if(comparison.id!=null&&!database.enemies.some(item=>item.id===comparison.id))comparison={...comparison,id:null,enabled:false};
   element('enemy-title').textContent=enemy.name+' 敵詳細';document.title=enemy.name+' | KBCS';
   element('enemy-version').textContent='JP データv'+database.gameVersion;
+  element('enemy-content').querySelector('.picture-book')?.remove();
+  element('enemy-sheet-output').insertAdjacentHTML('afterend',pictureBookHtml(database,{enemy:true,includeSupported:false}));
   for(const key of ['health','attack'])element('enemy-'+key).value=settings[key];
   element('enemy-time').checked=!settings.seconds;element('enemy-same').checked=same;
   element('enemy-compare-enabled').checked=comparison.enabled;element('enemy-compare-same').checked=comparison.same;

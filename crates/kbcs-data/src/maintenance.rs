@@ -31,6 +31,8 @@ pub fn summary(root: &Path, region: &str) -> Result<Value> {
     let database = opened.ok();
     let mut counts = serde_json::Map::new();
     let mut unsupported = Vec::new();
+    let mut extensions = Vec::new();
+    let mut atlas = Value::Null;
     if let Some(db) = &database {
         let mut talents = db.connection.prepare("SELECT skill_id,count(*),count(DISTINCT unit_id) FROM talent WHERE region=? GROUP BY skill_id ORDER BY skill_id")?;
         for row in talents.query_map([region], |row| {
@@ -45,10 +47,15 @@ pub fn summary(root: &Path, region: &str) -> Result<Value> {
                 unsupported.push(json!({"domain":"talent","id":id,"records":count,"units":units}));
             }
         }
-        for entry in crate::support::picture_book_extensions(db)? {
+        let book = crate::picture_book::load(db)?;
+        if let Some(image) = &book.atlas {
+            atlas = json!({"path":"Image/img015.png","width":image.width,"height":image.height});
+        }
+        for entry in book.extensions() {
             if entry["support"] == "unsupported" {
                 unsupported.push(json!({"domain":"pictureBookAbility","id":entry["id"],"records":1,"raw":entry["raw"]}));
             }
+            extensions.push(entry.clone());
         }
         let roguelike: u32 = db.connection.query_row(
             "SELECT count(*) FROM asset_reference WHERE path GLOB 'Data/Roguelike*'",
@@ -76,7 +83,7 @@ pub fn summary(root: &Path, region: &str) -> Result<Value> {
         }
     }
     Ok(
-        json!({"storage":crate::storage::space(root),"dataDir":root,"database":store::current_path(root,region).ok(),"databaseError":database_error,"metadata":database.as_ref().and_then(|db|db.metadata().ok()),"counts":counts,"unsupportedEffects":unsupported,"schemaVersion":crate::SCHEMA_VERSION,"importerVersion":crate::IMPORTER_VERSION}),
+        json!({"storage":crate::storage::space(root),"dataDir":root,"database":store::current_path(root,region).ok(),"databaseError":database_error,"metadata":database.as_ref().and_then(|db|db.metadata().ok()),"counts":counts,"unsupportedEffects":unsupported,"pictureBookExtensions":extensions,"propertyAtlas":atlas,"imageBase":"/api/asset/","schemaVersion":crate::SCHEMA_VERSION,"importerVersion":crate::IMPORTER_VERSION}),
     )
 }
 pub fn browse(root: &Path, relative: &str) -> Result<Value> {

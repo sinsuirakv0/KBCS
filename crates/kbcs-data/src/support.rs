@@ -97,41 +97,58 @@ pub fn extension_abilities(
     row: &[Option<i64>],
     width: usize,
 ) -> impl Iterator<Item = serde_json::Value> + '_ {
-    extension_cells(row, width).map(|(column, value)| serde_json::json!({
-        "key":format!("unsupported-column-{column}"),"label":format!("未実装の特性（列 {column}）"),
+    // 診断や戦闘側は版・全行を含む厳密な条件を維持する。
+    // 表示では、別の行に新しい値があってもこの行の既知の無効組を列挙しない。
+    let first = if matches!(width, 113 | 119)
+        && row.get(width..width + 4) == Some(&INACTIVE_INTERFERENCE)
+    {
+        width + 4
+    } else {
+        width
+    };
+    extension_cells(row, first).map(|(column, value)| serde_json::json!({
+        "key":format!("unsupported-column-{column}"),"label":format!("未確認の追加データ（列 {column}）"),
         "support":Support::Unsupported,"column":column,"value":value,
     }))
+}
+
+impl crate::picture_book::PictureBook {
+    pub(crate) fn extensions(&self) -> Vec<&serde_json::Value> {
+        self.entries
+            .iter()
+            .filter(|entry| entry["id"].as_u64().is_some_and(|id| id >= 88))
+            .collect()
+    }
 }
 
 pub fn picture_book_extensions(
     database: &crate::store::Database,
 ) -> anyhow::Result<Vec<serde_json::Value>> {
-    use crate::model::{numeric_rows, required};
-    const PATH: &str = "Data/nyankoPictureBookData_EffectAbility.csv";
-    if !database.connection.query_row(
-        "SELECT EXISTS(SELECT 1 FROM asset_reference WHERE path=?1 UNION ALL SELECT 1 FROM source_file WHERE path=?1)",
-        [PATH], |row| row.get::<_, bool>(0),
-    )? { return Ok(Vec::new()); }
-    let mut extensions = Vec::new();
-    let current = jp_1610(&database.metadata()?);
-    for (_, row) in numeric_rows(&database.source(PATH)?.3)? {
-        let id = required(&row, 0)?;
-        let ability = required(&row, 1)?;
-        let talent = required(&row, 3)?;
-        required(&row, 6)?;
-        if id < 88 {
-            continue;
-        }
-        let support = if (ability == -1 && talent == crate::talents::COMBO_UNLOCK)
-            || (current && row == [89, 16, 1, 0, 417, 418, 1].map(Some))
-        {
-            Support::Supported
-        } else {
-            Support::Unsupported
-        };
-        extensions.push(serde_json::json!({"id":id,"abilityId":ability,"talentId":talent,"support":support,"raw":row}));
+    Ok(crate::picture_book::load(database)?
+        .extensions()
+        .into_iter()
+        .cloned()
+        .collect())
+}
+
+#[test]
+fn neutral_group_is_not_a_trait_or_a_global_filter() {
+    for width in [113, 119] {
+        let mut row = vec![Some(0); width];
+        row.extend(INACTIVE_INTERFERENCE);
+        row.extend([Some(-1), None, Some(9)]);
+        let cells = extension_abilities(&row, width).collect::<Vec<_>>();
+        assert_eq!(cells.len(), 2);
+        assert_eq!(cells[0]["column"], width + 4);
+        assert_eq!(cells[0]["value"], -1);
+        assert_eq!(cells[1]["column"], width + 6);
+        assert_eq!(extension_cells(&row, width).next(), Some((width + 1, -1)));
+        row[width + 3] = None;
+        assert_eq!(
+            extension_abilities(&row, width).next().unwrap()["column"],
+            width + 1
+        );
     }
-    Ok(extensions)
 }
 
 #[test]

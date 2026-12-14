@@ -420,6 +420,11 @@ fn build(
         "res/SkillDescriptions.csv",
         "Image/img015.png",
         "ImageData/img015.imgcut",
+        // 表示用。採用版に収録された原本だけを、図鑑名と切り出し表を含めて保持する。
+        "Data/nyankoPictureBookData_EffectAbility.csv",
+        "Data/nyankoPictureBookData_Attribute.csv",
+        "res/nyankoPictureBook2_ja.csv",
+        "res/EnemyPictureBook2_ja.csv",
     ] {
         if dataset.files.contains_key(path) {
             read_asset(source, dataset, connection, path)?;

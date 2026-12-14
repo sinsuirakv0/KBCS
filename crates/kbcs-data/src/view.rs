@@ -305,7 +305,8 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
             }
         }
     }
-    let atlas = property_atlas(database, &BTreeMap::new())?;
+    let book = crate::picture_book::load(database)?;
+    let atlas = property_atlas(&book, &BTreeMap::new())?;
     let targets: Vec<_> = [
         ("red", "赤い敵"),
         ("floating", "浮いてる敵"),
@@ -321,70 +322,117 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
     .iter()
     .map(|(key, label)| json!({"key":key,"label":label}))
     .collect();
-    let mut value = json!({"schemaVersion":9,"gameVersion":metadata.get("version"),"calculationVersion":crate::compatibility::calculation_version(database)?,"revision":metadata.get("revision"),"datasetId":metadata.get("dataset_id"),"buildId":metadata.get("build_id"),"imageBase":"/api/asset/","propertyAtlas":atlas,"targets":targets,"abilities":abilities.into_values().collect::<Vec<_>>(),"growth":growth,"units":units,"native":{"talents":true}});
+    let mut value = json!({"schemaVersion":9,"region":region,"gameVersion":metadata.get("version"),"calculationVersion":crate::compatibility::calculation_version(database)?,"revision":metadata.get("revision"),"datasetId":metadata.get("dataset_id"),"buildId":metadata.get("build_id"),"imageBase":"/api/asset/","propertyAtlas":atlas,"targets":targets,"abilities":abilities.into_values().collect::<Vec<_>>(),"growth":growth,"units":units,"native":{"talents":true}});
     if !search {
         value["combos"] = json!(combos);
         value["comboEffects"] = json!(crate::combos::effects(&database.connection, region)?);
-        value["pictureBookExtensions"] = json!(crate::support::picture_book_extensions(database)?);
+        value["pictureBookExtensions"] = json!(book.extensions());
     }
     Ok(value)
 }
 
 pub(crate) fn property_atlas(
-    database: &Database,
+    book: &crate::picture_book::PictureBook,
     extra: &BTreeMap<String, usize>,
 ) -> Result<Value> {
-    let (_, _, _, png) = database.source("Image/img015.png")?;
-    anyhow::ensure!(
-        png.len() >= 24 && png.starts_with(b"\x89PNG\r\n\x1a\n") && &png[12..16] == b"IHDR",
-        "特性アトラスのPNG形式が不正です"
-    );
-    let width = u32::from_be_bytes(png[16..20].try_into()?);
-    let height = u32::from_be_bytes(png[20..24].try_into()?);
-    let mut icons: Value = serde_json::from_str(include_str!("../resources/property-icons.json"))?;
-    for (key, index) in extra {
-        icons[key] = json!(index);
+    let Some(atlas) = book.atlas.as_ref() else {
+        // 画像・切り出し表は任意。名前と数値の表示は残す。
+        return Ok(json!({"path":"","width":0,"height":0,"icons":{}}));
+    };
+    let mut icons: BTreeMap<String, usize> =
+        serde_json::from_str(include_str!("../resources/property-icons.json"))?;
+    icons.extend(extra.clone());
+    // 旧版に索引が無い場合は従来の対応を保持。現行の索引があれば、同じ
+    // 安定IDに対する切り出し番号の変更・廃止を優先する。敵の種族は別表。
+    let keys: BTreeMap<u64, String> =
+        serde_json::from_str(include_str!("../resources/picture-book-keys.json"))?;
+    if !book.entries.is_empty() {
+        let rows: BTreeMap<_, _> = book
+            .entries
+            .iter()
+            .filter_map(|row| Some((row["id"].as_u64()?, row)))
+            .collect();
+        for (id, key) in keys {
+            // 味方の特効と敵の種族は同名キーでも異なる。
+            if !icons.contains_key(&key)
+                || (extra.contains_key(&key)
+                    && matches!(key.as_str(), "colossus" | "behemoth" | "sage"))
+            {
+                continue;
+            }
+            // 重複・廃止・範囲外では、別の絵になり得る旧番号を使わない。
+            if let Some(cut) = rows
+                .get(&id)
+                .and_then(|row| row["iconCut"].as_u64())
+                .and_then(|cut| usize::try_from(cut).ok())
+            {
+                icons.insert(key, cut);
+            } else {
+                icons.remove(&key);
+            }
+        }
     }
-    let (_, _, _, bytes) = database.source("ImageData/img015.imgcut")?;
-    let text = std::str::from_utf8(&bytes)?.trim_start_matches('\u{feff}');
-    let rows: Vec<_> = text
-        .lines()
-        .skip(4)
-        .map(|line| line.split(',').collect::<Vec<_>>())
-        .collect();
     let mut rectangles = BTreeMap::new();
-    for (key, index) in icons.as_object().into_iter().flatten() {
-        if let Some(row) = index.as_u64().and_then(|i| rows.get(i as usize)) {
-            let rect = row
-                .iter()
-                .take(4)
-                .map(|v| v.trim().parse::<u32>())
-                .collect::<std::result::Result<Vec<_>, _>>()?;
-            rectangles.insert(key.clone(), rect);
+    for (key, cut) in icons {
+        if let Some(Some(rect)) = atlas.rects.get(cut) {
+            rectangles.insert(key, *rect);
         }
     }
     for (index, name) in ["基本", "EX", "レア", "激レア", "超激レア", "伝説レア"]
         .iter()
         .enumerate()
     {
-        let expected = format!("キャラ詳細画面 {name} 文字");
-        if let Some(row) = rows.iter().find(|row| {
-            row.get(4).is_some_and(|name| {
-                crate::model::normalize_query(name)
-                    .split_whitespace()
-                    .collect::<Vec<_>>()
-                    .join(" ")
-                    == crate::model::normalize_query(&expected)
-            })
-        }) {
-            rectangles.insert(
-                format!("rarity-{index}"),
-                row.iter()
-                    .take(4)
-                    .map(|v| v.trim().parse::<u32>())
-                    .collect::<std::result::Result<Vec<_>, _>>()?,
-            );
+        let expected = crate::model::normalize_query(&format!("キャラ詳細画面 {name} 文字"));
+        if let Some(i) = atlas.labels.iter().position(|label| {
+            crate::model::normalize_query(label)
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join(" ")
+                == expected
+        }) && let Some(Some(rect)) = atlas.rects.get(i)
+        {
+            rectangles.insert(format!("rarity-{index}"), *rect);
         }
     }
-    Ok(json!({"path":"Image/img015.png","width":width,"height":height,"icons":rectangles}))
+    Ok(
+        json!({"path":"Image/img015.png","width":atlas.width,"height":atlas.height,"icons":rectangles}),
+    )
+}
+
+#[test]
+fn atlas_tracks_stable_ids_without_reusing_invalid_cuts() -> Result<()> {
+    use crate::picture_book::{Atlas, PictureBook};
+    let empty = property_atlas(&PictureBook::default(), &BTreeMap::new())?;
+    assert_eq!(empty["icons"], json!({}));
+    let mut book = PictureBook {
+        entries: vec![],
+        atlas: Some(Atlas {
+            width: 500,
+            height: 32,
+            rects: (0..=419).map(|x| Some([x, 0, 1, 1])).collect(),
+            labels: Vec::new(),
+        }),
+    };
+    let old = property_atlas(&book, &BTreeMap::new())?;
+    assert_eq!(old["icons"]["slow"], json!([198, 0, 1, 1]));
+    book.entries = vec![
+        json!({"id":3,"abilityId":87,"iconCut":419}),
+        json!({"id":2,"iconCut":null}),
+        json!({"id":30,"iconCut":116}),
+        json!({"id":42,"iconCut":109}),
+        json!({"id":84,"iconCut":391}),
+        json!({"id":67,"iconCut":297}),
+        json!({"id":90,"iconCut":207}),
+    ];
+    let unit = property_atlas(&book, &BTreeMap::new())?;
+    let enemy = property_atlas(&book, &BTreeMap::from([("colossus".into(), 324)]))?;
+    assert_eq!(unit["icons"]["slow"], json!([419, 0, 1, 1]));
+    assert!(unit["icons"]["stop"].is_null());
+    assert!(unit["icons"]["knockback"].is_null());
+    assert_eq!(unit["icons"]["curse-immune"][0], 116);
+    assert_eq!(unit["icons"]["curse-resist"][0], 109);
+    assert_eq!(unit["icons"]["delay-immune"][0], 391);
+    assert_eq!(unit["icons"]["colossus"][0], 297);
+    assert_eq!(enemy["icons"]["colossus"][0], 324);
+    Ok(())
 }

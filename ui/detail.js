@@ -1,4 +1,5 @@
-import {battlePrecisionReasons,isUnsupported,partialCalculation,talentMaximum,unsupportedTalentHtml} from './effect-support.js';
+import {pictureBookHtml,isUnknownColumn} from './picture-book.js';
+import {rawTraitsHtml,battlePrecisionReasons,isUnsupported,partialCalculation,talentMaximum,unsupportedTalentHtml} from './effect-support.js';
 import {unitSheetHtml,unitInformationRow as information,unitStatHelp} from './src/features/units/sheet.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {readUnitSettings,unitDetailUrl} from './src/shared/game/unit-stats.js';
@@ -71,7 +72,9 @@ function sheet(form){
 }
 
 function renderSheets(){
-  const host=element('unit-form-sheets'),first=host.firstElementChild;
+  const host=element('unit-form-sheets');
+  host.querySelector('[data-raw-traits]')?.remove();
+  const first=host.firstElementChild;
   const markup=document.createElement('template');
   markup.innerHTML=unit.forms.slice().reverse().map(sheet).join('');
   if(first){
@@ -110,7 +113,7 @@ const talentIcons={25:'talent-cost',26:'talent-respawn',27:'talent-speed',28:'ta
 
 function talentFields(){
   element('unit-calc-talents').innerHTML=unit.talents.map(talent=>{
-    if(isUnsupported(talent))return unsupportedTalentHtml(talent);
+    if(isUnsupported(talent))return unsupportedTalentHtml(talent,database);
     const {key,fields}=talent.effect;
     const iconKey=talentIcons[talent.id]??(fields?.includes('resistance')?key.replace(/-immune$/,'-resist'):key);
     const icon=database.propertyAtlas.icons[iconKey]?propertyIconHtml(database,iconKey,talent.name,18,false):'';
@@ -162,17 +165,22 @@ async function render(){
     const partial=prepared.forms.some(form=>form.partial)||unit.forms.some(form=>form.abilities.some(isUnsupported))||element('detail-apply-talents').checked&&unit.talents.some(isUnsupported);
     element('unit-detail-status').hidden=!partial;
     if(partial){
-      const reasons=battlePrecisionReasons(prepared.forms.flatMap(form=>form.issues),{
+      const pending=unit.forms.flatMap(form=>form.abilities.filter(isUnsupported));
+      const columns=new Set(pending.filter(isUnknownColumn).map(item=>item.column));
+      // 戦闘の精度診断は保ったまま、図鑑で無効組として除いた列を特性扱いしない。
+      const issues=prepared.forms.flatMap(form=>form.issues).filter(issue=>issue.domain!=='unitColumn'||columns.has(issue.id));
+      const reasons=battlePrecisionReasons(issues,{
         dataVersion:database.gameVersion,calculationVersion:database.calculationVersion,combos:database.combos,
       });
-      const effects=unit.forms.flatMap(form=>form.abilities.filter(isUnsupported).map(ability=>ability.label));
+      const effects=pending.filter(item=>!isUnknownColumn(item)).map(item=>item.label);
       if(element('detail-apply-talents').checked)effects.push(...unit.talents.filter(isUnsupported).map(talent=>talent.name));
-      if(effects.length)reasons.push('未実装の効果：'+[...new Set(effects)].join('、'));
+      if(effects.length)reasons.push('未確認のため計算対象外：'+[...new Set(effects)].join('、'));
       element('unit-detail-status').textContent=[...new Set(reasons)].filter(Boolean).join('。')||partialCalculation;
     }
   } catch(error) {
     if(version!==renderVersion)return;
     finishInitialLoading();
+    if(!prepared)element('unit-form-sheets').innerHTML=rawTraitsHtml(database,unit.forms.slice().reverse(),unit.talents);
     element('unit-detail-content').hidden=false;
     element('unit-detail-status').hidden=false;element('unit-detail-status').textContent=error.message;return;
   }
@@ -217,6 +225,7 @@ const finishInitialLoading=mountSheetSkeleton(element('unit-detail-content'),[
 ]);
 try{
   database=await loadUnitDatabase();unit=database.units.find(unit=>unit.id===Number(params.get('id')||0));if(!unit)throw Error('キャラが見つかりません');
+  element('unit-form-sheets').insertAdjacentHTML('afterend',pictureBookHtml(database,{includeSupported:false}));
   gachaPanel=createUnitGachaPanel(database,unit);
   const selected=unit.forms.find(form=>form.code===params.get('form'))||unit.forms.at(-1);
   actionPreview=deferActionPreview(element('unit-action-panel'),()=>{
