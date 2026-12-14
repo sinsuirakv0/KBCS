@@ -75,7 +75,11 @@ function drawStageCommands(active,commands,textureFor,projectPoint,clip=false){
     if(batch.length>=16000)flush();
     const tint=command.texture>=0&&command.colors[3]===1?Array.from(command.colors.slice(0,3),v=>v/255):null;
     const alpha=command.texture>=0&&command.colors[4]===1?motionAlpha(command.opacity):null;
-    batch.push({image:texture,tint,tintKey:tint?.join(),blendMode:command.blend,opacity:alpha?.opacity??command.opacity,rgbOpacity:alpha?.rgbOpacity,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
+    // 地・空タイルのみ、線形補間で隣の分割や透明な余白を拾わないよう
+    // Fragmentで最外テクセルの中心へ制限する。UV自体を縮めると画像全体がずれる。
+    const uvBounds=command.layer===0&&command.texture===0&&w>0&&h>0
+      ?[(x+.5)/width,(y+.5)/height,(x+w-.5)/width,(y+h-.5)/height]:undefined;
+    batch.push({image:texture,uvBounds,tint,tintKey:tint?.join(),blendMode:command.blend,opacity:alpha?.opacity??command.opacity,rgbOpacity:alpha?.rgbOpacity,positions,uvs:[x/width,y/height,x/width,(y+h)/height,(x+w)/width,(y+h)/height,(x+w)/width,y/height]});
   }
   flush();
 }
