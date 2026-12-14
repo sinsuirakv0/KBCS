@@ -155,6 +155,9 @@
 /* 記録の読込・確認と出撃操作を同じ流れに保つ。 */
 #battle-plan-setup { margin-top: var(--space-2); container: battle-setup / inline-size; }
 #battle-plan-setup .data-sheet-label { width: 6.5em; }
+#battle-plan-setup .battle-plan-orders col:first-child { width: min(6.5em, 24cqi); }
+#battle-plan-setup .battle-plan-orders col:nth-child(2) { width: min(5em, 20cqi); }
+#battle-plan-setup .battle-plan-orders col:nth-child(3) { width: min(4em, 16cqi); }
 @container battle-setup (max-width: 180px) {
   #battle-plan-setup .data-sheet-label { width: 38%; }
 }

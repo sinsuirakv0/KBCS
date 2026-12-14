@@ -50,7 +50,8 @@ function showPlan(preview, plan, filename, snapshot, cheatOptions) {
       <colgroup><col class="data-sheet-label"><col></colgroup><tbody></tbody>
     </table>
     <div class="table-actions"><label>命令の表示範囲<select aria-label="出撃命令の表示範囲"></select></label></div>
-    <table class="data-sheet" aria-label="出撃命令">
+    <table class="data-sheet battle-plan-orders" aria-label="出撃命令">
+      <colgroup><col><col><col><col></colgroup>
       <thead><tr><th scope="col">論理F</th><th scope="col">編成枠</th><th scope="col">slot</th><th scope="col">キャラ／操作</th></tr></thead>
       <tbody></tbody>
     </table>

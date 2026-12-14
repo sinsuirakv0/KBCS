@@ -25,8 +25,11 @@ export function initializeWorkspace(){
   const forgery=forgeryPages.includes(page);
   const studio=studioPages.includes(page)||forgery;
   const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
+  // 出撃準備も表示倍率適用後の幅で判定し、両パネルで命令表を潰さない。
+  const useDrawers=studio||page==='stage-sortie';
+  const reserveCenter=centeredDetail||useDrawers;
   shell.classList.add('workspace');
-  const compactLayout=()=>innerWidth<800||(centeredDetail&&shell.clientWidth<780)||(studio&&shell.clientWidth<900);
+  const compactLayout=()=>innerWidth<800||(reserveCenter&&shell.clientWidth<(studio?900:780));
   const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
   const titles={'forgery':'偽造','nyanko-club-forgery':'にゃんこクラブ偽造','character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','studio-guide':'素材ガイド','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
   const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'KBCS';
@@ -34,8 +37,8 @@ export function initializeWorkspace(){
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
   const boundedWidth=(value,fallback)=>Math.max(200,Math.min(440,Number(value)||fallback));
   const state={left:saved.left!==false,right:saved.right!==false,leftWidth:boundedWidth(saved.leftWidth,272),rightWidth:boundedWidth(saved.rightWidth,236)};
-  if(!studio&&compactLayout()&&state.left&&state.right)state.right=false;
-  // 作成画面の一時ドロワーは、左右の保存幅・通常表示の開閉設定を変えない。
+  if(!useDrawers&&compactLayout()&&state.left&&state.right)state.right=false;
+  // 一時ドロワーは、左右の保存幅・通常表示の開閉設定を変えない。
   let drawer=null,returnTarget;
   const store=()=>{try{localStorage.setItem('kbcs:workspace',JSON.stringify(state));}catch{}};
   const body=create('div','workspace-body');body.id='workspace-body';
@@ -69,7 +72,7 @@ export function initializeWorkspace(){
     controls.append(button);
     button.addEventListener('click',()=>{
       if(side==='bottom')bottom.open=!bottom.open;
-      else if(studio&&compactLayout()){
+      else if(useDrawers&&compactLayout()){
         drawer=drawer===side?null:side;
         if(drawer&&!body.querySelector('.workspace-panel:focus-within'))returnTarget=document.activeElement;
         apply();
@@ -79,7 +82,7 @@ export function initializeWorkspace(){
       }else{
         state[side]=!state[side];
         if(compactLayout()&&state[side])state[side==='left'?'right':'left']=false;
-        if(studio&&!state[side])button.focus();
+        if(useDrawers&&!state[side])button.focus();
         store();
       }
       apply();
@@ -115,6 +118,11 @@ export function initializeWorkspace(){
       links.append(link);
     }
     left.content.append(links);
+    right.content.addEventListener('click',event=>{
+      if(drawer&&event.target.closest('#studio-guide-outline a[href^="#"]')){drawer=null;apply();}
+    });
+  }
+  if(useDrawers){
     // 入力欄を覆ったままにしない。ダイアログ内のEscはそのダイアログが扱う。
     body.addEventListener('keydown',event=>{
       if(!drawer||event.defaultPrevented||event.isComposing||event.key!=='Escape'||event.target.closest('dialog'))return;
@@ -126,10 +134,8 @@ export function initializeWorkspace(){
     };
     document.addEventListener('focusin',leavePanel);
     document.addEventListener('pointerdown',leavePanel);
-    right.content.addEventListener('click',event=>{
-      if(drawer&&event.target.closest('#studio-guide-outline a[href^="#"]')){drawer=null;apply();}
-    });
-  }else if(page==='settings'){
+  }
+  if(page==='settings'){
     left.panel.querySelector('h2').textContent='設定';move('#settings-navigation',left.content);
     right.panel.querySelector('h2').textContent='状態';move('#settings-context',right.content);
   }else if(page==='unit-search'){
@@ -230,10 +236,10 @@ export function initializeWorkspace(){
     const compact=compactLayout();
     if(!compact)drawer=null;
     body.classList.toggle('workspace-compact',compact);
-    const maximum=!compact&&(centeredDetail||studio)?detailPanelLimit():440;
+    const maximum=!compact&&reserveCenter?detailPanelLimit():440;
     for(const [side,panel] of [['left',left.panel],['right',right.panel]]){
-      const shown=available[side]&&(studio&&compact?drawer===side:state[side]);
-      if(studio&&!shown&&panel.contains(document.activeElement))controls.querySelector('[data-workspace-toggle="'+side+'"]').focus();
+      const shown=available[side]&&(useDrawers&&compact?drawer===side:state[side]);
+      if(useDrawers&&!shown&&panel.contains(document.activeElement))controls.querySelector('[data-workspace-toggle="'+side+'"]').focus();
       panel.hidden=!shown;
       edges[side].hidden=shown||!available[side];
       const width=Math.min(state[side+'Width'],maximum);
@@ -251,10 +257,10 @@ export function initializeWorkspace(){
   for(const separator of separators){
     const side=separator.classList.contains('workspace-separator-left')?'left':'right';
     const panel=side==='left'?left.panel:right.panel;
-    const displayedWidth=()=>centeredDetail||studio?panel.offsetWidth:state[side+'Width'];
+    const displayedWidth=()=>reserveCenter?panel.offsetWidth:state[side+'Width'];
     const resize=width=>{
       const other=side==='left'?'right':'left';
-      const maximum=centeredDetail||studio?detailPanelLimit():body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
+      const maximum=reserveCenter?detailPanelLimit():body.clientWidth-(state[other]&&available[other]?state[other+'Width']+5:0)-330;
       state[side+'Width']=Math.round(Math.max(200,Math.min(440,maximum,width)));apply();
     };
     separator.addEventListener('pointerdown',event=>{
