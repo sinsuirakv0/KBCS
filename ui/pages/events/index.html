@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="dark light"><title>イベントスケジュール | KBCS</title><link rel="icon" href="/images/kbc-logo.png"><link rel="stylesheet" href="/src/shared/ui/site.css"><link rel="stylesheet" href="/src/features/units/style.css"><link rel="stylesheet" href="/native.css"><script type="module" src="/src/app/main.js"></script>
+<link rel="stylesheet" href="/src/features/events/style.css"><script type="module" src="/src/features/events/main.js"></script></head>
+<body class="units-page" data-page="events"><div class="site-shell"><a class="skip-link" href="#main">本文へ移動</a><header class="site-header"><a class="brand" href="/" aria-label="KBCS ホーム"><img src="/images/kbc-logo.png" alt="" width="28" height="28"><span>KBCS</span></a><nav class="site-nav" aria-label="サイト"><a href="/">ホーム</a><a href="/pages/unit-search/">キャラ検索</a><a href="/pages/tunit-search/">敵検索</a><a href="/pages/stage-search/">ステージ</a></nav><div class="theme-switcher" role="group" aria-label="表示テーマ"><button type="button" class="theme-button" data-theme-value="original" aria-label="濃紺" title="濃紺"><span class="theme-dot theme-dot-original" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="dark" aria-label="ダーク" title="ダーク"><span class="theme-dot theme-dot-dark" aria-hidden="true"></span></button><button type="button" class="theme-button" data-theme-value="light" aria-label="ライト" title="ライト"><span class="theme-dot theme-dot-light" aria-hidden="true"></span></button></div><button type="button" class="site-settings-trigger" data-site-settings>設定</button></header>
+<main id="main" class="page-main">
+<div class="event-frame">
+<h1 class="visually-hidden">イベントスケジュール</h1>
+<nav id="event-navigation" class="workspace-outline" aria-label="イベント関連">
+  <a href="/pages/events/" data-event-back>イベント一覧</a>
+  <a href="/pages/stage-search/?active=1">開催中のステージ</a>
+  <a href="/pages/gacha/?active=1">開催中のガチャ</a>
+</nav>
+<div class="db-toolbar event-heading">
+  <span class="db-meta">JP・日本時間（JST）</span>
+  <span id="event-fetch-status" role="status">日程を取得しています…</span>
+  <button id="event-refresh" type="button">再取得</button>
+</div>
+<section id="event-list" aria-label="イベント一覧">
+  <form id="event-filters" class="db-toolbar event-filters" role="search" aria-label="イベントの絞り込み">
+    <label>種別 <select id="event-kind" name="kind"><option value="">すべて</option><option value="gacha">ガチャ（gatya）</option><option value="stage">ステージ等（sale）</option><option value="item">アイテム（item）</option><option value="mission">ミッション（mission）</option></select></label>
+    <label class="event-search">検索 <input id="event-search" name="q" type="search" maxlength="100" placeholder="イベント名・ID" autocomplete="off"></label>
+    <button id="event-reset" type="button">クリア</button>
+  </form>
+  <nav id="event-phases" class="table-actions event-phases" aria-label="開催状況で絞り込み">
+    <button type="button" data-event-phase="all" aria-pressed="true">すべて</button>
+    <button type="button" data-event-phase="active" aria-pressed="false">開催中</button>
+    <button type="button" data-event-phase="scheduled" aria-pressed="false">予定</button>
+    <button type="button" data-event-phase="pending" aria-pressed="false">時間外・未確認</button>
+    <button type="button" data-event-phase="ended" aria-pressed="false">終了</button>
+  </nav>
+  <p id="event-result" class="db-meta" aria-live="polite"></p>
+  <p id="event-empty">日程を取得しています…</p>
+  <table id="event-table" class="data-sheet event-table" hidden>
+    <caption class="visually-hidden">イベントの期間と開催状況</caption>
+    <colgroup><col class="event-name-column"><col class="event-state-column"><col class="event-period-column"></colgroup>
+    <thead><tr><th scope="col">イベント</th><th scope="col">開催状況</th><th scope="col">期間（JST）</th></tr></thead>
+    <tbody id="event-rows"></tbody>
+  </table>
+  <nav id="event-pages" class="table-actions event-pages" aria-label="一覧のページ移動" hidden>
+    <button id="event-prev" type="button">前の50件</button><span id="event-position" class="db-meta"></span><button id="event-next" type="button">次の50件</button>
+  </nav>
+</section>
+<section id="event-detail" aria-labelledby="event-title" hidden>
+  <div class="db-toolbar"><a href="/pages/events/" data-event-back>← イベント一覧へ</a></div>
+  <h2 id="event-title" class="table-title" tabindex="-1">イベント詳細</h2>
+  <div id="event-detail-content"></div>
+  <details class="table-section"><summary>取得情報</summary><div id="event-detail-provenance" class="table-section-body db-meta"></div></details>
+</section>
+</div>
+</main></div></body></html>

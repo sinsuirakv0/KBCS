@@ -78,6 +78,7 @@ export function selectStageRows(database,enemyDatabase,state){
   const rows=[];
   for(const stage of database.stages){
     const map=maps.get(stage.map);
+    if(state.activeStage&&!state.activeStage(map,stage))continue;
     if(selectedSeries.length&&!selectedSeries.includes(map.series))continue;
     if(state.crown>map.stars.length)continue;
     if(state.stageNumber&&stage.index+1!==Number(state.stageNumber))continue;

@@ -3,6 +3,7 @@ pub mod combos;
 pub mod compatibility;
 pub mod effects;
 pub mod enemies;
+pub mod event_schedule;
 pub mod equipment;
 pub mod formations;
 pub mod gacha;

@@ -1,5 +1,6 @@
 import {readPageParams,writePageParams} from "/native-state.js";
 import {loadStageSearchIndex} from '/search-index.js';
+import {eventFilterMessage,isOngoingStage,knownStageEventKeys,markMissingEventTargets,observeEventAvailability} from '../../../event-availability.js';
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {enemyImageHtml} from '../../shared/game/enemy-view.js';
 import {escapeHtml,formatNumber,iconChoiceHtml,bindIconHints} from '../../shared/game/database-view.js';
@@ -9,14 +10,16 @@ import {initializeRewardPicker} from './rewards.js';
 import {createPagination} from '../../shared/browser/pagination.js';
 import {queryTerms,stageGimmicks,stageRanges,selectStageMaps,selectStageRows,stageSearchUrl,selectStageSeries} from './model.js';
 
+const routeParams=new URLSearchParams(location.search),explicitActive=routeParams.get('active')==='1';
 const element=id=>document.getElementById(id),params=readPageParams("stage-search"),defaults=readGameSettings();
 const selectionMode=params.get('play')==='1';
+element('stage-event-filters').hidden=selectionMode;
 const reloaded=performance.getEntriesByType('navigation')[0]?.type==='reload';
 if(selectionMode){document.title='既存ステージを選択 | KBCS';const tab=document.querySelector('.workspace-tab');if(tab)tab.textContent='既存ステージを選択';}
 const textFilters=['query','enemy','reward','background','music','listing'];
 const choiceFilters=['series','attributes','gimmicks'];
 const attributeScopes=[['stage-exclude-attributes','excludeAttributes'],['stage-attributes-only','attributesOnly']];
-let byStage=params.get('view')==='stage';
+let byStage=(explicitActive?routeParams:params).get('view')==='stage';
 const savedSort=params.get('sort');
 const initialSort=savedSort==='map'?'mapName':savedSort==='name'?(byStage?'stageName':'mapName'):savedSort;
 function readFilters(values=new URLSearchParams()){
@@ -28,15 +31,22 @@ function readFilters(values=new URLSearchParams()){
     enemyMode:values.get('enemyMode')==='any'?'any':'all',attributeMode:values.get('attributeMode')==='all'?'all':'any',
     excludeEnemies:values.get('excludeEnemies')==='true',excludeAttributes,
     attributesOnly:!excludeAttributes&&values.get('attributesOnly')==='true',
+    activeOnly:!selectionMode&&values.get('active')==='1',
     ranges:Object.fromEntries(stageRanges.map(([key])=>[key,[values.get(key+'Min')||'',values.get(key+'Max')||'']])),
   };
 }
 const state={
-  ...readFilters(reloaded?undefined:params),
+  ...readFilters(explicitActive?routeParams:reloaded?undefined:params),
   sort:['id','mapName','stageName','count',...stageRanges.map(([key])=>key)].includes(initialSort)?initialSort:'id',
   direction:params.get('direction')==='desc'?'desc':'asc',
 };
-let database,enemyDatabase,refreshRewardSelection,rows=[],page=reloaded?1:Math.max(1,Math.trunc(Number(params.get('page')))||1);
+let database,enemyDatabase,refreshRewardSelection,rows=[],page=reloaded||explicitActive?1:Math.max(1,Math.trunc(Number(params.get('page')))||1);
+let availability={status:'idle'},knownScheduleKeys;
+const observeActive=observeEventAvailability(view=>{
+  if(view.status==='ready'&&database)knownScheduleKeys??=knownStageEventKeys(database);
+  availability=knownScheduleKeys?markMissingEventTargets(view,'stage',knownScheduleKeys):view;
+  if(database&&state.activeOnly){rows=filterRows();render();}
+},{category:'stage'});
 const pagination=[element('stage-pagination-top'),element('stage-pagination')].map(root=>createPagination(root,value=>{page=value;render();saveState();}));
 const labels=new Map(stageGimmicks),commonColumns=[['enemies','出現する敵'],['energy','統率力'],['difficulty','難易度'],['flags','ギミック']];
 const formatRange=(value,format)=>{
@@ -54,6 +64,7 @@ function saveState(){
   if(page>1)query.set('page',page);query.set('size',element('stage-page-size').value);query.set('showEnemies',String(element('stage-show-enemies').checked));
   if(byStage)query.set('view','stage');
   if(state.crown)query.set('crown',state.crown);
+  if(state.activeOnly)query.set('active','1');
   writePageParams("stage-search",query);
 }
 function stageNamesHtml(stages,stageUrl){
@@ -80,7 +91,13 @@ function render(){
   for(const item of pagination)item.update(page,pages);
   const mapCount=byStage?new Set(rows.map(entry=>entry.map.key)).size:rows.length;
   const stageCount=byStage?rows.length:rows.reduce((count,entry)=>count+entry.stages.length,0);
-  element('stage-count').textContent=mapCount.toLocaleString('ja-JP')+'マップ / '+stageCount.toLocaleString('ja-JP')+'ステージ';element('stage-empty').hidden=!!rows.length;
+  const pending=state.activeOnly&&availability.status!=='ready',status=element('stage-active-status');
+  status.textContent=state.activeOnly?eventFilterMessage(availability,'stage'):'';
+  status.hidden=!status.textContent;
+  element('stage-count').textContent=pending?'':mapCount.toLocaleString('ja-JP')+'マップ / '+stageCount.toLocaleString('ja-JP')+'ステージ';
+  const empty=element('stage-empty');
+  empty.hidden=pending||!!rows.length;
+  empty.textContent=state.activeOnly?'一致する開催中のステージはありません。':'一致するステージがありません。';
   const showEnemies=element('stage-show-enemies').checked;
   const stageUrl=stage=>stageSearchUrl(stage.map,stage,state.crown,selectionMode);
   renderHeading();
@@ -106,6 +123,7 @@ function updateFilterCounts(){
 }
 function readControls(){
   state.crown=Number(element('stage-crown-filter').value);
+  state.activeOnly=!selectionMode&&element('stage-active-only').checked;
   state.stageNumber=element('stage-number').validity.valid?element('stage-number').value:'';
   for(const key of textFilters)state[key]=element('stage-'+key).value;
   for(const key of choiceFilters)state[key]=[...element('stage-'+key).querySelectorAll('input:checked')].map(input=>input.value);
@@ -115,10 +133,17 @@ function readControls(){
   for(const [key]of stageRanges)state.ranges[key]=['min','max'].map(suffix=>element('stage-'+key+'-'+suffix).value);
   updateFilterCounts();
 }
-function filterRows(){return (byStage?selectStageRows:selectStageMaps)(database,enemyDatabase,state);}
-function update(commit=true){readControls();page=1;rows=filterRows();render();if(commit)saveState();}
+function filterRows(){
+  if(state.activeOnly&&availability.status!=='ready')return [];
+  const activeStage=state.activeOnly?(map,stage)=>isOngoingStage(availability.keys,map,stage):null;
+  return (byStage?selectStageRows:selectStageMaps)(database,enemyDatabase,{...state,activeStage});
+}
+function update(commit=true){
+  readControls();observeActive(state.activeOnly);page=1;rows=filterRows();render();if(commit)saveState();
+}
 function writeControls(){
   element('stage-crown-filter').value=state.crown;
+  element('stage-active-only').checked=state.activeOnly;
   element('stage-number').value=state.stageNumber;
   for(const key of textFilters)element('stage-'+key).value=state[key];
   for(const key of choiceFilters)for(const input of element('stage-'+key).querySelectorAll('input'))input.checked=state[key].includes(input.value);
@@ -143,7 +168,7 @@ function initialize(){
   bindIconHints(element('stage-filters'),element('stage-icon-hint'));
   element('stage-version').textContent='JP データv'+database.gameVersion;element('stage-status').hidden=true;element('stage-filters').inert=false;element('stage-results').inert=false;
   if(byStage&&state.sort==='count')state.sort='id';
-  readControls();rows=filterRows();render();saveState();
+  readControls();observeActive(state.activeOnly);rows=filterRows();render();saveState();
 }
 initializeGameSettings(element('stage-version').parentElement,()=>defaults,values=>{Object.assign(defaults,values);element('stage-page-size').value=values.pageSize;if(database){page=1;render();saveState();}});
 element('stage-page-size').value=[25,50,100].includes(Number(params.get('size')))?params.get('size'):defaults.pageSize;
@@ -187,6 +212,6 @@ element('stage-table').addEventListener('click',event=>{
   table.parentElement.scrollTop=0;
   table.querySelector('[data-sort="'+sort+'"]')?.focus({preventScroll:true});
 });
-async function load(){element('stage-retry').hidden=true;try{[database,enemyDatabase]=await Promise.all([loadStageSearchIndex(),loadEnemyDatabase()]);initialize();}catch(error){element('stage-status').textContent=error.message;element('stage-status').hidden=false;element('stage-retry').hidden=false;}}
+async function load(){element('stage-retry').hidden=true;try{[database,enemyDatabase]=await Promise.all([loadStageSearchIndex(),loadEnemyDatabase()]);knownScheduleKeys=undefined;initialize();}catch(error){element('stage-status').textContent=error.message;element('stage-status').hidden=false;element('stage-retry').hidden=false;}}
 renderHeading();
 element('stage-retry').addEventListener('click',load);load();

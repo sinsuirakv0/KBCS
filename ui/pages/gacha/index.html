@@ -19,6 +19,8 @@
         <label>分類 <select id="gacha-category"><option value="">指定なし</option></select></label>
       </div>
       <input type="search" id="gacha-query" aria-label="ガチャ名・ID・キャラ名で検索" placeholder="ガチャ名・ID・キャラ名で検索">
+      <div class="db-toolbar"><label><input id="gacha-active-only" type="checkbox">開催中のみ</label><a href="/pages/events/">イベント日程</a></div>
+      <p id="gacha-active-status" class="db-meta" role="status" hidden></p>
       <p id="gacha-count" class="db-meta" role="status"></p>
       <ul id="gacha-list" class="gacha-list"></ul>
     </div>

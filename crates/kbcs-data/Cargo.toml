@@ -12,6 +12,7 @@ csv = "1.4"
 rusqlite = { version = "0.40.2", features = ["bundled"] }
 ureq = "3"
 httpdate = "1"
+time = { version = "0.3.55", default-features = false, features = ["std"] }
 unicode-normalization = "0.1"
 zip = { version = "9.1", default-features = false, features = ["deflate-flate2"] }
 flate2 = "1"

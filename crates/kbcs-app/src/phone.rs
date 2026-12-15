@@ -340,6 +340,7 @@ fn phone_route(method: &str, path: &str) -> bool {
                     | "/api/stage-variant"
                     | "/api/enemies"
                     | "/api/catalog"
+                    | "/api/events/schedule"
                     | "/api/motion"
                     | "/api/formations"
                     | "/api/formation-equipment"
@@ -376,6 +377,13 @@ fn phone_route(method: &str, path: &str) -> bool {
         "DELETE" => path == "/api/battle-session",
         _ => false,
     }
+}
+
+#[test]
+fn phone_event_schedule_is_read_only() {
+    assert!(phone_route("GET", "/api/events/schedule"));
+    assert!(!phone_route("POST", "/api/events/schedule/refresh"));
+    assert!(!phone_route("GET", "/api/events/schedule/refresh"));
 }
 
 fn request_header<'a>(request: &'a Request, field: &'static str) -> Option<&'a str> {

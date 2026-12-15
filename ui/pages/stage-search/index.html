@@ -4,7 +4,8 @@
 <div class="db-toolbar"><a href="/pages/unit-search/">キャラ検索</a><a href="/pages/tunit-search/">敵検索</a><span id="stage-version" class="db-meta"></span></div>
 <p id="stage-status" role="status">ステージデータを読み込んでいます。</p><button id="stage-retry" type="button" hidden>再読み込み</button>
 <form id="stage-filters" inert>
-<div class="db-toolbar"><input id="stage-query" type="search" aria-label="ステージ名・マップ名・ID" placeholder="マップ名・面名・ID"><button id="stage-reset" type="button">クリア</button></div>
+<div class="db-toolbar"><input id="stage-query" type="search" aria-label="ステージ名・マップ名・ID" placeholder="マップ名・面名・ID"><button id="stage-reset" type="button">クリア</button><span id="stage-event-filters"><label><input id="stage-active-only" type="checkbox">開催中のみ</label> <a href="/pages/events/">イベント日程</a></span></div>
+<p id="stage-active-status" class="db-meta" role="status" hidden></p>
 <details class="stage-filter-section" name="stage-filters">
   <summary>マップ種別<span id="stage-series-count" class="stage-filter-count" hidden></span></summary>
   <div class="stage-filter-body"><fieldset id="stage-series" class="stage-filter-checks" aria-label="マップ種別"></fieldset></div>

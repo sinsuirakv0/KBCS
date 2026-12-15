@@ -1,0 +1,42 @@
+.event-frame{max-inline-size:56rem;margin-inline:auto;min-inline-size:0}
+.event-heading,.event-filters,.event-phases,.event-pages{gap:4px 8px;flex-wrap:wrap}
+.event-heading{padding:0 0 5px;border-bottom:var(--table-line);justify-content:start}
+#event-fetch-status{min-inline-size:0;color:var(--color-muted);overflow-wrap:anywhere}
+#event-fetch-status[data-state="unavailable"]{color:var(--color-error)}
+#event-fetch-status[data-state="stale"]{color:var(--color-accent)}
+.event-heading button{margin-inline-start:auto}
+.event-filters label{display:inline-flex;align-items:center;gap:4px;min-inline-size:0}
+.event-search{flex:1 1 12rem}
+.event-search input{inline-size:100%;min-inline-size:0}
+.event-phases button[aria-pressed="true"]{border-color:var(--color-accent);color:var(--color-accent);background:var(--color-control)}
+#event-result,#event-empty,.event-pages,#event-detail-provenance{margin-block:5px}
+.event-name-column{inline-size:auto}
+.event-state-column{inline-size:8em}
+.event-period-column{inline-size:25em}
+.event-status{white-space:normal}
+.event-status[data-state="active"]{font-weight:700;color:var(--color-accent)}
+.event-status[data-state="ended"],.event-status[data-state="unknown"]{color:var(--color-muted)}
+.event-table tbody tr:nth-child(even) td,.event-table tbody tr:nth-child(even) th{background:var(--color-control)}
+.event-table tbody th{font-weight:400}
+.event-table .event-item-title{overflow-wrap:anywhere}
+.event-table .db-meta{display:inline-block;margin-inline:4px 0;color:var(--color-muted)}
+.event-period{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 4px;line-height:1.35}
+.event-period time{font-variant-numeric:tabular-nums;overflow-wrap:normal}
+.event-detail-sections{display:grid;gap:6px}
+.event-detail-sections .table-section{margin:0}
+.event-rule-list,.event-related-list{margin:0;padding-inline-start:1.35em}
+.event-rule-list>li+li,.event-related-list>li+li{margin-block-start:3px}
+#event-title,.event-detail-sections{overflow-wrap:anywhere}
+@container kbcs-content (max-width:620px){
+  .event-state-column{inline-size:5.15em}
+  .event-period-column{inline-size:10.5em}
+  .event-period{display:grid;gap:2px}
+  .event-period>span[aria-hidden="true"]{display:none}
+  .event-period time:last-child::before{content:"～ ";}
+}
+@container kbcs-content (max-width:330px){
+  .event-state-column{inline-size:4.2em}
+  .event-period-column{inline-size:8.4em}
+  .event-table tbody .db-meta{display:block;margin-inline:0}
+  .event-heading button{margin-inline-start:0}
+}

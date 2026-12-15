@@ -127,6 +127,7 @@ pub struct Service {
     pub workers: Arc<crate::workers::Workers>,
     runtime: Arc<Mutex<crate::runtime::Monitor>>,
     updates: Arc<crate::updates::Manager>,
+    events: Arc<kbcs_data::event_schedule::Events>,
     pub desktop: bool,
 }
 
@@ -314,6 +315,7 @@ impl Service {
                 .unwrap_or_default()
                 .as_nanos(),
             updates: Arc::new(crate::updates::Manager::new(root.clone(), region.clone())),
+            events: Arc::new(kbcs_data::event_schedule::Events::new(&root)),
             desktop: false,
             root,
             region,
@@ -429,6 +431,20 @@ impl Service {
                 return Ok(Reply::json(self.abyss.handle(method, body, seed_page)?));
             }
             _ => (),
+        }
+        if matches!(path, "/api/events/schedule" | "/api/events/schedule/refresh") {
+            let refresh = path.ends_with("/refresh");
+            ensure!(body.is_empty() && ((!refresh && method == "GET") ||
+                (refresh && method == "POST" && !self.phone_surface)),
+                "イベントスケジュール取得の方法が不正です");
+            let mut region = None;
+            for (key, value) in url.query_pairs() {
+                ensure!(key == "region" && region.is_none() &&
+                    matches!(value.as_ref(), "jp" | "en" | "kr" | "tw"),
+                    "イベントスケジュールの地域が不正です");
+                region = Some(value);
+            }
+            return Reply::serialized(&self.events.view(region.as_deref().unwrap_or(&self.region), refresh));
         }
         if path == "/api/phone" {
             ensure!(self.desktop, "スマホ接続はKBCSデスクトップ版で使えます");
@@ -2084,6 +2100,29 @@ mod deployment_tests {
         }
         value["battleOrders"] = json!([{"frame":1,"action":"cannon"},{"frame":0,"slot":0}]);
         assert!(battle_orders(&value, false).is_err());
+    }
+
+    #[test]
+    fn event_schedule_rejects_invalid_query_and_phone_refresh() {
+        let root = std::env::temp_dir().join("kbcs-event-route-unsupported-region");
+        let service = Service::new(root, "jp".to_owned(), kbcs_data::DEFAULT_SOURCE.to_owned());
+        let invalid = [
+            "/api/events/schedule?region=jp&region=kr",
+            "/api/events/schedule?url=https%3A%2F%2Fexample.invalid",
+            "/api/events/schedule?region=unknown",
+        ];
+        for path in invalid {
+            assert_eq!(service.handle("GET", path, &[]).status, 400);
+        }
+        assert_eq!(service.handle("GET", "/api/events/schedule/refresh", &[]).status, 400);
+        let phone = service.phone_service();
+        assert_eq!(phone.handle("POST", "/api/events/schedule/refresh?region=jp", &[]).status, 400);
+        let reply = phone.handle("GET", "/api/events/schedule?region=kr", &[]);
+        assert_eq!(reply.status, 200);
+        let state: Value = serde_json::from_slice(&reply.bytes).unwrap();
+        assert_eq!(state["region"], "kr");
+        assert_eq!(state["status"], "unavailable");
+        assert_eq!(state["reason"], "region_not_supported");
     }
 
     #[test]

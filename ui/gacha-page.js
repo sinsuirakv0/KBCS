@@ -1,5 +1,6 @@
 import {gachaBanner,gachaSeriesBanners,gachaUrl,latestGachas,loadGachaCatalog} from './gacha.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
+import {eventFilterMessage,isOngoingGacha,knownGachaEventKeys,markMissingEventTargets,observeEventAvailability} from './event-availability.js';
 import {imageHtml,handleUnitImages} from './src/features/units/view.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 import {rarityNames} from './src/shared/game/unit-stats.js';
@@ -28,7 +29,14 @@ function gachaTile(set,{related=false,seriesBanner}={}){
 
 function showList(sets,units,bannerFor){
   const search=element('gacha-query'),kind=element('gacha-kind'),order=element('gacha-order');
-  const filter=element('gacha-category');
+  const filter=element('gacha-category'),activeOnly=element('gacha-active-only'),activeStatus=element('gacha-active-status');
+  activeOnly.checked=params.get('active')==='1';
+  let availability={status:'idle'},knownScheduleKeys;
+  const observeActive=observeEventAvailability(view=>{
+    if(view.status==='ready')knownScheduleKeys??=knownGachaEventKeys(sets);
+    availability=knownScheduleKeys?markMissingEventTargets(view,'gacha',knownScheduleKeys):view;
+    render();
+  },{category:'gacha'});
   const chosen=group=>group.querySelector('input:checked').value;
   const matches=(set,query)=>normalize([titlePrefix(set),set.title,set.series==null?'':'s'+set.series,set.seriesName].join(' ')).includes(query)||
     set.entries.some(entry=>units.get(entry.unit)?.forms.some(form=>normalize(form.name).includes(query)));
@@ -41,17 +49,29 @@ function showList(sets,units,bannerFor){
   }
   function render(){
     const type=chosen(kind),query=normalize(search.value),bySeries=chosen(order)==='series';
-    const selected=sets.filter(set=>set.kind===type&&(!filter.value||set.category===filter.value));
+    const pending=activeOnly.checked&&availability.status!=='ready';
+    activeStatus.textContent=activeOnly.checked?eventFilterMessage(availability,'gacha'):'';
+    activeStatus.hidden=!activeStatus.textContent;
+    const selected=pending?[]:sets.filter(set=>set.kind===type&&(!filter.value||set.category===filter.value)
+      &&(!activeOnly.checked||isOngoingGacha(availability.keys,set)));
     const rows=(bySeries?latestGachas(selected):selected).filter(set=>matches(set,query)).sort((a,b)=>
       (bySeries?(a.series??Infinity)-(b.series??Infinity):0)||b.id-a.id);
     element('gacha-list').innerHTML=rows.map(set=>gachaTile(set,{seriesBanner:bannerFor(set)})).join('');
-    element('gacha-count').textContent=rows.length?rows.length+'件':'該当するガチャはありません。';
+    element('gacha-count').textContent=pending?'':rows.length?rows.length+'件':activeOnly.checked?'選択中の種類に該当する開催中のガチャはありません。':'該当するガチャはありません。';
   }
   search.addEventListener('input',render);
   kind.addEventListener('change',()=>{updateCategories();render();});
   order.addEventListener('change',render);
   filter.addEventListener('change',render);
+  activeOnly.addEventListener('change',()=>{
+    const query=new URLSearchParams(location.search);
+    if(activeOnly.checked)query.set('active','1');else query.delete('active');
+    history.replaceState(history.state,'',location.pathname+(query.size?'?'+query:'')+location.hash);
+    observeActive(activeOnly.checked);
+    render();
+  });
   updateCategories();
+  observeActive(activeOnly.checked);
   render();
   element('gacha-catalog').hidden=false;
 }

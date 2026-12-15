@@ -15,18 +15,20 @@ export function initializeWorkspace(){
   header.querySelector('.theme-switcher')?.remove();
   const favicon=document.querySelector('link[rel=icon]');if(favicon)favicon.href='/images/brand/app-icon.png';
   const navigation=header.querySelector('.site-nav');
-  navigation.innerHTML='<a href="/">ホーム</a><button type="button" data-page-back aria-label="戻る" title="戻る">←</button><button type="button" data-page-forward aria-label="次へ" title="次へ">→</button><button type="button" data-page-reload aria-label="ページを再読み込み" title="ページを再読み込み">↻</button>';
+  navigation.innerHTML='<a href="/">ホーム</a><a href="/pages/events/" data-event-nav aria-label="イベントスケジュール" title="イベントスケジュール">日程</a><button type="button" data-page-back aria-label="戻る" title="戻る">←</button><button type="button" data-page-forward aria-label="次へ" title="次へ">→</button><button type="button" data-page-reload aria-label="ページを再読み込み" title="ページを再読み込み">↻</button>';
   navigation.querySelector('[data-page-back]').addEventListener('click',()=>history.back());
   navigation.querySelector('[data-page-forward]').addEventListener('click',()=>history.forward());
   navigation.querySelector('[data-page-reload]').addEventListener('click',()=>location.reload());
   const page=location.pathname.replace(/\/index\.html$/,'').split('/').filter(Boolean).at(-1)||'home';
+  const events=page==='events';
+  if(events)navigation.querySelector('[data-event-nav]').setAttribute('aria-current','page');
   const studioPages=['character-studio','stage-studio','studio-pack','studio-guide'];
   const forgeryPages=['forgery','nyanko-club-forgery'];
   const forgery=forgeryPages.includes(page);
   const studio=studioPages.includes(page)||forgery;
   const centeredDetail=['unit-detail','tunit-detail','stage-detail'].includes(page);
   // 出撃準備も表示倍率適用後の幅で判定し、両パネルで命令表を潰さない。
-  const useDrawers=studio||page==='stage-sortie';
+  const useDrawers=studio||page==='stage-sortie'||events;
   const reserveCenter=centeredDetail||useDrawers;
   shell.classList.add('workspace');
   const compactLayout=()=>innerWidth<800||(reserveCenter&&shell.clientWidth<(studio?900:780));
@@ -135,7 +137,9 @@ export function initializeWorkspace(){
     document.addEventListener('focusin',leavePanel);
     document.addEventListener('pointerdown',leavePanel);
   }
-  if(page==='settings'){
+  if(events){
+    left.panel.querySelector('h2').textContent='イベント関連';move('#event-navigation',left.content);
+  }else if(page==='settings'){
     left.panel.querySelector('h2').textContent='設定';move('#settings-navigation',left.content);
     right.panel.querySelector('h2').textContent='状態';move('#settings-context',right.content);
   }else if(page==='unit-search'){
@@ -221,7 +225,7 @@ export function initializeWorkspace(){
     move('#enemy-capture-status',information);
   }
   for(const panel of [left.panel,right.panel]){const label=panel.querySelector('h2').textContent;panel.setAttribute('aria-label',label);panel.querySelector('.workspace-close').setAttribute('aria-label',label+'を閉じる');}
-  const profileEditor=studio||page.endsWith('-motion')||['formation','stage-play','stage-sortie','inventory','settings'].includes(page)?null:createSimulationSettings(right.content);
+  const profileEditor=studio||events||page.endsWith('-motion')||['formation','stage-play','stage-sortie','inventory','settings'].includes(page)?null:createSimulationSettings(right.content);
   window.addEventListener('kbcs:open-simulation-settings',()=>{state.right=true;if(compactLayout())state.left=false;store();apply();profileEditor?.open();});
   if(!settingsGroup.childElementCount)settingsGroup.remove();
   if(!left.content.childElementCount){
@@ -232,7 +236,7 @@ export function initializeWorkspace(){
     }
   }
   const displayButton=create('button','workspace-display-settings','表示設定');displayButton.type='button';displayButton.addEventListener('click',()=>openSiteSettings());right.content.append(displayButton);
-  const available={left:true,right:true};
+  const available={left:true,right:!events};
 
   function apply(){
     const compact=compactLayout();
