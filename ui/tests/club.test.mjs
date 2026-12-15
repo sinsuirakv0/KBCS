@@ -105,7 +105,12 @@ test('期限は開始を含み終了を含まない。追加期間とスタン�
 test('フレーム、プレイ時間、期限の時刻と不正な入力',()=>{
   assert.deepEqual(playTime(1799),{playHours:0,playMinutes:0});
   assert.deepEqual(playTime(1800),{playHours:0,playMinutes:1});
-  assert.deepEqual(playTime(2147483647),{playHours:9999,playMinutes:59});
+  assert.deepEqual(playTime(1079999999),{playHours:9999,playMinutes:59});
+  assert.deepEqual(playTime('１０８０００００００'),{playHours:10000,playMinutes:0});
+  assert.deepEqual(playTime(2147483647),{playHours:19884,playMinutes:6});
+  assert.deepEqual(playTime(2160000000),{playHours:20000,playMinutes:0});
+  const largeFrames='99999999999999999999999999999999';
+  assert.deepEqual(playTime(largeFrames),{playHours:String(BigInt(largeFrames)/108000n),playMinutes:Number((BigInt(largeFrames)/1800n)%60n)});
   assert.equal(card({mode:'gold',expiry:'2028-02-29',time:'19:12',unlock:false}).expires.getHours(),0);
   for(const values of [{mode:'gold',stampDays:21},{memberNumber:'1e2'},{userRank:''},{ratio:'custom',pixelWidth:99999},
     {ratio:'custom',pixelHeight:1600,pixelWidth:800},{safeMode:'manual',windowRatio:Infinity},
@@ -229,4 +234,33 @@ test('背景・上下帯・回転木枠は各面の等倍反復を保ち、縮�
   assert(!narrow.log.some(([src]) => src === layers[2] || src === layers[3]));
   const wide = renderWood('16:9', 'example', 2);
   for (const layer of layers) assert(wide.log.some(([src]) => src === layer));
+});
+
+test('架空カードの記録欄は旧上限を越えても十進の全桁を保持し、サイズは増やさない',()=>{
+  const values={certificationRank:'１００',memberNumber:'１２３，４５６，７８９',userRank:'100000',medalCount:'10000',
+    playHours:'10000',ownedCats:'10000',enemyCats:'10000',mode:'gold',goldDays:'10000',abyss177:'10000'};
+  const wide=card(values);
+  for(const [key,value] of Object.entries(values).filter(([k])=>k!=='mode')){
+    assert.equal(wide[key],Number(value.normalize('NFKC').replace(/,/g,'')));
+  }
+  const exact='90071992547409931234567890123456';
+  assert.equal(restoreState(JSON.stringify({userRank:exact})).userRank,exact);
+  assert.equal(restoreState(JSON.stringify({userRank:30000})).userRank,30000);
+  assert.equal(card({userRank:exact}).userRank,exact);
+  assert.deepEqual(canvasSize(wide.screen),canvasSize(card().screen));
+  const cuts=Array.from({length:90},()=>({width:14,height:18}));
+  const code=cardCommands(wide).find(c=>c.length===8);
+  const glyphs=digitRun(cuts,0,code.value,code.x,code.y,code.spacing,code.flags,code.length,code.maxWidth);
+  assert.equal(glyphs.map(g=>g.index).join(''),'123456789');
+  assert(glyphs[0].x>=code.x-code.maxWidth-1e-9);
+  assert.equal(digitRun(cuts,0,1,100,95,-3,18,8).map(g=>g.index).join(''),'00000001');
+  const rank=cardCommands(wide).find(c=>c.base===80);
+  assert.equal(rank.value,100);
+  assert.equal(digitRun(cuts,0,exact,100,95,-3,2,0,50).length,32);
+  for(const bad of ['1e6','-2','3.1','1,00','Infinity','9'.repeat(33), '0'.repeat(65),9007199254740992]){
+    assert.throws(()=>card({userRank:bad}),{key:'userRank'});
+    assert.throws(()=>playTime(bad),{key:'frames'});
+  }
+  assert.throws(()=>card({playMinutes:60}),{key:'playMinutes'});
+  assert.throws(()=>card({mode:'gold',stampDays:21}),{key:'stampDays'});
 });

@@ -1,4 +1,4 @@
-import {records,goldFields,fields,ratios,layers,initialState,restoreState,readInteger,playTime,
+import {records,goldFields,fields,ratios,layers,initialState,restoreState,readInteger,readCounter,counterKeys,playTime,
   layerDefaults,resolveCard,canvasSize,displayExpiry} from './model.js';
 import {loadClubArt,loadPortrait,readPhoto} from './assets.js';
 import {drawCard} from './draw.js';
@@ -16,7 +16,10 @@ try{state=restoreState(sessionStorage.getItem(storageKey));}catch{state=initialS
 function remember(){
   const saved={...state};
   for(const [key,value] of Object.entries(initialState())){
-    if(typeof value==='number')saved[key]=saved[key]===''?value:Number(saved[key]);
+    if(counterKeys.has(key)){
+      // A hidden gold field may still hold an incomplete edit.
+      try{saved[key]=readCounter(saved[key],key,key,key==='memberNumber'?-1:0);}catch{saved[key]=value;}
+    }else if(typeof value==='number')saved[key]=saved[key]===''?value:Number(saved[key]);
   }
   try{sessionStorage.setItem(storageKey,JSON.stringify(saved));}catch{}
 }
@@ -31,8 +34,9 @@ function makeFields(id,rows){
     const label=document.createElement('label');
     const field=document.createElement('input');
     label.className='club-field';
-    field.type='number';field.min=min;field.max=max;field.name=key;field.step='1';field.required=true;
-    field.inputMode=min>=0?'numeric':'text';
+    field.type=max===null?'text':'number';field.name=key;field.required=true;
+    if(max!==null){field.min=min;field.max=max;field.step='1';}
+    field.inputMode='numeric';
     label.append(text,field);
     get(id).append(label);
   }
@@ -227,7 +231,7 @@ get('expand').addEventListener('click',()=>{
 large.addEventListener('close',()=>get('board').append(preview));
 get('use-frames').addEventListener('click',()=>{
   try{
-    const time=playTime(readInteger(get('frames').value,'frames','フレーム',0,2147483647));
+    const time=playTime(get('frames').value);
     Object.assign(state,time);
     inputs.get('playHours').value=time.playHours;
     inputs.get('playMinutes').value=time.playMinutes;

@@ -61,10 +61,10 @@
       <section aria-labelledby="club-records">
         <h2 class="studio-heading" id="club-records">会員情報</h2>
         <div id="club-fields"></div>
-        <p class="studio-note">認定ランクは0、会員番号は0以下で非表示です。</p>
+        <p class="studio-note">認定ランクは0、会員番号は0または−1で非表示。記録の数値は最大32桁（全角可）で、長い桁は欄内に収めます。</p>
         <details>
           <summary>プレイ時間をフレームで指定</summary>
-          <label>経過フレーム（30F/秒）<input id="club-frames" type="number" min="0" max="2147483647" step="1" value="0"></label>
+          <label>経過フレーム（30F/秒）<input id="club-frames" type="text" inputmode="numeric" value="0"></label>
           <button type="button" id="club-use-frames">時・分に換算して反映</button>
           <span class="studio-note" id="club-frame-error" role="alert"></span>
         </details>

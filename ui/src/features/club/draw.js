@@ -162,8 +162,8 @@ function drawNative(ctx,art,model,geo,portrait,layers){
     switch(op){
       case 'sprite':sprite(ctx,club,cut,x,y);break;
       case 'digits':
-        for(const digit of digitRun(art[item.sheet].cuts,item.base,item.value,x,y,item.spacing,item.flags,item.length)){
-          sprite(ctx,art[item.sheet],digit.index,digit.x,digit.y,undefined,undefined,tint);
+        for(const digit of digitRun(art[item.sheet].cuts,item.base,item.value,x,y,item.spacing,item.flags,item.length,item.maxWidth)){
+          sprite(ctx,art[item.sheet],digit.index,digit.x,digit.y,digit.width,undefined,tint);
         }
         break;
       case 'medal':ctx.drawImage(art.medals.get(item.id),x,y,57,57);break;

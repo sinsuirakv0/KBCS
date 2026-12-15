@@ -3,20 +3,20 @@ import {viewport} from './viewport.js';
 // 編集値は実際の会員情報やセーブとは無関係。数値は描画関数の入力に限定する。
 export const medals = [[177,'プラチナ'],[176,'ゴールド'],[175,'シルバー'],[174,'ブロンズ']];
 export const records = [
-  ['certificationRank','認定ランク',0,99,12],
-  ['memberNumber','会員番号',-1,99999999,12345],
-  ['userRank','ユーザーランク',0,99999,30000],
-  ['medalCount','メダル数',0,9999,127],
-  ['playHours','プレイ時間（時）',0,9999,2000],
+  ['certificationRank','認定ランク',0,null,12],
+  ['memberNumber','会員番号',-1,null,12345],
+  ['userRank','ユーザーランク',0,null,30000],
+  ['medalCount','メダル数',0,null,127],
+  ['playHours','プレイ時間（時）',0,null,2000],
   ['playMinutes','プレイ時間（分）',0,59,0],
-  ['ownedCats','にゃんこ図鑑',0,9999,600],
-  ['enemyCats','敵キャラ図鑑',0,9999,612],
+  ['ownedCats','にゃんこ図鑑',0,null,600],
+  ['enemyCats','敵キャラ図鑑',0,null,612],
 ];
 export const goldFields = [
-  ['goldDays','累積回数',0,9999,2],
+  ['goldDays','累積回数',0,null,2],
   ['stampDays','スタンプ数',0,20,1],
 ];
-export const fields = [...records, ...goldFields, ...medals.map(([id,name])=>['abyss'+id,name,0,9999,id===177?12:0])];
+export const fields = [...records, ...goldFields, ...medals.map(([id,name])=>['abyss'+id,name,0,null,id===177?12:0])];
 export const ratios = {
   '4:3':[1024,768], '3:2':[960,640], '16:10':[1024,640], '16:9':[1024,576],
   '18:9':[1152,576], '19.5:9':[1248,576], '20:9':[1280,576], '21:9':[1344,576],
@@ -69,6 +69,26 @@ export function readInteger(value,key,label,min,max){
   return Number(value);
 }
 
+// Record values are illustrations, not account data. Limit only input/render work.
+// 32 decimal digits use at most 32 cached glyph draws; no canvas size depends on them.
+const DISPLAY_DIGITS = 32;
+export const counterKeys=new Set(fields.filter(([, , ,max])=>max===null).map(([key])=>key));
+export function readCounter(value,key,label,min=0){
+  const invalid=()=>inputError(key,label+'は0以上の整数（最大'+DISPLAY_DIGITS+'桁）で入力してください。');
+  if(typeof value==='number'){
+    if(!Number.isSafeInteger(value))throw invalid();
+  }else if(typeof value!=='string')throw invalid();
+  if(String(value).length>64)throw invalid();
+  let text=String(value).trim().replace(/[０-９]/g,c=>String(c.charCodeAt(0)-0xff10))
+    .replace(/，/g,',').replace(/^[－−]/,'-');
+  if(min===-1&&text==='-1')return -1;
+  if(!/^(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)$/.test(text))throw invalid();
+  text=text.replace(/,/g,'').replace(/^0+(?=[0-9])/,'');
+  if(text.length>DISPLAY_DIGITS)throw invalid();
+  const n=Number(text);
+  return Number.isSafeInteger(n)?n:text;
+}
+
 export function screenSettings(state){
   const custom=state.ratio==='custom';
   if(!custom&&!Object.hasOwn(ratios,state.ratio))throw inputError('ratio','画面比率が不正です。');
@@ -106,10 +126,10 @@ export function canvasSize(screen,scale=1){
   return {width,height};
 }
 
-// 008d4c04: 30Fごとに秒へ切り捨て。上限は9,999時間59分59秒。
+// 元の30F/秒と分への切り捨ては維持し、架空カード入力では時数を丸めない。
 export function playTime(frames){
-  const seconds = Math.max(0,Math.min(35999999,Math.trunc(frames/30)));
-  return {playHours:Math.trunc(seconds/3600),playMinutes:Math.trunc(seconds/60)%60};
+  const minutes=BigInt(readCounter(frames,'frames','フレーム'))/1800n;
+  return {playHours:readCounter(String(minutes/60n),'playHours','プレイ時間'),playMinutes:Number(minutes%60n)};
 }
 
 // 008d4c04 / 008d3d10。画面に渡す条件だけを独立させる。終端はどちらも含まない。
@@ -136,7 +156,7 @@ export function resolveCard(state){
   const values = {};
   for(const [key,label,min,max] of fields){
     if(!gold && goldFields.some(([name])=>name===key))continue;
-    values[key]=readInteger(state[key],key,label,min,max);
+    values[key]=max===null?readCounter(state[key],key,label,min):readInteger(state[key],key,label,min,max);
   }
   const record = {...values,gold, controls:!!state.controls,
     cardOpacity:readInteger(state.cardOpacity,'cardOpacity','元のカード',0,100),
@@ -163,7 +183,10 @@ export function restoreState(raw,now){
   try{
     const saved=JSON.parse(raw);
     for(const key of Object.keys(state)){
-      if(typeof saved?.[key]===typeof state[key] && String(saved[key]).length<=200)state[key]=saved[key];
+      const value=saved?.[key];
+      if(counterKeys.has(key)){
+        if(typeof value==='number'||typeof value==='string')state[key]=readCounter(value,key,key,key==='memberNumber'?-1:0);
+      }else if(typeof value===typeof state[key] && String(value).length<=200)state[key]=value;
     }
     if(!Object.hasOwn(layers,state.layer))state.layer='character';
     if(!['0','1','2','3','all'].includes(state.form))state.form='all';
