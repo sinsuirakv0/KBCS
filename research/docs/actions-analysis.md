@@ -38,16 +38,18 @@ workflowは `.github/workflows/native-analysis.yml`。
 | --- | --- | --- |
 | source_manifest | 空 | assetsの検証済み最新版。旧版を指定する場合は `research/inputs` 内の固定台帳 |
 | assets_commit | 空 | assetsの公開通知に含まれるコミットSHA。新しいJPデータセットに置き換わった通知は処理を終える |
-| expected_version | 空 | Playの検知通知に含まれる版。先にツールを準備し、同じ版の検証済みassetsを15分まで待つ。通常通知は `stage=all`、準備と解析入口の確認には `stage=analyze` も使える |
+| expected_version | 空 | Playの検知通知に含まれる版。対象版の到着を1回確認。未着なら `deferred` として終了し、公開通知で再評価する。通常通知は `stage=all`、個別の確認には `stage=analyze` も使える |
 | checkpoint | 空 | 処理済みの `native-analysis-*` Releaseタグ。指定時は保存済み解析から開始 |
 | stage | all | `analyze` は解析、`references` は関数資料の再生成、`backfill` は不足構造の補完、`match` は構造の確認と追跡公開 |
 | check_only | false | 台帳と公開状態だけを確認。解析、Release書込、Git公開を行わない |
 | revision_label | ci-v1 | 同じ値で再開、変更すると別リビジョンを作成 |
 | publish_reference | true | 完成した資料でmain上の同じゲーム版・ABIを更新 |
 
-Playの更新検知でassetsに `native-prepare-jp-<versionName>` タグを送り、`notify-native-analysis.yml` がKBCSを起動する。同じ版のタグは一度だけ作る。KBCSは解析コード、入力台帳、ツール設定だけをチェックアウトし、APK取得・assets生成と並行して分析ツールを準備する。`upstream.wait_for_version()` はassetsのmainを15秒間隔で確認し、対象版が公開されると、そのコミットに固定して署名検証記録を読む。対象版を追い越した場合は早期起動を終了する。待機枠は15分。
+Playの更新検知でassetsに `native-prepare-jp-<versionName>` タグを送り、`notify-native-analysis.yml` がKBCSを起動する。同じ版のタグは一度だけ作る。タグは対象版を表す永続的な目印であって、取得成功や公開を意味しない。KBCSはassetsのmainを一度確認し、未着なら `deferred`、より新しい版があれば `superseded` と記録して終了する。未着はエラーでも解析完了でもない。runnerの15分待機と、次のrunnerに引き継げないツールの先行導入は行わない。書き込むのは通常の実行ログとサマリー・ステップ出力だけで、待機用のReleaseやキャッシュを作らない。
 
-assetsのmainへ新しいdatasetIdが公開されたときにも、同じ通知がコミットSHA付きでKBCSを起動する。パスフィルターを使わず、pushの前後の台帳を直接比較する。KBCSは同じ直列キューを使い、早期起動で処理済みの入力なら公開通知の実行を省略する。ZIP配布は独立。通知にはassetsの `KBCS_ACTIONS_TOKEN` が必要で、権限はKBCSへの `Actions: write` に限定する。[GitHubのworkflow dispatch権限](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+assetsのmainへ新しいdatasetIdが公開されると、既存の通知がコミットSHA付きでKBCSを起動する。パスフィルターを使わず、pushの前後の台帳を直接比較する。早期通知との到着順は問わず、同じ直列キューで処理する。新しいrunnerでは前のrunnerのローカルファイルを引き継がず、台帳・保存済みcheckpoint・公開状態から必要な処理を再計算する。遅い通知が現行版と同じIDを指していても、原本のSHA-256等が違えば停止する。新規解析だけがツールを導入し、その直後にも入力を再照合する。対象版を追い越したときは解析を始めない。ZIP配布は独立。通知にはassetsの `KBCS_ACTIONS_TOKEN` が必要で、権限はKBCSへの `Actions: write` に限定する。[GitHubのworkflow dispatch権限](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+
+この引継ぎは通常のJP自動起動が対象。別の実行の入力を予約・複製しない。手動の `stage=analyze` や独自 `revision_label` 等を保つには、到着後に同じ入力で再実行する。通知不達時の自動再走査や履歴全版の処理は行わない。検知タグだけでは再起動しないので、未着のままならassetsの公開・通知状況を確認し、下記の手動導線で再開する。
 
 KBCSはassetsの通知で受け取ったコミットから `current.json` と版別 `proof.json` を読む。確認時は原本・公開リビジョン・追跡ポリシーを照合し、公開済みの同一入力はGhidraのセットアップ前に終了する。関数資料まで済んだ入力は構造確認と追跡公開だけを再開する。
 
@@ -103,7 +105,7 @@ Release: `native-analysis-<版>-<ABI>-<解析ID>`。checkpointアーカイブと
 ## 関数の関係と検証
 
 - `ci.setup`：ハッシュ固定の公式配布物だけを準備する。
-- `upstream.snapshot/source_input/matching_publication`：assetsの同一コミットの検証記録から入力を作り、公開済みのAPK原本を照合して重複解析を省く。
+- `upstream.probe/source_input/matching_publication`：assetsの同一コミットの検証記録から入力を作り、公開済みのAPK原本を照合して重複解析を省く。
 - `ci.load_input/plan`：台帳の境界検証、無料条件、解析ID・メモリ設定の作成。
 - `ci.analyze`：取得→索引→バッチ→完成checkpointを調整する。`run.headless`と既存ExportCacheを共用する。
 - `ci.allowed/restore/checkpoint`：配布可能なファイルを限定し、パス・サイズ・各ハッシュ・GitHubのdigestを検証する。

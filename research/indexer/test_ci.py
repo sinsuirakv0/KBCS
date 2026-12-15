@@ -18,31 +18,8 @@ from indexer.store import connect, read_json, write_json
 
 
 class CiTests(unittest.TestCase):
-    def test_prepared_analysis_waits_for_the_expected_publication(self):
-        def current(code, version):
-            return {'status': 'verified', 'sourceRegion': 'jp', 'versionName': version,
-                    'versionCode': code, 'datasetId': f'jp-{code}-' + 'a' * 16}
-
-        old = current(1600030, '16.0.3')
-        target = current(1600040, '16.0.4')
-        before, after = 'a' * 40, 'b' * 40
-        proof = {'verified': True}
-        data = {'versionName': '16.0.4'}
-        with (patch.object(upstream, 'assets_head', side_effect=[before, after]),
-              patch.object(upstream, 'assets_metadata', side_effect=[old, target, proof]) as metadata,
-              patch.object(upstream, 'source_input', return_value=data) as source,
-              patch.object(upstream.time, 'sleep')):
-            self.assertEqual(upstream.snapshot(expected_version='16.0.4'), (data, after))
-            metadata.assert_called_with(after, 'versions/1600040.proof.json')
-            source.assert_called_once_with(target, proof)
-        with (patch.object(upstream, 'assets_head', return_value=after),
-              patch.object(upstream, 'assets_metadata', return_value=target) as metadata):
-            self.assertEqual(upstream.snapshot(expected_version='16.0.3'), (None, after))
-            with self.assertRaises(TimeoutError):
-                upstream.snapshot(expected_version='16.0.5', wait_seconds=0)
-            self.assertTrue(all(call.args[1] == 'current.json' for call in metadata.call_args_list))
-
-    def test_assets_proof_requires_the_verified_source_and_splits(self):
+    @staticmethod
+    def publication():
         expected = ci.load_input(ci.RESEARCH / 'inputs/jp-1507040.json')
         identity = {key: expected[key] for key in ('packageName', 'versionName', 'versionCode')} | {'split': ''}
         current = {key: expected[key] for key in ('versionName', 'versionCode')} | {
@@ -57,10 +34,109 @@ class CiTests(unittest.TestCase):
                  'sourceArchive': {'provider': 'github-release', 'repository': upstream.REPOSITORY,
                                    'tag': expected['archiveTag'], 'size': expected['archiveBytes'],
                                    'sha256': expected['archiveSha256']}}
+        return current, proof, expected
+
+    def test_preparation_is_a_single_probe_not_a_timed_poll(self):
+        current, proof, _ = self.publication()
+        commit = 'a' * 40
+        with (patch.object(upstream, 'assets_head', return_value=commit) as head,
+              patch.object(upstream, 'assets_metadata', side_effect=[current, current, current, proof]) as metadata,
+              patch.object(network.time, 'sleep') as sleep):
+            for requested, state in [('15.7.10', 'deferred'), ('15.7.3', 'superseded')]:
+                self.assertEqual(upstream.probe(expected_version=requested),
+                                 upstream.PublicationProbe(state, commit, '15.7.4'))
+                metadata.assert_called_with(commit, 'current.json')
+            result = upstream.probe(expected_version='15.7.4')
+            self.assertEqual(result, upstream.PublicationProbe('ready', commit, '15.7.4',
+                                                               upstream.source_input(current, proof)))
+            metadata.assert_called_with(commit, 'versions/1507040.proof.json')
+            self.assertEqual(head.call_count, 3)
+            self.assertEqual(metadata.call_count, 4)
+            sleep.assert_not_called()
+            for args in [(commit, '15.7.4'), ('bad', None), (None, '15.7.4\n'), (None, '')]:
+                with self.assertRaises(ValueError):
+                    upstream.probe(*args)
+            self.assertEqual(head.call_count, 3)
+
+    def test_arrival_requires_a_matching_proof_and_rechecks_after_setup(self):
+        current, proof, _ = self.publication()
+        data = upstream.source_input(current, proof)
+        changed = proof | {'sourceArchive': proof['sourceArchive'] | {'sha256': '1' * 64}}
+        before, after = 'a' * 40, 'b' * 40
+        newer = current | {'versionName': '16.0.0', 'versionCode': 1600000, 'datasetId': 'jp-1600000-' + 'a' * 16}
+        with (patch.object(upstream, 'assets_head', return_value=after),
+              patch.object(upstream, 'assets_metadata') as metadata,
+              patch.object(upstream, 'read_json', return_value=data) as read):
+            metadata.side_effect = [current, current, proof, proof]
+            self.assertTrue(upstream.confirm_input(before))
+            metadata.side_effect = [current, current, changed, proof]
+            with self.assertRaisesRegex(ValueError, 'same dataset identity'):
+                upstream.probe(assets_commit=before)
+            metadata.side_effect = [current, changed]
+            with self.assertRaisesRegex(ValueError, 'during setup'):
+                upstream.confirm_input(after)
+            metadata.side_effect = [newer, current]
+            self.assertFalse(upstream.confirm_input(before))
+            self.assertEqual(read.call_count, 2)
+            metadata.side_effect = [current, newer]
+            with self.assertRaisesRegex(ValueError, 'behind'):
+                upstream.probe(assets_commit=before)
+            metadata.side_effect = [current | {'status': 'pending'}]
+            with self.assertRaises(ValueError):
+                upstream.probe(expected_version='16.0.0')
+
+    def test_arrival_cli_defers_deduplicates_and_resumes_without_runner_state(self):
+        current, proof, _ = self.publication()
+        commit, revision = 'a' * 40, 'b' * 16
+        tag = 'native-analysis-15.7.4-arm64-v8a-' + revision
+        with (tempfile.TemporaryDirectory() as temp, patch.object(ci, 'public_only'),
+              patch.object(upstream, 'LOCAL', Path(temp)), patch.object(upstream, 'assets_head', return_value=commit),
+              patch.object(upstream, 'assets_metadata', side_effect=lambda _, path: current if path == 'current.json' else proof),
+              patch.object(upstream, 'matching_publication', return_value=None) as published):
+            local = Path(temp) / 'ci-upstream.json'
+            output = Path(temp) / 'output'
+
+            def run(*args):
+                output.write_text('')
+                with patch.dict(os.environ, {'GITHUB_OUTPUT': str(output)}), patch('sys.argv', ['upstream', *args]):
+                    upstream.main()
+                return dict(line.split('=', 1) for line in output.read_text().splitlines())
+
+            self.assertEqual(run('--expected-version', '16.0.0')['readiness'], 'deferred')
+            published.assert_not_called()
+            self.assertFalse(local.exists())
+            self.assertEqual(run('--check-only', '--assets-commit', commit), {})
+            self.assertFalse(local.exists())
+            # 中断した前回の一時ファイルは再利用せず、完了後の入力だけを次段へ渡す。
+            local.with_suffix('.json.partial').write_text('{')
+            with patch.object(upstream, 'write_json', side_effect=OSError('fixture write failure')):
+                with self.assertRaises(OSError):
+                    run('--assets-commit', commit)
+            self.assertNotIn('needed=', output.read_text())
+            self.assertFalse(local.exists())
+            self.assertEqual(run('--assets-commit', commit), {'readiness': 'ready', 'assets_commit': commit,
+                                                             'observed': '15.7.4', 'needed': 'true'})
+            self.assertEqual(read_json(local), upstream.source_input(current, proof))
+            self.assertFalse(local.with_suffix('.json.partial').exists())
+            local.unlink()
+            published.return_value = {'analysis_revision': revision}
+            for state in ('pending', 'references_pending', 'complete', 'no_baseline'):
+                with patch.object(upstream, 'publication_state', return_value=state):
+                    flags = run('--assets-commit', commit)
+                self.assertNotIn('needed', flags)
+                self.assertEqual(flags.get('checkpoint'), tag if 'pending' in state else None)
+                self.assertEqual(flags.get('match_only'), 'true' if state == 'pending' else None)
+                self.assertFalse(local.exists())
+
+    def test_assets_proof_requires_the_verified_source_and_splits(self):
+        current, proof, expected = self.publication()
+        splits = proof['proof']['splits']
         self.assertEqual(upstream.source_input(current, proof), {
             key: value for key, value in expected.items() if key not in ('librarySha256', 'provenance')})
         with self.assertRaises(ValueError):
             upstream.source_input(current | {'versionCode': current['versionCode'] + 1}, proof)
+        with self.assertRaises(ValueError):
+            upstream.source_input(current, proof | {'sourceArchive': proof['sourceArchive'] | {'sha256': 'bad'}})
         splits[1]['signatureVerified'] = False
         with self.assertRaises(ValueError):
             upstream.source_input(current, proof)
@@ -119,6 +195,10 @@ class CiTests(unittest.TestCase):
         workflow = (ci.RESEARCH.parent / '.github/workflows/native-analysis.yml').read_text(encoding='utf-8-sig')
         self.assertNotIn('\n  schedule:', workflow)
         self.assertIn('types: [native-analysis-request]', workflow)
+        self.assertNotIn('steps.prepared', workflow)
+        setup = workflow.split('      - uses: actions/setup-python@', 1)[1].split('      - name: Report status', 1)[0]
+        self.assertEqual(setup.count("if: steps.source.outputs.needed == 'true'"), 5)
+        self.assertIn("confirm_input(os.environ['RESOLVED_COMMIT'])", setup)
         for job, needs in (('structures', 'analyze'), ('references', '[analyze, structures]'), ('match', '[analyze, structures]')):
             self.assertRegex(workflow, rf'(?m)^  {job}:\n    name: [^\n]+\n    needs: {re.escape(needs)}$')
 

@@ -14,7 +14,7 @@ on:
         type: string
         default: ''
       expected_version:
-        description: 'Detected JP version; prepare tools and wait for its verified assets'
+        description: 'Detected JP version; defer to the publication event if not yet available'
         type: string
         default: ''
       checkpoint:
@@ -76,8 +76,8 @@ jobs:
     permissions:
       contents: write
     outputs:
-      checkpoint: ${{ steps.pipeline.outputs.checkpoint || steps.prepared.outputs.checkpoint || steps.source.outputs.checkpoint }}
-      match_only: ${{ steps.prepared.outputs.match_only || steps.source.outputs.match_only }}
+      checkpoint: ${{ steps.pipeline.outputs.checkpoint || steps.source.outputs.checkpoint }}
+      match_only: ${{ steps.source.outputs.match_only }}
     env:
       INPUT_MANIFEST: ${{ inputs.source_manifest || github.event.client_payload.source_manifest }}
       REVISION_LABEL: ${{ inputs.revision_label || github.event.client_payload.revision_label || 'ci-v1' }}
@@ -125,12 +125,6 @@ jobs:
               echo 'Expected JP version requires all or analyze and no other source' >&2
               exit 1
             fi
-            if [[ "$CHECK_ONLY" == true ]]; then
-              python3 -m indexer.upstream --check-only --expected-version "$EXPECTED_VERSION"
-            else
-              echo 'prepare=true' >> "$GITHUB_OUTPUT"
-            fi
-            exit 0
           fi
           if [[ -n "$REQUESTED_CHECKPOINT" ]]; then
             [[ "$REQUESTED_CHECKPOINT" =~ ^native-analysis-[0-9]+\.[0-9]+\.[0-9]+-[a-zA-Z0-9_-]+-[a-f0-9]{16}$ ]]
@@ -149,22 +143,23 @@ jobs:
             args=()
             if [[ "$CHECK_ONLY" == true ]]; then args+=(--check-only); fi
             if [[ -n "$ASSETS_COMMIT" ]]; then args+=(--assets-commit "$ASSETS_COMMIT"); fi
+            if [[ -n "$EXPECTED_VERSION" ]]; then args+=(--expected-version "$EXPECTED_VERSION"); fi
             python3 -m indexer.upstream "${args[@]}"
           else
             python3 -c 'import os; from pathlib import Path; from indexer.ci import load_input, public_only; public_only(); load_input(Path(os.environ["INPUT_MANIFEST"]))'
             if [[ "$CHECK_ONLY" != true ]]; then echo 'needed=true' >> "$GITHUB_OUTPUT"; fi
           fi
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
-        if: steps.source.outputs.needed == 'true' || steps.source.outputs.prepare == 'true'
+        if: steps.source.outputs.needed == 'true'
         with:
           python-version: '3.13'
       - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
-        if: steps.source.outputs.needed == 'true' || steps.source.outputs.prepare == 'true'
+        if: steps.source.outputs.needed == 'true'
         with:
           distribution: temurin
           java-version: '21.0.11+10.0.LTS'
       - name: Validate source and test pipeline
-        if: steps.source.outputs.needed == 'true' || steps.source.outputs.prepare == 'true'
+        if: steps.source.outputs.needed == 'true'
         env:
           BATTLECATS_APK_READ_TOKEN: ${{ secrets.BATTLECATS_APK_READ_TOKEN }}
         shell: bash
@@ -176,16 +171,13 @@ jobs:
           PY
           python -m unittest indexer.test_store indexer.test_reference indexer.test_ci matcher.test_matching matcher.test_tracking
       - name: Install checksum-pinned analysis tools
-        if: steps.source.outputs.needed == 'true' || steps.source.outputs.prepare == 'true'
+        if: steps.source.outputs.needed == 'true'
         run: python -m indexer.ci setup
-      - name: Wait for verified assets for detected version
-        if: steps.source.outputs.prepare == 'true'
-        id: prepared
-        run: python -m indexer.upstream --expected-version "$EXPECTED_VERSION"
       - name: Analyze and save verified checkpoint
-        if: steps.source.outputs.needed == 'true' || steps.prepared.outputs.needed == 'true'
+        if: steps.source.outputs.needed == 'true'
         id: pipeline
         env:
+          RESOLVED_COMMIT: ${{ steps.source.outputs.assets_commit }}
           BATTLECATS_APK_READ_TOKEN: ${{ secrets.BATTLECATS_APK_READ_TOKEN }}
         shell: bash
         run: |
@@ -193,7 +185,12 @@ jobs:
           import os
           from pathlib import Path
           from indexer.ci import analyze
+          from indexer.upstream import confirm_input
           manifest = os.environ.get('INPUT_MANIFEST', '')
+          if not manifest and not confirm_input(os.environ['RESOLVED_COMMIT']):
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                  output.write('superseded=true\n')
+              raise SystemExit(0)
           tag = analyze(Path(manifest), os.environ['REVISION_LABEL'], from_assets=not manifest)
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               output.write(f'checkpoint={tag}\n')
@@ -202,7 +199,10 @@ jobs:
         if: always()
         env:
           SOURCE_OUTCOME: ${{ steps.source.outcome }}
-          ANALYSIS_NEEDED: ${{ steps.prepared.outputs.needed || steps.source.outputs.needed }}
+          READINESS: ${{ steps.pipeline.outputs.superseded == 'true' && 'superseded' || steps.source.outputs.readiness }}
+          OBSERVED_VERSION: ${{ steps.source.outputs.observed }}
+          RESOLVED_COMMIT: ${{ steps.source.outputs.assets_commit }}
+          ANALYSIS_NEEDED: ${{ steps.source.outputs.needed }}
           PIPELINE_OUTCOME: ${{ steps.pipeline.outcome }}
         shell: bash
         run: |
@@ -212,6 +212,11 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
               output.write('## Native analysis\n\nStandard public Ubuntu runner. No Actions artifacts/cache, paid API or larger runner.\n\n')
               output.write(f"- Source check: `{os.environ['SOURCE_OUTCOME']}`; analysis requested: `{os.environ.get('ANALYSIS_NEEDED') == 'true'}`\n")
+              if os.environ.get('READINESS'):
+                  output.write(f"- JP assets: {os.environ['READINESS']}; observed {os.environ['OBSERVED_VERSION']}; commit {os.environ['RESOLVED_COMMIT']}\n")
+              if os.environ.get('READINESS') == 'deferred':
+                  output.write(f"- Waiting without a runner for JP {os.environ['EXPECTED_VERSION']}. No analysis performed. "
+                               "The next dataset notification resolves the new source. Replay manually if missed.\n")
               output.write(f"- Pipeline step: `{os.environ['PIPELINE_OUTCOME']}`\n")
               for path in (LOCAL / 'cache').glob('*/*/*-ci-*/ci-status.json'):
                   state = read_json(path)
