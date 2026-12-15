@@ -194,7 +194,7 @@ pub(super) fn unit_hit_settings(
     // 土台・装飾は選択Lvの率へ解決済み。内部getterの代用キーは1へ統一する。
     hit.effects.scenario_level = 1;
     const TARGETS: [&str; 12] = [
-        "red", "floating", "black", "metal", "alien", "angel", "zombie", "relic", "white", "witch",
+        "red", "floating", "black", "metal", "angel", "alien", "zombie", "relic", "white", "witch",
         "eva", "aku",
     ];
     for part in ["base", "decoration"] {
