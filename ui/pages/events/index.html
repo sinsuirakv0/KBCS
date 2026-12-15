@@ -40,11 +40,28 @@
     <button id="event-prev" type="button">前の50件</button><span id="event-position" class="db-meta"></span><button id="event-next" type="button">次の50件</button>
   </nav>
 </section>
-<section id="event-detail" aria-labelledby="event-title" hidden>
-  <div class="db-toolbar"><a href="/pages/events/" data-event-back>← イベント一覧へ</a></div>
-  <h2 id="event-title" class="table-title" tabindex="-1">イベント詳細</h2>
-  <div id="event-detail-content"></div>
-  <details class="table-section"><summary>取得情報</summary><div id="event-detail-provenance" class="table-section-body db-meta"></div></details>
-</section>
 </div>
-</main></div></body></html>
+</main></div>
+<dialog id="event-detail" aria-labelledby="event-title">
+  <header class="event-detail-bar">
+    <div id="event-detail-badges" class="event-detail-badges"><span class="db-meta">イベント詳細</span></div>
+    <button id="event-close" type="button" aria-label="イベント詳細を閉じる">閉じる</button>
+  </header>
+  <div id="event-detail-scroll" class="event-detail-scroll">
+    <h2 id="event-title" class="table-title" tabindex="-1">イベント詳細</h2>
+    <p id="event-detail-notice" class="event-detail-notice" role="status" hidden></p>
+    <button id="event-detail-refresh" type="button" hidden>再取得</button>
+    <div id="event-detail-content" class="event-detail-sections" hidden>
+      <div id="event-detail-summary"></div>
+      <section class="event-related" aria-labelledby="event-related-title">
+        <h3 id="event-related-title">関連データ</h3>
+        <div id="event-related"></div>
+      </section>
+      <details id="event-condition-details" class="table-section"><summary>期間・繰り返し条件</summary><div id="event-condition-body" class="table-section-body"></div></details>
+      <details id="event-extra-details" class="table-section"><summary id="event-extra-title">内容・報酬</summary><div id="event-extra-body" class="table-section-body"></div></details>
+      <details id="event-version-details" class="table-section"><summary>対象バージョン</summary><div id="event-version-body" class="table-section-body"></div></details>
+      <details id="event-source-details" class="table-section"><summary>出典・取得情報</summary><div id="event-detail-provenance" class="table-section-body"></div></details>
+    </div>
+  </div>
+</dialog>
+</body></html>

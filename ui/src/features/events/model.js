@@ -44,16 +44,58 @@ function rule(value){
   return dateRanges&&monthDays&&days&&timeRanges?{dateRanges,monthDays,weekdays:days,timeRanges}:null;
 }
 
-function readEvent(data){
+const nonnegative=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+const boundedRate=value=>Number.isInteger(value)&&value>=0&&value<=10000?value:null;
+const note=value=>typeof value==='string'?value.replace(/\r\n?/g,'\n').replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g,' ').trim().slice(0,2000):'';
+
+function readWindow(value,start,end){
+  const from=instant(value?.startsAt),to=instant(value?.endsAt);
+  return from!==null&&to!==null&&from>=start&&to<=end&&from<to?{start:from,end:to}:null;
+}
+function readDetail(kind,raw){
+  if(!isRecord(raw)||(raw.kind!=null&&raw.kind!==kind))return null;
+  const message=note(raw.message);
+  if(kind==='item')return {
+    giftId:nonnegative(raw.giftId),giftName:text(raw.giftName,160),
+    quantity:Number.isSafeInteger(raw.quantity)&&raw.quantity>0?raw.quantity:null,
+    message,description:note(raw.description),repeat:['once','repeat'].includes(raw.repeat)?raw.repeat:null,
+  };
+  if(kind==='mission')return {description:note(raw.description),message};
+  if(kind==='gacha'){
+    const rateKeys=['normal','rare','superRare','uberRare','legendRare','featured'];
+    const rates=isRecord(raw.rates)?Object.fromEntries(rateKeys.map(key=>[key,boundedRate(raw.rates[key])])):null;
+    const feature=['ステップアップ','＋かけら','＋福引','＋福引＆かけら'].includes(raw.feature)?raw.feature:null;
+    return {rates,feature,message,guaranteed:typeof raw.guaranteed==='boolean'?raw.guaranteed:null};
+  }
+  return null;
+}
+
+export function eventDetailTiming(event,previous=false){
+  if(!event)return [];
+  const label=previous?'前回データ：':'';
+  const next=event.nextOccurrence;
+  if(event.state==='ended')return [[label+'開催終了',event.end]];
+  if(event.state==='active')return [
+    [label+'この開催枠の終了',event.occurrence?.end??null],
+    ...(next?[[label+'次の開催開始',next.start]]:[]),
+  ];
+  return [[label+'次の開催開始',next?.start??event.occurrence?.start??null,next?null:event.nextOccurrenceStatus==='none'?'この配信期間内にはありません':null]];
+}
+
+function readEvent(data,evaluatedAt){
   if(!isRecord(data)||typeof data.id!=='string'||!idPattern.test(data.id)||typeof data.kind!=='string'||!Object.hasOwn(eventKinds,data.kind))return null;
   const start=instant(data.startsAt),end=instant(data.endsAt);
   if(start===null||end===null||end<=start)return null;
-  const from=instant(data.occurrence?.startsAt),to=instant(data.occurrence?.endsAt);
-  const occurrence=from!==null&&to!==null&&from>=start&&to<=end&&from<to?{start:from,end:to}:null;
+  const occurrence=readWindow(data.occurrence,start,end);
+  const future=readWindow(data.nextOccurrence,start,end);
+  const nextOccurrence=future&&Number.isFinite(evaluatedAt)&&future.start>evaluatedAt&&
+    (!occurrence||future.start>=occurrence.end)?future:null;
+  const nextOccurrenceStatus=nextOccurrence?'scheduled':data.nextOccurrenceStatus==='none'?'none':'unknown';
   const rules=Array.isArray(data.rules)&&data.rules.length<=128?data.rules.map(rule):null;
   const state=typeof data.state==='string'&&Object.hasOwn(eventStates,data.state)?data.state:'unknown';
   const related=Array.isArray(data.related)?data.related.slice(0,128).filter(isRecord):[];
-  return {id:data.id,kind:data.kind,title:text(data.title,160)||'名称未収録',start,end,state,occurrence,rules,related,
+  return {id:data.id,kind:data.kind,title:text(data.title,160)||'名称未収録',start,end,state,occurrence,nextOccurrence,nextOccurrenceStatus,
+    rules,related,detail:readDetail(data.kind,data.detail),
     sourceStatus:['ready','stale'].includes(data.sourceStatus)?data.sourceStatus:null,
     minVersion:versionNumber(data.minVersion),maxVersion:versionNumber(data.maxVersion),
     sourceId:Number.isSafeInteger(data.sourceId)&&data.sourceId>=0?data.sourceId:null};
@@ -71,7 +113,7 @@ export function readSchedule(value){
   const entries=[],ids=new Set();
   let rejected=0;
   if(value.status!=='unavailable')for(const raw of value.entries){
-    const event=readEvent(raw);
+    const event=readEvent(raw,evaluatedAt);
     if(!event||ids.has(event.id)){rejected++;continue;}
     ids.add(event.id);entries.push(event);
   }

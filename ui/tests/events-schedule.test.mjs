@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {eventFromPrevious,eventJst,eventRuleLines,eventSourceIncomplete,eventVersion,eventViewParams,permittedEventLink,readEventView,readSchedule,selectEventPage} from '../src/features/events/model.js';
+import {eventDetailTiming,eventFromPrevious,eventJst,eventRuleLines,eventSourceIncomplete,eventVersion,eventViewParams,permittedEventLink,readEventView,readSchedule,selectEventPage} from '../src/features/events/model.js';
 
 const date='2026-12-15T02:00:00Z',end='2026-12-17T02:00:00Z';
 const entry=(id,state='active',extra={})=>({
@@ -111,4 +111,44 @@ test('一部の取得失敗と前回値を種別ごとに区別する。ミッ�
   assert.equal(eventFromPrevious(before,latest),false);
   assert.equal(eventFromPrevious(before,prior),true);
   assert.equal(eventFromPrevious({...before,retained:true},latest),true);
+});
+
+test('オーバーレイの終了と次枠は検証済みの個別枠を使用。旧APIと範囲外の値を推測しない',()=>{
+  const current={startsAt:date,endsAt:'2026-12-15T03:00:00Z'};
+  const future={startsAt:'2026-12-16T12:00:00Z',endsAt:'2026-12-16T13:00:00Z'};
+  const forms=[
+    entry('valid','active',{occurrence:current,nextOccurrence:future,nextOccurrenceStatus:'scheduled'}),
+    entry('same','active',{occurrence:current,nextOccurrence:current,nextOccurrenceStatus:'scheduled'}),
+    entry('too-long','scheduled',{nextOccurrence:{...future,endsAt:'2026-12-17T03:00:00Z'}}),
+    entry('legacy','scheduled'),
+    entry('explicit-none','inactive',{nextOccurrenceStatus:'none'}),
+    entry('ended','ended'),
+  ];
+  const list=readSchedule(payload(forms)).entries;
+  const find=id=>list.find(event=>event.id===id);
+  assert.deepEqual(eventDetailTiming(find('valid')),[
+    ['この開催枠の終了',Date.parse(current.endsAt)],['次の開催開始',Date.parse(future.startsAt)],
+  ]);
+  assert.equal(eventDetailTiming(find('valid'),true)[0][0],'前回データ：この開催枠の終了');
+  for(const id of ['same','too-long','legacy'])assert.equal(find(id).nextOccurrence,null);
+  assert.equal(find('legacy').nextOccurrenceStatus,'unknown');
+  assert.equal(eventDetailTiming(find('explicit-none'))[0][2],'この配信期間内にはありません');
+  assert.deepEqual(eventDetailTiming(find('ended')),[['開催終了',Date.parse(end)]]);
+});
+
+test('追加の配信値は明示された型を使用し、壊れた数量・割合・方式を表示できる数値にしない',()=>{
+  const rows=readSchedule(payload([
+    entry('g','active',{kind:'gacha',detail:{kind:'gacha',rates:{rare:6970,legendRare:0,superRare:-1,featured:10001},guaranteed:false,feature:'＋かけら',message:'説明\r\n<em>文字列</em>'}}),
+    entry('i','active',{kind:'item',detail:{kind:'item',giftId:828,giftName:'レアチケット',quantity:0,repeat:'daily'}}),
+    entry('good','active',{kind:'item',detail:{giftId:202,quantity:1,repeat:'repeat'}}),
+    entry('wrong','active',{kind:'mission',detail:{kind:'item',description:'違う種別'}}),
+  ])).entries;
+  const item=rows.find(e=>e.id==='i').detail,gacha=rows.find(e=>e.id==='g').detail;
+  assert.equal(item.quantity,null);assert.equal(item.repeat,null);assert.equal(item.giftId,828);
+  assert.equal(rows.find(e=>e.id==='good').detail.quantity,1);
+  assert.equal(rows.find(e=>e.id==='wrong').detail,null);
+  assert.equal(gacha.rates.rare,6970);assert.equal(gacha.rates.legendRare,0);
+  assert.equal(gacha.rates.superRare,null);assert.equal(gacha.rates.featured,null);
+  assert.equal(gacha.guaranteed,false);assert.equal(gacha.feature,'＋かけら');
+  assert.equal(gacha.message,'説明\n<em>文字列</em>');
 });

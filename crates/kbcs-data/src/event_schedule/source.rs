@@ -118,9 +118,9 @@ fn read_official(previous: Option<&Snapshot>, now: i64) -> Result<Snapshot> {
     );
     if previous.is_some_and(|p| {
         p.categories.len() == FEEDS.len()
-            && p.categories
-                .values()
-                .all(|state| state.revision == object.sha && state.labels_complete)
+            && p.categories.values().all(|state| {
+                state.revision == object.sha && state.labels_complete && state.includes_details()
+            })
     }) {
         return merge_feeds(&BTreeMap::new(), object.sha, now, previous);
     }
@@ -336,6 +336,7 @@ fn read_cache(path: &Path) -> Result<Snapshot> {
                         fetched_at: snapshot.fetched_at,
                         updated_at: *updated_at,
                         labels_complete: snapshot.labels_complete,
+                        detail_revision: 0,
                         failed: false,
                     },
                 )

@@ -1,6 +1,7 @@
 import {gachaUrl,loadGachaCatalog} from './gacha.js';
 import {loadStageSearchIndex} from './search-index.js';
 import {stageDetailUrl,stageMapUrl} from './src/features/stages/model.js';
+import {stageEventIndexFacts} from './src/features/events/stage-info.js';
 
 export const eventSchedulePage='/pages/events/';
 export const ongoingStageSearch='/pages/stage-search/?active=1';
@@ -114,7 +115,8 @@ export function createEventLinkResolver({stages,gachas,region='jp'}={}){
     }
     const id=parseId(related.id),map=id===null?mapsByKey.get(related.id):mapsById.get(id);
     if(!map||(related.sourceId!=null&&parseId(related.sourceId)!==map.nativeId))return null;
-    return {href:stageMapUrl(map)+'&stage=all',label:map.name||map.key};
+    const info=stageEventIndexFacts(map,stages);
+    return {href:stageMapUrl(map)+'&stage=all',label:map.name||map.key,...(info?{mapInfo:info}:{})};
   };
 }
 

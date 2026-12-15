@@ -14,6 +14,8 @@ const JST: UtcOffset = match UtcOffset::from_hms(9, 0, 0) {
 };
 const WEEKDAYS: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const SCHEMA: u32 = 1;
+const DETAIL_REVISION: u8 = 1;
+const MAX_DETAIL_TEXT: usize = 800;
 const FRESH: i64 = 15 * 60;
 const FEEDS: [&str; 3] = ["gacha", "stage", "item"];
 fn feed(kind: &str) -> &str {
@@ -114,6 +116,86 @@ impl Rule {
         })
     }
 
+    fn next(&self, not_before: i64, outer: &Span) -> Option<Span> {
+        let first = not_before.max(outer.start);
+        if first >= outer.end {
+            return None;
+        }
+        let first_day = OffsetDateTime::from_unix_timestamp(first)
+            .ok()?
+            .to_offset(JST)
+            .date();
+        let windows = if self.annual.is_empty() {
+            zero_or_one(outer.clone())
+        } else {
+            // Input years are 2000..=2099; eight further years cover even leap-day rules.
+            self.annual
+                .iter()
+                .flat_map(|range| {
+                    ((first_day.year() - 1)..=(first_day.year() + 8))
+                        .filter_map(|year| range.at_year(year))
+                })
+                .filter_map(|span| span.intersection(outer))
+                .filter(|span| span.end > first)
+                .collect()
+        };
+        windows
+            .iter()
+            .filter_map(|window| self.next_in_window(first, window))
+            .min()
+    }
+
+    fn next_in_window(&self, not_before: i64, window: &Span) -> Option<Span> {
+        if self.month_days.is_empty() && self.weekdays.is_empty() && self.clocks.is_empty() {
+            return (window.start >= not_before).then(|| window.clone());
+        }
+        let first = not_before.max(window.start);
+        let mut day = OffsetDateTime::from_unix_timestamp(first)
+            .ok()?
+            .to_offset(JST)
+            .date();
+        // 64 days cover the largest interval between two valid monthly dates,
+        // e.g. Jan 31 to Mar 31; the parser rejects mixed date families.
+        for _ in 0..64 {
+            let midnight = at(day, 0);
+            if midnight >= window.end {
+                break;
+            }
+            if (self.month_days.is_empty() || self.month_days.contains(&day.day()))
+                && (self.weekdays.is_empty()
+                    || self
+                        .weekdays
+                        .contains(&day.weekday().number_days_from_monday()))
+            {
+                let best = if self.clocks.is_empty() {
+                    Span {
+                        start: midnight,
+                        end: at(day, 1440),
+                    }
+                    .intersection(window)
+                    .filter(|s| s.start >= not_before)
+                } else {
+                    self.clocks
+                        .iter()
+                        .filter_map(|slot| {
+                            Span {
+                                start: at(day, slot.start),
+                                end: at(day, slot.end),
+                            }
+                            .intersection(window)
+                            .filter(|s| s.start >= not_before)
+                        })
+                        .min()
+                };
+                if best.is_some() {
+                    return best;
+                }
+            }
+            day = day.next_day()?;
+        }
+        None
+    }
+
     fn occurrence(&self, now: i64, today: Date, outer: &Span) -> Option<Span> {
         let windows = if self.annual.is_empty() {
             zero_or_one(outer.clone())
@@ -178,6 +260,62 @@ struct Related {
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
+struct GachaRates {
+    normal: u16,
+    rare: u16,
+    #[serde(rename = "superRare")]
+    super_rare: u16,
+    #[serde(rename = "uberRare")]
+    uber_rare: u16,
+    #[serde(rename = "legendRare")]
+    legend_rare: u16,
+    featured: u16,
+}
+impl GachaRates {
+    fn valid(&self) -> bool {
+        self.featured <= 10000
+            && [
+                self.normal,
+                self.rare,
+                self.super_rare,
+                self.uber_rare,
+                self.legend_rare,
+            ]
+            .map(u32::from)
+            .iter()
+            .sum::<u32>()
+                == 10000
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+enum Detail {
+    Gacha {
+        rates: Option<GachaRates>,
+        guaranteed: Option<bool>,
+        feature: Option<String>,
+        message: Option<String>,
+    },
+    Item {
+        gift_id: i32,
+        gift_name: Option<String>,
+        quantity: Option<u32>,
+        repeat: Option<String>,
+        message: Option<String>,
+        description: Option<String>,
+    },
+    Mission {
+        description: Option<String>,
+        message: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 struct Entry {
     id: String,
     kind: String,
@@ -189,6 +327,8 @@ struct Entry {
     rules: Vec<Rule>,
     timing_known: bool,
     related: Vec<Related>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    detail: Option<Detail>,
 }
 
 impl Entry {
@@ -211,10 +351,23 @@ impl Entry {
         } else {
             ("inactive", None)
         };
+        let since = occurrence.as_ref().map_or(now, |slot| slot.end);
+        let next = if !self.timing_known || since >= self.span.end {
+            None
+        } else if self.rules.is_empty() {
+            (self.span.start >= since).then(|| self.span.clone())
+        } else {
+            self.rules
+                .iter()
+                .filter_map(|rule| rule.next(since, &self.span))
+                .min()
+        };
         json!({"id":self.id,"kind":self.kind,"title":self.title,
             "sourceId":self.source_id,"minVersion":self.min_version,"maxVersion":self.max_version,
             "startsAt":iso(self.span.start),"endsAt":iso(self.span.end),"state":state,
             "occurrence":occurrence.map(|slot| slot.view()),
+            "nextOccurrenceStatus":if next.is_some() {"scheduled"} else if self.timing_known {"none"} else {"unknown"},
+            "nextOccurrence":next.map(|slot| slot.view()),"detail":self.detail,
             "rules":self.rules.iter().map(Rule::view).collect::<Vec<_>>(),"related":self.related})
     }
 }
@@ -225,9 +378,15 @@ struct FeedState {
     fetched_at: i64,
     updated_at: i64,
     labels_complete: bool,
+    #[serde(default)]
+    detail_revision: u8,
     failed: bool,
 }
 impl FeedState {
+    fn includes_details(&self) -> bool {
+        self.detail_revision == DETAIL_REVISION
+    }
+
     fn status(&self, now: i64, failed: bool) -> &'static str {
         if failed || self.failed || self.fetched_at > now || now - self.fetched_at >= FRESH {
             "stale"
@@ -499,6 +658,12 @@ struct Gift {
     event_id: i32,
     gift_type: i32,
     title: String,
+    #[serde(default)]
+    gift_amount: Option<Value>,
+    #[serde(default)]
+    repeat_flag: Option<Value>,
+    #[serde(default)]
+    message: Option<Value>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -511,6 +676,14 @@ struct Item {
 #[derive(Deserialize)]
 struct Gacha {
     id: i32,
+    #[serde(default)]
+    rates: Option<Value>,
+    #[serde(default)]
+    guaranteed: Option<Value>,
+    #[serde(default)]
+    flags: Option<Value>,
+    #[serde(default)]
+    message: Option<Value>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -590,10 +763,12 @@ struct Names {
     maps: Vec<(i32, i32, String)>,
     sale: BTreeMap<i32, String>,
     missions: BTreeMap<i32, String>,
+    mission_details: BTreeMap<i32, Detail>,
     rare: BTreeMap<i32, String>,
     normal: BTreeMap<i32, String>,
     ticket: BTreeMap<i32, String>,
     items: BTreeMap<i32, String>,
+    item_descriptions: BTreeMap<i32, String>,
 }
 impl Names {
     fn from_files(files: &BTreeMap<&str, Vec<u8>>, category: &str) -> Result<Self> {
@@ -649,15 +824,39 @@ impl Names {
             "item" => !items.is_empty(),
             _ => false,
         };
+        let descriptions = |filename, mode| {
+            files
+                .get(filename)
+                .and_then(|bytes| load_descriptions(bytes, mode).ok())
+                .unwrap_or_default()
+        };
+        let mission_details = descriptions("Mission_Name.csv", true)
+            .into_iter()
+            .map(|(id, (description, message))| {
+                (
+                    id,
+                    Detail::Mission {
+                        description,
+                        message,
+                    },
+                )
+            })
+            .collect();
+        let item_descriptions = descriptions("item_name.csv", false)
+            .into_iter()
+            .filter_map(|(id, (description, _))| description.map(|v| (id, v)))
+            .collect();
         Ok(Self {
             complete,
             maps,
             sale,
             missions,
+            mission_details,
             rare,
             normal,
             ticket,
             items,
+            item_descriptions,
         })
     }
     fn map_link(&self, id: i32) -> Option<Related> {
@@ -673,7 +872,7 @@ impl Names {
             code: None,
         })
     }
-    fn sale(&self, id: i32) -> (&'static str, String, Option<Related>) {
+    fn sale(&self, id: i32) -> (&'static str, String, Option<Related>, Option<Detail>) {
         if matches!(id,8000..=9999|15000..=15999|17000..=17999) {
             let target = if (15000..=15999).contains(&id) {
                 id - 15000
@@ -682,14 +881,16 @@ impl Names {
             };
             return (
                 "mission",
-                name(&self.missions, target, format!("ミッション {id}")),
+                mission_text(&name(&self.missions, target, format!("ミッション {id}"))),
                 None,
+                self.mission_details.get(&target).cloned(),
             );
         }
         (
             "stage",
             name(&self.sale, id, format!("ステージイベント {id}")),
             self.map_link(id),
+            None,
         )
     }
     fn gacha(&self, kind: u8, id: i32) -> (String, Option<Related>) {
@@ -740,6 +941,138 @@ fn plain(input: &str) -> String {
         .take(MAX_TEXT)
         .collect()
 }
+fn mission_text(text: &str) -> String {
+    text.replace("（進行度%d/%d）", "")
+        .replace("(進行度%d/%d)", "")
+        .replace("%d", "［必要数不明］")
+}
+
+fn detail_text(input: &str) -> Option<String> {
+    let mut output = String::new();
+    let mut rest = input;
+    let mut count = 0;
+    while !rest.is_empty() && count < MAX_DETAIL_TEXT {
+        if let Some(tag) = rest.strip_prefix('<')
+            && let Some((body, tail)) = tag.split_once('>')
+        {
+            if body.eq_ignore_ascii_case("br")
+                || body.eq_ignore_ascii_case("br/")
+                || body.eq_ignore_ascii_case("br /")
+            {
+                output.push('\n');
+                count += 1;
+            }
+            rest = tail;
+            continue;
+        }
+        let next = rest.chars().next()?;
+        rest = &rest[next.len_utf8()..];
+        if !next.is_control() || next == '\n' {
+            output.push(next);
+            count += 1;
+        }
+    }
+    let text = output.trim();
+    (!text.is_empty() && text != "0").then(|| text.to_owned())
+}
+
+type Descriptions = BTreeMap<i32, (Option<String>, Option<String>)>;
+fn load_descriptions(data: &[u8], mission: bool) -> Result<Descriptions> {
+    let mut output = BTreeMap::new();
+    let mut rows = csv::ReaderBuilder::new()
+        .has_headers(false)
+        .flexible(true)
+        .from_reader(data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data));
+    for row in rows.records() {
+        let row = row?;
+        let Some(id) = row.get(0).and_then(|v| v.trim().parse::<i32>().ok()) else {
+            continue;
+        };
+        let (description, message) = if mission {
+            let Some(content) = row.get(1) else {
+                continue;
+            };
+            let (body, popup) = content
+                .split_once([',', '，'])
+                .map_or((content, None), |(a, b)| (a, Some(b)));
+            let instructions = body
+                .split_once("<br>")
+                .and_then(|(_, body)| detail_text(body))
+                .map(|body| mission_text(&body));
+            (
+                instructions,
+                popup
+                    .or_else(|| row.get(2))
+                    .and_then(detail_text)
+                    .map(|body| mission_text(&body)),
+            )
+        } else {
+            (row.get(2).and_then(detail_text), None)
+        };
+        if description.is_some() || message.is_some() {
+            output.entry(id).or_insert((description, message));
+        }
+    }
+    Ok(output)
+}
+
+fn gacha_detail(unit: &Gacha) -> Detail {
+    // These documented labels are exactly the available Web KBC feature mapping.
+    let feature = match unit.flags.as_ref().and_then(Value::as_u64) {
+        Some(4) => Some("ステップアップ"),
+        Some(20600) => Some("＋福引＆かけら"),
+        Some(16384) => Some("＋かけら"),
+        Some(4216) => Some("＋福引"),
+        _ => None,
+    };
+    Detail::Gacha {
+        rates: unit
+            .rates
+            .as_ref()
+            .and_then(|rates| serde_json::from_value::<GachaRates>(rates.clone()).ok())
+            .filter(GachaRates::valid),
+        guaranteed: unit.guaranteed.as_ref().and_then(Value::as_bool),
+        feature: feature.map(str::to_owned),
+        message: unit
+            .message
+            .as_ref()
+            .and_then(Value::as_str)
+            .and_then(detail_text),
+    }
+}
+
+fn item_detail(gift: &Gift, names: &Names) -> Detail {
+    let repeat = match gift.repeat_flag.as_ref().and_then(Value::as_i64) {
+        Some(0) => Some("once"),
+        Some(1) => Some("repeat"),
+        _ => None,
+    };
+    // Compound packs and announcement entries do not use this value as item count.
+    let quantity = gift
+        .gift_amount
+        .as_ref()
+        .filter(|_| (0..300).contains(&gift.gift_type))
+        .and_then(Value::as_u64)
+        .filter(|v| (1..=1_000_000_000).contains(v))
+        .map(|v| v as u32);
+    Detail::Item {
+        gift_id: gift.gift_type,
+        gift_name: names
+            .items
+            .get(&gift.gift_type)
+            .filter(|v| !v.is_empty())
+            .cloned(),
+        quantity,
+        repeat: repeat.map(str::to_owned),
+        message: gift
+            .message
+            .as_ref()
+            .and_then(Value::as_str)
+            .and_then(detail_text),
+        description: names.item_descriptions.get(&gift.gift_type).cloned(),
+    }
+}
+
 fn load_names(data: &[u8]) -> Result<BTreeMap<i32, String>> {
     let mut output = BTreeMap::new();
     let mut rows = csv::ReaderBuilder::new()
@@ -769,6 +1102,7 @@ struct EntryInput<'a> {
     source_id: i32,
     title: String,
     related: Option<Related>,
+    detail: Option<Detail>,
 }
 fn make_entry(input: EntryInput<'_>) -> Result<Entry> {
     let EntryInput {
@@ -779,6 +1113,7 @@ fn make_entry(input: EntryInput<'_>) -> Result<Entry> {
         source_id,
         title,
         related,
+        detail,
     } = input;
     let (rules, timing_known) = rules(raw, published);
     // Keep entries stable across row reordering while distinguishing overlaps.
@@ -794,6 +1129,7 @@ fn make_entry(input: EntryInput<'_>) -> Result<Entry> {
         rules,
         timing_known,
         related: related.into_iter().collect(),
+        detail,
     })
 }
 
@@ -834,6 +1170,7 @@ fn load_feed(
                         source_id: unit.id,
                         title,
                         related,
+                        detail: Some(gacha_detail(&unit)),
                     })?);
                 }
             }
@@ -853,7 +1190,7 @@ fn load_feed(
                     "ステージ開催データの配列上限"
                 );
                 for source_id in row.stage_ids {
-                    let (kind, title, related) = names.sale(source_id);
+                    let (kind, title, related, detail) = names.sale(source_id);
                     entries.push(make_entry(EntryInput {
                         header: &row.header,
                         rules: &row.time_blocks,
@@ -862,6 +1199,7 @@ fn load_feed(
                         source_id,
                         title,
                         related,
+                        detail,
                     })?);
                     ensure!(entries.len() <= MAX_ENTRIES, "イベント展開上限");
                 }
@@ -896,6 +1234,7 @@ fn load_feed(
                     source_id: row.gift.event_id,
                     title,
                     related: None,
+                    detail: Some(item_detail(&row.gift, &names)),
                 })?);
             }
 
@@ -915,6 +1254,7 @@ fn load_feed(
             fetched_at: now,
             updated_at,
             labels_complete: names.complete,
+            detail_revision: DETAIL_REVISION,
             failed: false,
         },
         entries,
@@ -939,7 +1279,8 @@ fn merge_feeds(
                 .filter(|e| feed(&e.kind) == kind)
                 .cloned()
         };
-        let current = if let Some(old) = old.filter(|o| o.revision == revision && o.labels_complete)
+        let current = if let Some(old) =
+            old.filter(|o| o.revision == revision && o.labels_complete && o.includes_details())
         {
             let mut state = old.clone();
             state.fetched_at = checked_at;
@@ -1119,6 +1460,152 @@ mod tests {
         assert_eq!(
             target(timestamp("20261217", "1100").unwrap())["state"],
             "ended"
+        );
+    }
+
+    #[test]
+    fn overlay_next_slots_are_real_and_content_is_typed() {
+        let mut files = fixtures();
+        let mut gacha: Value = serde_json::from_slice(&files["gatya.json"]).unwrap();
+        gacha["data"][0]["gachas"][0] = json!({"id":1043,"rates":{"normal":0,"rare":6970,
+            "superRare":2500,"uberRare":500,"legendRare":30,"featured":0},
+            "guaranteed":true,"flags":16384,"message":"案内<br>2行目"});
+        gacha["data"][1]["gachas"][0]["rates"] = json!({"rare":10001});
+        files.insert("gatya.json", serde_json::to_vec(&gacha).unwrap());
+        let mut item: Value = serde_json::from_slice(&files["item.json"]).unwrap();
+        item["data"][0]["gift"]["giftAmount"] = json!(1);
+        item["data"][0]["gift"]["repeatFlag"] = json!(4);
+        item["data"][0]["gift"]["message"] = json!("説明<br>次の行");
+        files.insert("item.json", serde_json::to_vec(&item).unwrap());
+        files.insert(
+            "item_name.csv",
+            "202,Gift,１枚<br>価格：160円".as_bytes().to_vec(),
+        );
+        files.insert(
+            "Mission_Name.csv",
+            "0,クエスト%d回<br>説明%d回（進行度%d/%d）,告知"
+                .as_bytes()
+                .to_vec(),
+        );
+        let now = timestamp("20261215", "2059").unwrap();
+        let snapshot = normalize(&files, "a".repeat(40), now).unwrap();
+        let at_time = |instant| {
+            snapshot.view(instant, "ready", false, None)["entries"]
+                .as_array()
+                .unwrap()
+                .clone()
+        };
+        let upcoming = at_time(now);
+        let stage = upcoming.iter().find(|e| e["sourceId"] == 36029).unwrap();
+        assert_eq!(stage["nextOccurrenceStatus"], "scheduled");
+        assert_eq!(
+            stage["nextOccurrence"],
+            json!({"startsAt":"2026-12-15T12:00:00Z","endsAt":"2026-12-15T13:00:00Z"})
+        );
+        let active = at_time(timestamp("20261215", "2100").unwrap());
+        let stage = active.iter().find(|e| e["sourceId"] == 36029).unwrap();
+        assert_eq!(stage["state"], "active");
+        assert_eq!(stage["nextOccurrenceStatus"], "none");
+        let detail = &upcoming
+            .iter()
+            .find(|e| e["related"][0]["code"] == "R1043")
+            .unwrap()["detail"];
+        assert_eq!(detail["rates"]["legendRare"], 30);
+        assert_eq!(detail["guaranteed"], true);
+        assert_eq!(detail["feature"], "＋かけら");
+        assert_eq!(detail["message"], "案内\n2行目");
+        assert!(
+            upcoming.iter().find(|e| e["sourceId"] == 23).unwrap()["detail"]["rates"].is_null()
+        );
+        let detail = &upcoming.iter().find(|e| e["kind"] == "item").unwrap()["detail"];
+        assert_eq!(detail["giftName"], "Gift");
+        assert_eq!(detail["quantity"], 1);
+        assert_eq!(detail["description"], "１枚\n価格：160円");
+        assert!(detail["repeat"].is_null());
+        assert_eq!(detail["message"], "説明\n次の行");
+        let mission = upcoming.iter().find(|e| e["sourceId"] == 15000).unwrap();
+        assert_eq!(mission["title"], "クエスト［必要数不明］回");
+        assert_eq!(mission["detail"]["description"], "説明［必要数不明］回");
+        assert_eq!(mission["detail"]["message"], "告知");
+        assert!(
+            !serde_json::to_string(&upcoming)
+                .unwrap()
+                .contains("example.invalid")
+        );
+    }
+
+    #[test]
+    fn ongoing_legacy_cache_upgrades_in_place_without_losing_last_good() {
+        let now = timestamp("20261215", "2059").unwrap();
+        let revision = "a".repeat(40);
+        let mut old = normalize(&fixtures(), revision.clone(), now).unwrap();
+        for category in old.categories.values_mut() {
+            category.detail_revision = 0;
+        }
+        for v in &mut old.entries {
+            v.detail = None;
+        }
+        // With no source available the loader returns error and Events retains
+        // the on-disk last good snapshot. Partial success may persist safe changes.
+        assert!(merge_feeds(&BTreeMap::new(), revision.clone(), now + 1, Some(&old)).is_err());
+        assert!(old.entries.iter().all(|v| v.detail.is_none()));
+        let mut partial_files = fixtures();
+        partial_files.remove("item.json");
+        let offline = merge_feeds(&partial_files, revision.clone(), now + 1, Some(&old)).unwrap();
+        assert_eq!(offline.entries.len(), old.entries.len());
+        assert!(offline.categories["item"].failed);
+        assert!(!offline.categories["item"].includes_details());
+        assert!(
+            offline
+                .entries
+                .iter()
+                .filter(|v| v.kind == "item")
+                .all(|v| v.detail.is_none())
+        );
+        let refreshed = merge_feeds(&fixtures(), revision, now + 2, Some(&offline)).unwrap();
+        assert_eq!(refreshed.entries.len(), old.entries.len());
+        assert!(
+            refreshed
+                .categories
+                .values()
+                .all(FeedState::includes_details)
+        );
+        assert!(refreshed.entries.iter().any(|v| v.detail.is_some()));
+    }
+
+    #[test]
+    fn next_slot_jumps_months_and_years_without_inventing_dates() {
+        let this = timestamp("20260131", "1100").unwrap();
+        let window = Span {
+            start: timestamp("20260101", "0").unwrap(),
+            end: timestamp("20310101", "0").unwrap(),
+        };
+        let monthly = Rule {
+            month_days: vec![31],
+            ..Rule::default()
+        };
+        assert_eq!(
+            monthly.next(this, &window).unwrap().start,
+            timestamp("20260331", "0").unwrap()
+        );
+        let annual = Rule {
+            annual: vec![Annual {
+                start: Edge {
+                    month: 2,
+                    day: 29,
+                    minute: 0,
+                },
+                end: Edge {
+                    month: 3,
+                    day: 1,
+                    minute: 0,
+                },
+            }],
+            ..Rule::default()
+        };
+        assert_eq!(
+            annual.next(this, &window).unwrap().start,
+            timestamp("20280229", "0").unwrap()
         );
     }
 
