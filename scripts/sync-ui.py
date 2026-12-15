@@ -19,7 +19,7 @@ queue=['src/app/main.js','src/features/units/search.js','src/features/units/comb
 local_ui_files={'src/features/stages/'+name for name in ['search.js','view.js','model.js','style.css']}
 # アプリ固有の起動・更新・スマホ分岐をWeb用の入口で上書きしない。
 local_ui_files.add('src/app/main.js')
-local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style.css','search.js','model.js'])
+local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style.css','search.js','model.js','detail.js'])
 local_ui_files.update('src/features/units/'+name for name in ['growth.js','style.css','view.js','sheet.js'])
 local_ui_files.update('src/shared/ui/'+name for name in ['data-sheet.js','data-sheet.css','display-settings.js','display-editor.js','display-editor.css'])
 local_ui_files.update('src/shared/browser/'+name for name in ['capture.js','session-id.js'])

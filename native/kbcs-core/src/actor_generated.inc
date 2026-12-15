@@ -2167,11 +2167,11 @@ n_006e4aec(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
     iVar13 = n_005bce20(ctx,0,uVar12);
     iVar14 = n_00a95a68(ctx,0,param_3,param_5);
     if (param_6 == 2) {
-      uVar19 = (uint64_t)((iVar14 * param_19) / 500);
+      uVar19 = (uint64_t)(int32_t(uint32_t(iVar14)*uint32_t(param_19)) / 500);
       ctx.damageStep(SecondaryRate,Scale,param_19,500,uVar19);
     }
     else {
-      iVar14 = (iVar14 * param_19) / 100;
+      iVar14 = int32_t(uint32_t(iVar14)*uint32_t(param_19)) / 100;
       uVar19 = (uint64_t)iVar14;
       if(param_19!=100)ctx.damageStep(SecondaryRate,Scale,param_19,100,uVar19);
       if (param_6 == 1) {
@@ -2215,7 +2215,7 @@ n_006e4aec(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
     uVar17 = n_00a999e4(ctx,0,param_3);
     if ((uVar17 >> 1 & 1) != 0) {
       iVar14 = n_0066398c(ctx,param_1 + 0x1560,uVar11,0x12,0,0);
-      uVar19 = ctx.damageScale(DefeatOrb,uVar19,iVar14 + 100,100);
+      uVar19 = ctx.damageScale(DefeatOrb,uVar19,iVar14 + 100 + ctx.rogueBonus(0,param_3,1008),100);
     }
     iVar14 = n_00a9c3bc(ctx,0,param_3);
     if ((0 < iVar14) && (iVar14 = n_00a9c49c(ctx,0,param_3), 0 < iVar14)) {
@@ -2239,7 +2239,7 @@ LAB_006e4ff0:
          (iVar14 = n_00663c44(ctx,param_1 + 0x1560,uVar11,0,0,0,0), 0 < iVar14)) {
         iVar15 = n_00a9fb88(ctx,0,uVar11,iVar13,1,0xffffffff,param_5,1,0);
         n_00a9fb88(ctx,0,uVar11,iVar13,1,0xffffffff,param_5,1,0);
-        const int add=(iVar15*iVar14)/100;
+        const int add=int32_t(uint32_t(iVar15)*uint32_t(iVar14))/100;
         uVar29+=add;ctx.damageStep(AttackOrb,AddProduct,iVar14,100,uVar29,iVar15);
       }
       uVar20 = n_00a96cd8(ctx,1,param_4);
@@ -2317,7 +2317,7 @@ LAB_006e52a4:
             iVar16 = n_0088f9e4(ctx,param_1 + 0x448e70,0xe,uVar11);
             n_0088f9e4(ctx,param_1 + 0x448e70,0xe,uVar11);
             uVar17 = n_005bc198(ctx);
-            uVar19 = ctx.damageScale(Strong,uVar19,iVar14 + iVar15 + 0x5dc,1000);
+            uVar19 = ctx.damageScale(Strong,uVar19,iVar14 + iVar15 + 0x5dc + 10*ctx.rogueBonus(0,param_3,1001),1000);
             uVar19 = ctx.damageScale(TraitCombo,uVar19,iVar16+100,100);
             if (param_2 == 0 && ((uVar17 ^ 0xffffffff) & 1) == 0) {
               uVar18 = n_00a960ac(ctx,0,param_3);
@@ -2337,7 +2337,7 @@ LAB_006e52a4:
             iVar16 = n_0088f9e4(ctx,param_1 + 0x448e70,0xf,uVar11);
             n_0088f9e4(ctx,param_1 + 0x448e70,0xf,uVar11);
             uVar17 = n_005bc198(ctx);
-            uVar19 = ctx.damageScale(Massive,uVar19,iVar14 + iVar15 + 900,300);
+            uVar19 = ctx.damageScale(Massive,uVar19,iVar14 + iVar15 + 900 + 3*ctx.rogueBonus(0,param_3,1002),300);
             uVar19 = ctx.damageScale(TraitCombo,uVar19,iVar16+100,100);
             if (param_2 == 0 && ((uVar17 ^ 0xffffffff) & 1) == 0) {
               uVar18 = n_00a960ac(ctx,0,param_3);
@@ -2672,7 +2672,7 @@ LAB_006e65ac:
         }
       }
       else {
-        iVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x13,uVar14);
+        iVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x13,uVar14) + ctx.rogueBonus(param_2,param_3,1006);
         iVar19 = ((iVar17 + 100) * ((iVar19 * (iVar15 + 0x5dc)) / 0x5dc)) / 100;
         n_0088f9e4(ctx,param_1 + 0x448e70,0x13,uVar14);
         uVar21 = n_00a9ad10(ctx,param_2,param_3);
@@ -2726,7 +2726,7 @@ LAB_006e65ac:
         }
       }
       else {
-        iVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x12,uVar14);
+        iVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x12,uVar14) + ctx.rogueBonus(param_2,param_3,1005);
         iVar19 = ((iVar17 + 100) * ((iVar19 * (iVar15 + 0x5dc)) / 0x5dc)) / 100;
         n_0088f9e4(ctx,param_1 + 0x448e70,0x12,uVar14);
         uVar21 = n_00a9ad10(ctx,param_2,param_3);
@@ -2781,7 +2781,7 @@ LAB_006e65ac:
         }
       }
       else {
-        iVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x14,uVar14);
+        iVar17 = n_0088f9e4(ctx,param_1 + 0x448e70,0x14,uVar14) + ctx.rogueBonus(param_2,param_3,1007);
         iVar19 = ((iVar17 + 100) * ((iVar19 * (iVar15 + 0x5dc)) / 0x5dc)) / 100;
         n_0088f9e4(ctx,param_1 + 0x448e70,0x14,uVar14);
         uVar21 = n_00a9ad10(ctx,param_2,param_3);
@@ -2936,10 +2936,10 @@ n_006e79bc(Context &ctx,int64_t param_1,int32_t param_2,uint32_t param_3,int32_t
   iVar7 = n_005bce20(ctx,0,uVar6);
   iVar8 = n_00a95a68(ctx,1,param_3,param_5);
   if (param_6 == 2) {
-    uVar13 = (uint64_t)((iVar8 * param_19) / 500);
+    uVar13 = (uint64_t)(int32_t(uint32_t(iVar8)*uint32_t(param_19)) / 500);
   }
   else {
-    iVar8 = (iVar8 * param_19) / 100;
+    iVar8 = int32_t(uint32_t(iVar8)*uint32_t(param_19)) / 100;
     uVar13 = (uint64_t)iVar8;
     if (param_6 == 1) {
 
@@ -3361,7 +3361,7 @@ LAB_006e8be0:;
                   uVar14 = n_005bc198(ctx);
                   uVar13 = ctx.damageScale(Strong,uVar13,0x5dc-iVar8,3000);
                   uVar13 = ctx.damageScale(TraitCombo,uVar13,100-iVar10,100);
-                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9,100);
+                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9-ctx.rogueBonus(0,param_4,1001),100);
                   if ((uVar14 & 1) != 0) {
                     uVar11 = n_00a960ac(ctx,0,param_4);
                     uVar11 = n_009d4e1c(ctx,param_1 + 0x428,0x10,uVar11);
@@ -3384,7 +3384,7 @@ LAB_006e8be0:;
                   uVar14 = n_005bc198(ctx);
                   uVar13 = ctx.damageScale(Resistant,uVar13,0x5dc-iVar8,6000);
                   uVar13 = ctx.damageScale(TraitCombo,uVar13,100-iVar10,100);
-                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9,100);
+                  uVar13 = ctx.damageScale(TraitOrb,uVar13,100-iVar9-ctx.rogueBonus(0,param_4,1003),100);
                   if ((uVar14 & 1) != 0) {
                     uVar11 = n_00a960ac(ctx,0,param_4);
                     uVar11 = n_009d4e1c(ctx,param_1 + 0x428,0x11,uVar11);
@@ -4296,7 +4296,7 @@ LAB_006eddc8:
                 fruits[fruit_count++] = local_128[0];
                 uVar39 = (uint32_t)*std::max_element(fruits,fruits+7);
                 iVar13 = ctx.s32(piVar40+(2)*4);
-                iVar15 = n_0088f9e4(ctx,param_1 + 0x448e70,0x11,0xffffffff);
+                iVar15 = n_0088f9e4(ctx,param_1 + 0x448e70,0x11,0xffffffff) + ctx.rogueBonus(0,0,1004);
                 iVar16 = n_00a9bf40(ctx,param_3,uVar23 & 0xffffffff);
                 iVar13 = ((0xc - iVar13) % 0xc) * 10;
                 iVar13 = (int32_t)((uint64_t)((int64_t)((100 - iVar16) *
@@ -7746,7 +7746,8 @@ uint8_t n_00a999e4(Context &ctx,int32_t param_1,int32_t param_2,...) {
     lVar9 = n_0081f580(ctx);
     iVar1 = ctx.s32(lVar9 + (int64_t)param_2 * 0x3ec + (actorBase+0*actorStride+0x0));
     iVar7 = actorForm(ctx.clock,0,param_2);
-    if (1 < iVar7) {
+    const bool rogueKill = ctx.rogueBonus(0,param_2,1008)!=0;
+    if (1 < iVar7 || rogueKill) {
       lVar9 = n_0081f580(ctx);
       iVar7 = ctx.s32(lVar9 + (int64_t)param_2 * 0x3ec + (actorBase+0*actorStride+0x3c4));
       lVar9 = n_0081f580(ctx);
@@ -7756,7 +7757,7 @@ uint8_t n_00a999e4(Context &ctx,int32_t param_1,int32_t param_2,...) {
       }
       else {
         lVar9 = n_0081f580(ctx);
-        uVar10 = actorKillOrb(ctx.clock,param_2);
+        uVar10 = rogueKill || actorKillOrb(ctx.clock,param_2);
 
         if ((uVar10 & 1) != 0) {
           bVar11 = bVar11 | 2;

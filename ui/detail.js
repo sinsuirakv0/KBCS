@@ -7,7 +7,7 @@ import {createUnitDetailCalculation} from './unit-detail-calculation.js';
 import {readSimulationProfile} from './simulation-store.js';
 import {createUnitDetailEquipment} from './unit-detail-equipment.js';
 import {createLevelControl} from './src/shared/browser/level-control.js';
-import {createDamageCalculator} from './damage-calculator.js';
+import {createDamageCalculator,createActionTargets} from './damage-calculator.js';
 import {deferActionPreview,deferDetailSource} from './src/features/motion/deferred-action-preview.js';
 import {bindStatHelp} from './src/shared/browser/stat-help.js';
 import {createUnitGrowth} from './src/features/units/growth.js';
@@ -228,12 +228,15 @@ try{
   element('unit-form-sheets').insertAdjacentHTML('afterend',pictureBookHtml(database,{includeSupported:false}));
   gachaPanel=createUnitGachaPanel(database,unit);
   const selected=unit.forms.find(form=>form.code===params.get('form'))||unit.forms.at(-1);
+  const actionTargets=createActionTargets(database);
   actionPreview=deferActionPreview(element('unit-action-panel'),()=>{
     const calculation=prepared,form=growthForm;
     const profile=calculation?.calculate(form);
-    return profile&&{
-      id:unit.id,form,level:profile.stats.level,abilities:profile.form.abilities,key:calculation.growthKey,attackCycle:profile.stats.attackCycle,
-      attack:(options,signal)=>calculation.action(form,options,signal),
+    if(!profile)return;
+    const targets=actionTargets.forForm(profile.form);
+    return {
+      id:unit.id,form,level:profile.stats.level,abilities:profile.form.abilities,key:[calculation.growthKey,targets],attackCycle:profile.stats.attackCycle,
+      attack:(options,signal)=>calculation.action(form,{...options,targets},signal),
     };
   },{onMount:mountActionForm});
   selectForm(selected);
@@ -269,6 +272,7 @@ try{
   }
   element('unit-form-tabs').addEventListener('click',event=>{const link=event.target.closest('[data-form]');if(link)changeForm(link.dataset.form);});
   function mountActionForm(){
+    actionTargets.mount(element('unit-action-panel'),()=>actionPreview.update());
     const actionForm=element('unit-action-form');
     actionForm.replaceChildren(...unit.forms.map(form=>{
       const button=document.createElement('button');

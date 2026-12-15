@@ -137,7 +137,7 @@ static uint32_t detailStats(const KbcsBattleProfile *profile,const KbcsActorEnvi
    result.ability_hits[i]=n_00a95f08(ctx,0,slot,i);
   }
   if(timing){
-   result.targets=unitTargets(ctx,profile->spawn.raw-2,profile->spawn.form);
+   result.targets=unitTargets(ctx,profile->spawn.raw-2,profile->spawn.form,true);
    detailAbilities(ctx,slot,result.abilities);
    const auto interval=int32_t(n_00a95c2c(ctx,0,slot));
    if(wait){
@@ -214,11 +214,14 @@ static uint32_t detailDamage(const KbcsBattleProfile *profile,const KbcsActorEnv
      if((crit&&!critical)||(sav&&!savage))continue;
      call.hit.flags[0]=crit;call.hit.flags[5]=sav;
      const bool selected=attribute_estimate?crit==(critical==100)&&sav==(savage==100):crit==(in.critical&&critical)&&sav==(in.savage&&savage);
-     if(attribute_estimate&&!selected)continue;
+     // 0071632c: クリティカル・渾身は別抽選。表示する確定分岐と期待値の集計を分ける。
+     // 片方が確定でも、normal 用の未発動値を残す。選択外で重み0の他の分岐だけ省く。
+     const int weight=(crit?critical:100-critical)*(sav?savage:100-savage);
+     if(!selected&&variant!=0&&!weight)continue;
      int metal=0;const int value=detailHit(ctx,hit,clock,call,enemy,metal,trace&&selected?&trace->outgoing[i]:nullptr,trace&&selected?&trace->metal[i]:nullptr);
      if(variant==0)result.normal[i]=value;
      if(selected){result.selected[i]=value;result.metal[i]=metal;}
-     result.expected[i]+=double(value)*(crit?critical:100-critical)*(sav?savage:100-savage)/10000;
+     result.expected[i]+=double(value)*weight/10000;
     }
    }
   }else if(trace)for(int i=0;i<int(n_00a95b24(ctx,0,slot));++i){

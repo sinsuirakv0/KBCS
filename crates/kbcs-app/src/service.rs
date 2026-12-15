@@ -1160,7 +1160,7 @@ impl Service {
                 .collect::<Result<Vec<_>>>()?;
             let statistics: Vec<kbcs_bridge::StatInput> =
                 serde_json::from_value(value.get("stats").cloned().unwrap_or_else(|| json!([])))?;
-            let enemy_statistics: Vec<kbcs_bridge::enemy::Input> = serde_json::from_value(
+            let enemy_statistics: Vec<kbcs_bridge::enemy::Calculation> = serde_json::from_value(
                 value
                     .get("enemyStats")
                     .cloned()
@@ -1231,7 +1231,7 @@ impl Service {
                 .collect::<Result<Vec<_>>>()?;
             let enemy_statistics = enemy_statistics
                 .iter()
-                .map(|input| kbcs_bridge::enemy::stat(input).map_err(error))
+                .map(|input| input.calculate().map_err(error))
                 .collect::<Result<Vec<_>>>()?;
             let rewards = rewards
                 .iter()
@@ -1870,6 +1870,33 @@ fn native_calculation_service_contract() {
             .status,
         400
     );
+    let shield =
+        json!({"shieldBase":1_666_666,"rowPercent":120,"crownPercent":150,"chapterRate":-1});
+    let hp = json!({"base":1_666_666,"rowPercent":120,"crownPercent":150,"crystalMax":600,"crystalTreasure":500,"castleAttack":0});
+    let calculate = |rows: Value| {
+        service.handle(
+            "POST",
+            "/api/calculate",
+            &serde_json::to_vec(&json!({"enemyStats":rows})).unwrap(),
+        )
+    };
+    let reply = calculate(json!([shield, hp]));
+    assert_eq!(reply.status, 200);
+    let values: Value = serde_json::from_slice(&reply.bytes).unwrap();
+    assert_eq!(
+        values["enemyStats"][0]["stages"],
+        json!([1_999_999, 2_999_998, 2_999_998])
+    );
+    assert_eq!(
+        values["enemyStats"][1]["stages"],
+        json!([1_999_999, 2_999_998, 5_999_996])
+    );
+    let mut invalid = shield.clone();
+    invalid["crystalMax"] = json!(600);
+    assert_eq!(calculate(json!([invalid])).status, 400);
+    let mut invalid = shield;
+    invalid["rowPercent"] = json!(-1);
+    assert_eq!(calculate(json!([invalid])).status, 400);
     for (key, fixture) in [
         (
             "enemyStats",

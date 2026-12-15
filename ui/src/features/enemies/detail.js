@@ -1,7 +1,6 @@
 import {rawTraitsHtml} from '../../../effect-support.js';
 import {pictureBookHtml} from '../../../picture-book.js';
-import {readEnemySettings,writeEnemySettings} from '/native-enemy-statistics.js';
-import {calculateEnemyStats,prepareEnemyStatistics} from '/native-enemy-statistics.js';
+import {readEnemySettings,writeEnemySettings,calculateEnemyStats,prepareEnemyStatistics,enemyCrystals} from '/native-enemy-statistics.js';
 import {readPageParams,writePageParams,bindDetailNavigation} from "/native-state.js";
 import {loadEnemyDatabase} from '../../shared/game/enemies.js';
 import {defaultEnemySettings} from '../../shared/game/enemy-stats.js';
@@ -36,7 +35,7 @@ const actionPreview=deferActionPreview(element('enemy-action-panel'),()=>{
   const s=currentSettings,id=enemy.id;
   const payload={
     id,buildId:database.buildId,rates:[s.health,s.attack,s.nativeCrown].map(Math.trunc),
-    crystals:[s.alien,s.starred,s.god1*10,s.god2*10,s.god3*10].map(Math.trunc),
+    crystals:enemyCrystals(s),
     procs:[s.strengthen,s.critical,s.savage].map(Boolean),
   };
   return {

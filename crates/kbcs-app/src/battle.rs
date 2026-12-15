@@ -18,6 +18,9 @@ pub(super) mod inspector;
 pub mod runtime;
 
 #[cfg(not(target_os = "emscripten"))]
+#[path = "battle_roguelike.rs"]
+mod rogue;
+#[cfg(not(target_os = "emscripten"))]
 #[path = "battle_unit.rs"]
 mod unit;
 #[cfg(not(target_os = "emscripten"))]
@@ -137,6 +140,8 @@ pub struct Prepared {
     profiles: Vec<battle::Profile>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     interference: Vec<(usize, [i32; 4])>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rogue_damage: Vec<(usize, [i32; 8])>,
     rows: Vec<stage::Row>,
     hint_candidates: Vec<i32>,
     hint_lengths: Vec<i32>,
@@ -212,6 +217,9 @@ impl Prepared {
     pub fn start(mut self) -> Result<Session> {
         self.scene.restore_effects()?;
         let mut core = native(battle::Battle::new(&self.config, &self.profiles, &self.rows))?;
+        for (profile, values) in self.rogue_damage {
+            native(core.rogue_damage(profile, values))?;
+        }
         for (profile, values) in self.interference {
             native(core.interference(profile, values))?;
         }
@@ -570,6 +578,18 @@ impl Session {
             .context("幅の範囲外")?;
         let kind = integer(&map["nativeMode"])?;
         let crown = integer(&snapshot["crown"])?;
+        ensure!(crown > 0 && map["stars"].get((crown - 1) as usize).is_some(), "冠が範囲外です");
+        let rogue = rogue::resolve(
+            &database, jp_1610, integer(&map["nativeId"])?, crown,
+            snapshot.get("roguelikeDamageBuffs"), &mut precision,
+        )?;
+        if rogue.is_some() {
+            // 00b0713c / 00b034f8 / 0068bde4: アカウント側の通常本能・本能玉とは併用しない。
+            for member in document.slots.iter_mut().flatten() {
+                member.talents.clear();
+                member.orbs.clear();
+            }
+        }
         let mut environment = actor::Environment {
             unit_modes: [1, 0],
             stage_width: width,
@@ -594,20 +614,6 @@ impl Session {
         };
         let mut hit = actor::HitContext::default();
         unit_treasures(&settings, &document.profile, kind, &mut environment, &mut hit)?;
-        environment.crystal = [
-            environment.treasures[16],
-            environment.treasures[18],
-            environment.treasures[22],
-            environment.treasures[22],
-            environment.treasures[22],
-        ];
-        environment.crystal_max = [
-            600,
-            1500,
-            if (7..=9).contains(&kind) { 1000 } else { 0 },
-            if (7..=9).contains(&kind) { 1000 } else { 0 },
-            if (7..=9).contains(&kind) { 1000 } else { 0 },
-        ];
         let UnitCombos {
             groups: combo_groups,
             global,
@@ -624,6 +630,9 @@ impl Session {
             parameter("battle_af_death_volcano_width")?,
         ];
         unit_hit_settings(&settings, &constants, &document.profile, &mut hit)?;
+        if rogue.is_some() {
+            rogue::damage_parts(&settings, &constants, &document.profile, &mut hit)?;
+        }
         let facility = |id: &str| -> Result<i32> {
             let v = &document.profile["facilities"][id];
             Ok(integer(&v["level"])? + integer(&v["plus"])? - 1)
@@ -668,6 +677,7 @@ impl Session {
 
         let mut profiles = Vec::new();
         let mut interference = Vec::new();
+        let mut rogue_damage = Vec::new();
         let mut models = Vec::new();
         scene.owned_castle();
         environment.castle_x = 3200;
@@ -885,6 +895,10 @@ impl Session {
         }
         // 008cfcf0はマップ・冠・面が固定編成の行と一致する場合に集計値を抑止する。
         let fixed_formation = stage["formation"]["selected"].as_i64() == Some(i64::from(crown) - 1);
+        if fixed_formation {
+            // 00907a78 / 005b22a8: 固定編成では施設などの値も別。自由編成を強制変更しない。
+            precision.note("fixedFormation", i64::from(integer(&map["nativeId"])?));
+        }
         let mut orb_icons: [Vec<[i32; 2]>; 10] = Default::default();
         let mut members: Vec<_> = document
             .slots
@@ -936,15 +950,20 @@ impl Session {
             );
             let talents = kbcs_data::talents::read(&database.connection, region, member.unit_id)?;
             let UnitProfile {
-                definition,
+                mut definition,
                 interference: boost,
                 orbs,
                 orb_count,
                 icons,
                 ..
             } = unit_profile(
-                member, &form, &talents, &equipment, !fixed_formation, jp_1610, &mut precision,
+                member, &form, &talents, &equipment, !fixed_formation && rogue.is_none(),
+                jp_1610, &mut precision,
             )?;
+            if let Some(mode) = &rogue {
+                let bonus = mode.apply(member.unit_id, form.rarity, &mut definition);
+                rogue_damage.push((profiles.len(), bonus));
+            }
             if let Some(out) = orb_icons.get_mut(slot) {
                 *out = icons;
             }
@@ -1421,6 +1440,7 @@ impl Session {
             config,
             profiles,
             interference,
+            rogue_damage,
             rows,
             hint_candidates: candidates,
             hint_lengths: lengths,

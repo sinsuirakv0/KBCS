@@ -295,7 +295,11 @@ pub fn target_mask(talent: &Talent) -> u32 {
     TARGETS
         .iter()
         .enumerate()
-        .filter(|&(_, key)| talent.targets.iter().any(|target| target == key))
+        // 00b0968c: 属性を直接追加する本能と、能力に付随する属性の両方を使う。
+        .filter(|&(_, key)| {
+            talent.effect.kind == "target" && talent.effect.key == *key
+                || talent.targets.iter().any(|target| target == key)
+        })
         .fold(0, |mask, (bit, _)| mask | (1 << bit))
 }
 
@@ -457,7 +461,7 @@ mod tests {
         assert!(allowed(&member, &form, &[], 3, Some(4)));
         assert!(!allowed(&member, &form, &[], 3, Some(5)));
         assert!(!catalog.eligibility(&member, &form, &[]).unwrap().slots[1].unlocked);
-        let talents = [Talent {
+        let mut talents = [Talent {
             combo_unlock: None,
             support: crate::support::Support::Supported,
             raw: None,
@@ -484,6 +488,14 @@ mod tests {
         assert!(allowed(&member, &form, &talents, 3, Some(5)));
         assert!(catalog.eligibility(&member, &form, &talents).unwrap().slots[1].unlocked);
         assert_eq!(member.orbs, vec![None, Some(30074)]);
+        // エイリアン追加本能は、追加属性列を持たない行でも装着対象に含む。
+        talents[0].id = 38;
+        talents[0].effect.kind = "target".into();
+        talents[0].effect.key = "alien".into();
+        talents[0].targets.clear();
+        form.raw[30] = Some(1);
+        assert!(allowed(&member, &form, &talents, 3, Some(5)));
+        form.raw[30] = None;
         member.talents.clear();
         assert!(!allowed(&member, &form, &talents, 3, Some(0)));
         form.index = 3;

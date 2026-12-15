@@ -10,6 +10,64 @@ const sum=values=>values.reduce((total,value)=>total+value,0);
 const metric=(label,number,suffix='')=>'<span class="unit-damage-metric">'+label+' <strong>'+formatNumber(number)+'</strong>'+suffix+'</span>';
 const hasResistance=effect=>effect.defense.every(step=>step.numerator>0);
 
+// 対象限定の味方だけ、最初の有効な対象でグラフを開く。
+// 未指定と「白い敵」は別の条件。手動選択は形態や本能を切り替えても保つ。
+export function automaticActionTargets(form){
+  if(!form.abilities.some(a=>a.key==='target-only'))return [];
+  return form.targets.filter(key=>orbTraits.includes(key)).slice(0,1);
+}
+
+export function createActionTargets(database){
+  const label=key=>labels[key]??database.targets.find(target=>target.key===key)?.label??key;
+  let summary,choices,manual=null,automatic=[];
+  function sync(){
+    if(!summary)return;
+    const selected=manual??automatic;
+    const text=selected.slice(0,2).map(label).join('・')||'属性指定なし';
+    const caption='試算対象：'+text+(selected.length>2?' ほか'+(selected.length-2)+'件':'')+(manual?'':'（自動）');
+    if(summary.textContent===caption)return;
+    summary.textContent=caption;
+    for(const choice of choices)choice.checked=selected.includes(choice.value);
+  }
+  return {
+    forForm(form){
+      automatic=automaticActionTargets(form);
+      sync();
+      return manual??automatic;
+    },
+    mount(panel,redraw){
+      const group=document.createElement('details');
+      summary=document.createElement('summary');
+      group.append(summary);
+      const row=document.createElement('div');
+      row.className='db-toolbar unit-action-controls';
+      row.setAttribute('role','group');
+      row.setAttribute('aria-label','距離別ダメージの試算対象（複数選択可）');
+      choices=[...orbTraits,'colossus','behemoth','sage','villain'].map(key=>{
+        const item=document.createElement('label'),input=document.createElement('input');
+        input.type='checkbox';
+        input.value=key;
+        item.append(input,label(key));
+        row.append(item);
+        return input;
+      });
+      row.addEventListener('change',()=>{
+        manual=choices.filter(choice=>choice.checked).map(choice=>choice.value);
+        sync();redraw();
+      });
+      for(const [text,value] of [['指定なし',[]],['自動に戻す',null]]){
+        const button=document.createElement('button');
+        button.type='button';button.textContent=text;
+        button.addEventListener('click',()=>{manual=value;sync();redraw();});
+        row.append(button);
+      }
+      group.append(row);
+      panel.querySelector('[data-action-distance]').before(group);
+      sync();
+    },
+  };
+}
+
 export function createDamageCalculator(database,forms,initial,readCurrent,readOrbItems){
   const panels=forms.map(form=>createEstimate(database,form,readCurrent,readOrbItems));
   let selected;

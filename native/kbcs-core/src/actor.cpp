@@ -128,6 +128,16 @@ struct Context {
  InterferenceBoost *boost(int side,int slot) const {
   return activePool&&activePool->base==actors?activePool->boost(side,slot):nullptr;
  }
+ int32_t rogueBonus(int side,int slot,int skill) const {
+  if(side||!activePool||activePool->base!=actors||activePool->rogue_damage.empty()||skill<1001||skill>1008)return 0;
+  const auto &rows=activePool->rogue_damage;
+  if(skill!=1008)return rows.begin()->second[skill-1001];
+  if(slot<=0||slot>=limit())return 0;
+  const auto raw=actorAt(actors,0,slot).words[0];
+  if(raw<2)return 0;
+  const auto it=rows.find(raw-2);
+  return it==rows.end()?0:it->second[7];
+ }
  int32_t slowChance(int side,int slot,int32_t base) const {
   auto *b=boost(side,slot);
   return b&&base&&b->active(actorAt(actors,side,slot))?int32_t(uint32_t(base)+uint32_t(b->bonus)):base;
@@ -184,9 +194,16 @@ struct Context {
  Cell<uint8_t> u8(int64_t address){return {*this,address};}
  Cell<uint16_t> u16(int64_t address){return {*this,address};}
  bool unit() const {return (environment.unit_modes[request.side]&1)!=0;}
+ bool rogueUnit() const {
+  return !request.side&&request.raw>=2&&activePool&&activePool->base==actors&&
+         activePool->rogue_damage.count(request.raw-2);
+ }
  bool hasTalent(int effect) const {
-  return unit()&&request.form>=2&&!environment.talents_disabled&&effect>=0&&effect<KBCS_ACTOR_SKILLS&&
-      definition.talent_active[effect]&&request.level_index+1>=definition.talent_min_level[effect];
+  if(!unit()||effect<0||effect>=KBCS_ACTOR_SKILLS||!definition.talent_active[effect])return false;
+  // 00b0713c / 00b034f8: 検証済みの取得効果は通常本能と排他で、第1形態にも適用する。
+  if(rogueUnit())return definition.talent_active[effect]==2;
+  return definition.talent_active[effect]!=2&&request.form>=2&&!environment.talents_disabled&&
+         request.level_index+1>=definition.talent_min_level[effect];
  }
  int talent(int effect,int parameter) const {
   if(parameter<0||parameter>=4)throw std::out_of_range("talent parameter");
@@ -300,7 +317,11 @@ int32_t n_00663af4(Context &c,int64_t,int32_t,int32_t effect,int32_t parameter,i
 int32_t n_0088f9e4(Context &c,int64_t,int32_t type,int32_t unit_id){return c.combo(type,unit_id);}
 int32_t n_00a9f0e0(Context &c,int32_t,int32_t,int32_t,int32_t effect,int32_t parameter){return c.talent(effect,parameter);}
 bool n_00aa2c2c(Context &c,int64_t,int32_t,int32_t,int32_t effect){return c.hasTalent(effect);}
-bool n_00aa4fb0(Context &c,int64_t,int32_t,int32_t,uint32_t mask){return c.request.form>=2&&!c.environment.talents_disabled&&(c.definition.added_targets&mask)!=0;}
+bool n_00aa4fb0(Context &c,int64_t,int32_t,int32_t,uint32_t mask){
+ // 00b0968c → 009e830c。取得済み属性だけを読む。33～41 は赤～白の順。
+ if(c.rogueUnit())return std::has_single_bit(mask)&&mask<=0x100&&c.hasTalent(33+std::countr_zero(mask));
+ return c.request.form>=2&&!c.environment.talents_disabled&&(c.definition.added_targets&mask)!=0;
+}
 uint32_t n_00a9e9fc(Context &c,int32_t,int32_t,int32_t,uint32_t,int32_t){return c.stat(0,false);}
 uint32_t n_00a9fb88(Context &c,int32_t,int32_t,int32_t,uint32_t,int32_t,int32_t hit,uint32_t,uint32_t castle){
  if(c.hit){if(hit<0||hit>2)throw std::out_of_range("raw attack");return c.hit->raw_attack[hit];}
@@ -316,11 +337,11 @@ int32_t n_00a9f9fc(Context &c,int32_t,int32_t,int32_t){
 }
 int32_t n_00aa68ec(Context &c,int32_t,int32_t,int32_t,int32_t){
  if(c.unit())return 0;
- KbcsEnemyStatInput input{c.definition.cells[87],c.environment.hp_percent,c.environment.crown,0,0,0};
+ const auto &env=c.environment;
+ KbcsEnemyShieldInput input{c.definition.cells[87],env.hp_percent,env.stage_kind==3?env.crown:100,
+     env.stage_kind<3&&!env.zombie?env.chapter_rate:-1};
  KbcsEnemyStatOutput output{};
- if(c.environment.stage_kind<3&&!c.environment.zombie)return int32_t((int64_t(input.base)*(c.environment.chapter_rate+10)+5)/10);
- if(c.environment.stage_kind!=3)input.crown_percent=100;
- if(kbcs_core_enemy_stat(&input,&output))throw std::range_error("shield");
+ if(kbcs_core_enemy_shield(&input,&output))throw std::range_error("shield");
  return int32_t(output.stages[2]);
 }
 
@@ -957,6 +978,7 @@ extern "C" uint32_t kbcs_core_battle_equipment(const KbcsBattleOrb *orbs,const i
 }
 
 #include "actor_battle.inc"
+#include "actor_rogue.inc"
 #include "actor_detail.inc"
 #include "actor_sniper.inc"
 

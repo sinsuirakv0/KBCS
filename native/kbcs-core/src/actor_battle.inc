@@ -61,19 +61,20 @@ int unitWait(const KbcsBattleProfile &p,const KbcsActor &actor,int recharge,bool
 }
 int metalDamage(int rate,int hp){return std::max(1,(rate*hp)/100);}
 
-uint32_t unitTargets(Context &source,int id,int form){
- const uint64_t traits[]={n_00aa30a8(source,0,id,form,0),n_00aa3168(source,0,id,form,0),
-  n_00aa3228(source,0,id,form,0),n_00aa32e8(source,0,id,form,0),n_00aa33a8(source,0,id,form,0),
-  n_00a9f838(source,0,id,form,0),n_00aa3468(source,0,id,form,0),n_00aa3528(source,0,id,form,0),
-  n_00aa35e8(source,0,id,form,0),n_00aa4b70(source,0,id,form,0),n_00aa4c30(source,0,id,form,0),
-  n_00aa3bec(source,0,id,form,0)};
+// 00a960ac の対象数は本能抜き、詳細表示は出撃時と同じく本能込み。
+uint32_t unitTargets(Context &source,int id,int form,bool talents){
+ const uint64_t traits[]={n_00aa30a8(source,0,id,form,talents),n_00aa3168(source,0,id,form,talents),
+  n_00aa3228(source,0,id,form,talents),n_00aa32e8(source,0,id,form,talents),n_00aa33a8(source,0,id,form,talents),
+  n_00a9f838(source,0,id,form,talents),n_00aa3468(source,0,id,form,talents),n_00aa3528(source,0,id,form,talents),
+  n_00aa35e8(source,0,id,form,talents),n_00aa4b70(source,0,id,form,talents),n_00aa4c30(source,0,id,form,talents),
+  n_00aa3bec(source,0,id,form,talents)};
  uint32_t mask=0;for(int i=0;i<12;++i)if(traits[i])mask|=1U<<i;
  return mask;
 }
 void unitHitContext(KbcsActorHitContext &context,const KbcsBattleProfile &p,KbcsActorEnvironment &environment,KbcsActor actors[2][51],int enemy,uint32_t &seed){
  context.form=p.spawn.form;
  Context source{p.definition,environment,actors,p.spawn,seed};const int id=p.spawn.raw-2,form=p.spawn.form;
- context.effects.target_count=std::max(1,std::popcount(unitTargets(source,id,form)));
+ context.effects.target_count=std::max(1,std::popcount(unitTargets(source,id,form,false)));
  std::copy_n(p.raw_attack,3,context.raw_attack);
  std::copy_n(&p.definition.orbs[0][0],KBCS_ACTOR_ORBS*4,&context.orbs[0][0]);
  std::copy_n(p.definition.orb_present,KBCS_ACTOR_ORBS,context.orb_present);
@@ -468,6 +469,10 @@ struct KbcsBattle {
  void deathSurge(int side,int slot,bool unit_route,const KbcsBattleProfile &p,KbcsBattleScreenState &screen){
   auto &words=actorAt(actors,side,slot).words;
   const int duration=std::max(1,std::max(config.death_surge_time,config.death_surge_motion[side]));
+  // 00717ac8 / 00719344: 退場を妨げる既存の攻撃だけを、死亡時烈波を追加する前に見る。
+  // 発生Fと終了Fが同じ場合、新しく出した烈波自身で退場を止めない。
+  int32_t blocked=0;
+  if(words[2]>=duration)check(kbcs_core_actor_areas_retirement_blocked(&areas,&waves,side,slot,unit_route,&blocked));
   if(words[2]==config.death_surge_time){
    Context context{p.definition,config.environment,actors,p.spawn,seed};n_006e9c88(context,0,side,slot,0);
    KbcsActorAreaEmission value{};value.surge_present=1;auto &surge=value.surge;
@@ -479,7 +484,6 @@ struct KbcsBattle {
    check(kbcs_core_actor_areas_append(&areas,&value));
   }
   if(words[2]<duration){check(kbcs_core_actor_motion(actors,side,slot,&p.motion));return;}
-  int32_t blocked=0;check(kbcs_core_actor_areas_retirement_blocked(&areas,&waves,side,slot,unit_route,&blocked));
   if(blocked)return;
   // 行動21と4は同じ解放末尾へ入るが、21に通常死亡の通知を発生させない。
   KbcsActorRetirement retirement{0,0,0,std::max(0,p.deployment_slot),actorAt(actors,0,0).words[11],screen.cannon};KbcsActorRetirementResult result{};
@@ -545,6 +549,27 @@ struct KbcsBattle {
   if(!unit_route&&state==17)return;
   check(kbcs_core_actor_transition(actors,&config.environment,side,slot,&p.motion,p.boundary,&sound));
  }
+ // 006d9768 / JP16.1.0 00705b6c。保護前の致死予約を制限する。
+ // 通常の城HP1保持とは別で、特殊城は本体の枠を対象にする。累積被害112は変更しない。
+ void limitCastleDamage(int slot){
+  const auto &w=actorAt(actors,1,slot).words;
+  if(!config.guard_enabled||!w[162]||w[8]<=1||w[19]<w[8])return;
+  // 005e317c: 未出現の有限ボス行を逆向きの閾値で調べ、不成立なら
+  // 005e2fcc（旧005bbc90）の通常の無敵判定へ。残数0＝無限の行はこの比較を通らない。
+  const auto &castle=actorAt(actors,1,0).words;
+  bool pending=false;
+  for(size_t i=0;i<rows.size();++i){
+   const auto &r=rows[i].cells;
+   if(r[8]&&int32_t(uint32_t(r[5])*uint32_t(castle[7]))/100<=castle[8]&&states[i].spawned<r[1]){
+    pending=true;break;
+   }
+  }
+  const KbcsActorDefinition definition{};const KbcsSpawnRequest request{};
+  Context context{definition,config.environment,actors,request,seed};
+  KbcsActorDamageContext damage{config.guard_enabled,{notice[0],notice[1]},rows.data(),states.data(),int32_t(rows.size())};
+  context.damage=&damage;
+  if(pending||n_005bbc90(context))n_00a9bb38(context,1,slot,w[8]-1);
+ }
  void beginFrame(){
   // 006d6d04: 追加生産後、個体時計/新しい命中より前。死亡結果印114は保持する。
   check(kbcs_core_actor_frame_marks(actors,&config.environment));
@@ -596,6 +621,7 @@ struct KbcsBattle {
      int basis=words[8];size_t index=0;const auto *sources=size_t(slot)<inspector.metal.size()?&inspector.metal[slot]:nullptr;
      for(int rate:metal->second){InspectorSourceScope source_scope(sources&&index<sources->size()?(*sources)[index]:KbcsBattleInspectionSource{});++index;const int damage=metalDamage(rate,basis);KbcsActorDamageContext context{config.guard_enabled,{notice[0],notice[1]},rows.data(),states.data(),int32_t(rows.size())};check(kbcs_core_actor_damage(actors,&config.environment,&context,side,slot,damage));std::copy_n(context.notice,2,notice);basis=std::max(0,basis-damage);}
     }
+    if(slot==(config.environment.special_castle>0?config.environment.castle_slot:0))limitCastleDamage(slot);
    }
    KbcsActorProtection protection{};check(kbcs_core_actor_protect(actors,side,slot,&protection));shieldHit(side,slot)=protection.shield_hit;
    if(config.hit.effects.notifications&&result.mode!=4){auto &w=actorAt(actors,side,slot).words;result.score=int32_t(uint32_t(result.score)+uint32_t(w[232]));w[232]=0;}

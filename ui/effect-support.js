@@ -13,6 +13,8 @@ export function battlePrecisionReasons(issues,{dataVersion,calculationVersion,ru
   const subjects={talent:'本能ID',equipment:'本能玉の効果ID',equipmentSlot:'本能玉スロットの解放条件ID',unitColumn:'味方キャラデータの列',enemyColumn:'敵キャラデータの列'};
   return issues.map(({domain,id})=>{
     if(domain==='ruleset')return `JPデータ v${dataVersion} と戦闘計算の参照版 v${calculationVersion} が異なります（ルールセットID ${id}）`;
+    if(domain==='fixedFormation')return '固定編成のステージですが、選んだ編成で計算します。指定の砲・施設の自動設定には未対応です。';
+    if(domain==='roguelike')return '特殊マップでは取得済みの一部の戦闘補正のみ反映します。補正の自動獲得には未対応です。';
     if(domain==='stageRule'||domain==='combo'){
       const stageRule=domain==='stageRule',label=stageRule?'特殊ルール':'にゃんコンボ';
       const name=(stageRule?rules:combos)?.find(value=>value.id===id)?.[stageRule?'label':'name'];

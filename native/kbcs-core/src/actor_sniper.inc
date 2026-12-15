@@ -67,7 +67,8 @@ extern "C" uint32_t kbcs_core_actor_sniper_hit(KbcsActorSniper *state,KbcsActor 
   for(int i=0;i<50;++i){auto &bullet=state->bullets[i];if(!bullet.active||bullet.target!=slot||target[3]<bullet.x)continue;
    const bool eligible=n_00a94484(context,1,slot,-1);bullet.active=0;bool visual=!eligible;
    if(eligible){
-    if(n_00a9cc4c(context,1,slot)<1){const int roll=n_0044a8d8(context,100);
+    // 005ceed0 / JP16.1.0 005f6260: CMP W0, #0; B.GT。正の残り時間だけ回避中。
+    if(int32_t(n_00a9cc4c(context,1,slot))<=0){const int roll=n_0044a8d8(context,100);
      if(int(n_00a9b790(context,1,slot))<=roll){
       n_00a9bbac(context,1,slot,n_00a96cd8(context,1,slot)?1:actorAt(actors,0,0).words[7]/20);
       target[23]=1;visual=true;++*hits;

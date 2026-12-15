@@ -20,6 +20,7 @@ struct InterferenceBoost {
 struct ActorPool {
  KbcsActor (*base)[51];std::deque<ActorExtra> extra;
  int base_count=51;
+ std::map<int32_t,std::array<int32_t,8>> rogue_damage{};
  std::vector<InterferenceBoost> boost_profiles{},boost_slots{};
  InterferenceBoost *boost(int side,int slot){
   if(side||slot<=0||size_t(slot)>=boost_slots.size()||!boost_slots[slot].threshold)return nullptr;

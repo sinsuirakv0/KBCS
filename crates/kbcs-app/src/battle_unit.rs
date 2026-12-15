@@ -133,6 +133,7 @@ pub(super) fn unit_treasures(
     environment: &mut actor::Environment,
     hit: &mut actor::HitContext,
 ) -> Result<()> {
+    let mut maxima = [0; 32];
     for item in settings["treasures"].as_array().context("お宝定義なし")? {
         let id = item["id"].as_str().context("お宝IDなし")?;
         let effect = integer(&item["effectType"])? as usize;
@@ -146,6 +147,7 @@ pub(super) fn unit_treasures(
         let quality = integer(&profile["treasures"][id])?;
         ensure!((0..=100).contains(&quality), "お宝の割合が不正です");
         let maximum = integer(&item["maximumEffect"])?;
+        maxima[effect] += maximum;
         environment.treasures[effect] += if maximum == 0 {
             quality
         } else {
@@ -153,6 +155,11 @@ pub(super) fn unit_treasures(
         };
         hit.fruit_rates[effect] += quality;
     }
+    // JP 16.1.0 00abd8a0 / 00abdaf4: 取得値と上限を同じ章条件で集計する。
+    // 宇宙編の謎のお面は星2/3/4が別のお宝を参照する。
+    let effects = [16, 18, 22, 23, 24];
+    environment.crystal = effects.map(|id| environment.treasures[id]);
+    environment.crystal_max = effects.map(|id| maxima[id]);
     Ok(())
 }
 
@@ -193,10 +200,6 @@ pub(super) fn unit_hit_settings(
     }
     // 土台・装飾は選択Lvの率へ解決済み。内部getterの代用キーは1へ統一する。
     hit.effects.scenario_level = 1;
-    const TARGETS: [&str; 12] = [
-        "red", "floating", "black", "metal", "angel", "alien", "zombie", "relic", "white", "witch",
-        "eva", "aku",
-    ];
     for part in ["base", "decoration"] {
         let selected = &profile["cannon"][part];
         let id = integer(&selected["id"])?;
@@ -213,7 +216,7 @@ pub(super) fn unit_hit_settings(
         let rate = integer(&definition["rates"][level])?;
         let name = definition["effect"].as_str().context("パーツ種別なし")?;
         if part == "base" {
-            hit.base_reductions[TARGETS
+            hit.base_reductions[equipment::TARGETS
                 .iter()
                 .position(|v| *v == name)
                 .context("土台属性なし")?] = rate;
@@ -430,6 +433,31 @@ pub(crate) struct DetailInput {
     hit: Option<battle::detail::Hit>,
     action: Option<ActionInput>,
 }
+const SPECIAL_TARGETS: [&str; 4] = ["colossus", "behemoth", "sage", "villain"];
+
+// 属性表と距離別ダメージで同じビット順を使う。無指定は従来の補正なし。
+fn action_target(keys: &[String]) -> Result<[i32; 2]> {
+    ensure!(
+        keys.len() <= equipment::TARGETS.len() + SPECIAL_TARGETS.len(),
+        "試算対象が多すぎます"
+    );
+    let mut target = [0, 0];
+    for key in keys {
+        let (mask, bit) = if let Some(i) = equipment::TARGETS.iter().position(|k| *k == key) {
+            (&mut target[0], i)
+        } else {
+            let i = SPECIAL_TARGETS
+                .iter()
+                .position(|k| *k == key)
+                .context("試算対象の属性が不正です")?;
+            (&mut target[1], i)
+        };
+        ensure!(*mask & (1 << bit) == 0, "試算対象の属性が重複しています");
+        *mask |= 1 << bit;
+    }
+    Ok(target)
+}
+
 fn first_production() -> i32 {
     1
 }
@@ -652,12 +680,20 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             definition,
         };
         if let Some(request) = &input.action {
+            let target = action_target(&request.targets)?;
             if !request.geometry_only {
-                profile.motion = action::motion_clocks(database, region, ("unit", input.unit_id, form.index))?;
+                profile.motion =
+                    action::motion_clocks(database, region, ("unit", input.unit_id, form.index))?;
             }
             return action::response(&profile, &env, &conditions, &constants, request, |effect| {
                 let (value, _) = native(battle::detail::estimate(
-                    &profile, &env, &conditions, &hit, [0, 0], effect, 0,
+                    &profile,
+                    &env,
+                    &conditions,
+                    &hit,
+                    target,
+                    effect,
+                    0,
                 ))?;
                 Ok(value.selected)
             });
@@ -840,10 +876,7 @@ fn attribute_estimates(
             primary.push((key, mask, damage.selected, defense));
         }
     }
-    for (i, key) in ["colossus", "behemoth", "sage", "villain"]
-        .into_iter()
-        .enumerate()
-    {
+    for (i, key) in SPECIAL_TARGETS.into_iter().enumerate() {
         let mask = 1 << i;
         let (damage, formula) = direct([0, mask])?;
         let defense = formula.defense_rates();
@@ -969,3 +1002,7 @@ fn detail_abilities(rows: &[[i32; 4]; 30]) -> Value {
     }
     values.into()
 }
+
+#[cfg(test)]
+#[path = "battle_damage_tests.rs"]
+mod damage_tests;

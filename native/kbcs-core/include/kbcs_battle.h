@@ -195,6 +195,7 @@ uint32_t kbcs_core_battle_create(const KbcsBattleConfig*,const KbcsBattleProfile
     const KbcsStageRow*,int32_t,KbcsBattle**);
 void kbcs_core_battle_destroy(KbcsBattle*);
 /* JP16.1.0の味方列119..122。既存の119列・251wordのABIはそのまま。戦闘開始前に設定。 */
+uint32_t kbcs_core_battle_rogue_damage(KbcsBattle*,int32_t profile,const int32_t values[8]);
 uint32_t kbcs_core_battle_interference(KbcsBattle*,int32_t profile,const int32_t values[4]);
 uint32_t kbcs_core_battle_advance(KbcsBattle*,const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*);
 /* 借用は次のadvance/破棄まで。同じhandleへ並列にアクセスしない。 */

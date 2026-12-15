@@ -13,6 +13,8 @@ pub(super) struct ActionInput {
     pub effects: u32,
     #[serde(default)]
     pub geometry_only: bool,
+    #[serde(default)]
+    pub targets: Vec<String>,
 }
 
 pub(super) fn motion_clocks(
@@ -116,6 +118,7 @@ pub(crate) fn enemy(database: &Database, region: &str, input: EnemyInput) -> Res
     ensure!(
         input.action.seed != 0
             && input.action.effects <= 31
+            && input.action.targets.is_empty()
             && input
                 .rates
                 .into_iter()

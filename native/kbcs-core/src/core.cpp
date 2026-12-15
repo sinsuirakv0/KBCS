@@ -118,13 +118,22 @@ static uint32_t calculateHit(const KbcsHitInput *in, KbcsHitOutput *out, bool in
   if (!save()) return 2;
   if (has(KBCS_VILLAIN) && in->villain_rate>0) scale(incoming?1000:in->villain_rate,incoming?in->villain_rate:1000);
   if (!save()) return 2;
-  if (!incoming) value += int64_t(in->raw_attack)*in->attack_orb/100;
-  else scale(100-in->resistance,100);
+  if (!incoming) {
+    // 00711588: 原本攻撃力×玉は32bit積。単体計算ではprepare_attackと同様、
+    // 100で割った後だけが範囲内でも誤った値を返さず、積の時点で拒否する。
+    const int64_t product=int64_t(in->raw_attack)*in->attack_orb;
+    if (!valid(product)) return 2;
+    value += product/100;
+  } else scale(100-in->resistance,100);
   if (!save()) return 2;
   if (incoming) {
     scale(100-in->defense_orb,100); if (!save()) return 2;
-    scale(10000-in->base_reduction,10000); if (!save()) return 2;
-    scale(10000-in->decoration_reduction,10000); if (!save()) return 2;
+    // JP 16.1.0 007147dc～007147ec: 城（被弾枠0）は土台・装飾を通さない。
+    // 採用しない場合も段番号は通常の味方への命中と合わせる。
+    if (!in->castle) scale(10000-in->base_reduction,10000);
+    if (!save()) return 2;
+    if (!in->castle) scale(10000-in->decoration_reduction,10000);
+    if (!save()) return 2;
   } else { if (!save() || !save() || !save()) return 2; }
   if (in->metal && !in->critical && value > 0) value = 1;
   if (!save()) return 2;

@@ -39,6 +39,10 @@ export function readPageParams(page){
   const enemyRates=['health','attack','nativeCrown'];
   if(page==='enemy-detail'&&enemyRates.every(key=>route.has(key))){
     for(const key of enemyRates)params.set(key,route.get(key));
+    for(const key of ['nativeMode','nativeChapterRate']){
+      if(route.has(key))params.set(key,route.get(key));
+      else params.delete(key);
+    }
     if(params.get('health')!==params.get('attack'))params.set('same','false');
     writePageParams(page,params);
   }

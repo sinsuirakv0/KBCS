@@ -33,6 +33,8 @@ typedef struct {
 } KbcsEnemyStatInput;
 typedef struct { int64_t stages[3]; } KbcsEnemyStatOutput;
 uint32_t kbcs_core_enemy_stat(const KbcsEnemyStatInput *input, KbcsEnemyStatOutput *output);
+typedef struct { int32_t shield_base, row_percent, crown_percent, chapter_rate; } KbcsEnemyShieldInput;
+uint32_t kbcs_core_enemy_shield(const KbcsEnemyShieldInput *input, KbcsEnemyStatOutput *output);
 
 typedef struct { int32_t count, mode, acquired, radar, chances[3], rolls[3]; } KbcsLegendRewardInput;
 typedef struct { int32_t winner, consumed, mark_acquired, radar_blocked; } KbcsLegendRewardOutput;

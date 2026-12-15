@@ -1,5 +1,6 @@
 use super::*;
 use serde_json::Value;
+mod rogue_damage;
 
 fn fixture() -> Value {
     serde_json::from_str(
@@ -1446,4 +1447,222 @@ fn deploy_orders_reject_invalid_or_unsupported_commands_before_registration() {
     );
     assert_eq!(battle.deploy_history().unwrap().planned, 0);
     battle.set_deploy_orders(&[order]).unwrap();
+}
+
+#[test]
+fn guarded_castle_limits_lethal_damage_before_protection() {
+    let simulate = |special: bool,
+                    guard: i32,
+                    boss: Option<(i32, i32)>,
+                    attack: i32,
+                    threshold: i32,
+                    hp: i32| {
+        let mut c = config();
+        c.environment.stage_width = 16000;
+        c.screen.present[0] = 1;
+        c.castle_hp[1] = hp;
+        c.guard_enabled = guard;
+        c.boss_frames = 33;
+        let mut raw = [0; 119];
+        for (index, value) in [
+            (0, 10000),
+            (1, 1),
+            (3, attack),
+            (4, 1),
+            (5, 10000),
+            (9, 10000),
+            (12, 1),
+            (13, 1),
+            (15, 9),
+            (55, -1),
+            (57, -1),
+            (63, 1),
+            (66, -1),
+            (110, -1),
+        ] {
+            raw[index] = value;
+        }
+        let mut enemy = [0; 113];
+        enemy[0] = hp;
+        enemy[1] = 1;
+        enemy[53] = -1;
+        let mut profiles = vec![profile(&raw, 0, 2), profile(&enemy, 1, 3)];
+        let mut rows = Vec::new();
+        if let Some((count, mark)) = boss {
+            rows.push(stage::Row([
+                3, count, 100, 10, 10, threshold, 0, 0, mark, 100, 0, 100, 0, 0,
+            ]));
+        }
+        let slot = usize::from(special);
+        if special {
+            c.environment.special_castle = 2;
+            c.environment.castle_slot = 1;
+            profiles.push(profile(&enemy, 1, 2));
+            rows.push(stage::Row([2, 1, 0, 1, 1, 0, 0, 0, 0, 100, 0, 100, 0, 0]));
+        }
+        let mut battle = Battle::new(&c, &profiles, &rows).unwrap();
+        battle
+            .advance(&battle_screen::Input {
+                control: 1000,
+                ticks: 1,
+                ..Default::default()
+            })
+            .unwrap();
+        // 通常の出撃・命中・HP反映を通し、生成後の個体値は書き換えない。
+        tick(&mut battle, 5);
+        let (actors, _) = battle.actors().unwrap();
+        let unit = &actors[0][1].words;
+        assert_eq!((unit[1], unit[2], unit[21]), (2, 1, 1));
+        let w = &actors[1][slot].words;
+        (w[8], w[19], w[112], w[162])
+    };
+    for special in [true, false] {
+        let guarded =
+            |attack, threshold| simulate(special, 1, Some((1, 1)), attack, threshold, 100);
+        // (HP, 保留, 累積, 被弾印)。HPを超える一撃だけでなく、ちょうど致死でも1を残す。
+        assert_eq!(guarded(140, 50), (1, 99, 140, 1));
+        assert_eq!(guarded(100, 50), (1, 99, 100, 1));
+        assert_eq!(guarded(45, 50), (55, 45, 45, 1));
+        assert_eq!(guarded(140, 100), (100, 0, 0, 0));
+        // guardなし・無限出現では、この制限は無効。通常城のみ別系統のHP1保持が働く。
+        let raw = (i32::from(!special), 140, 140, 1);
+        assert_eq!(simulate(special, 0, Some((1, 1)), 140, 50, 100), raw);
+        assert_eq!(simulate(special, 1, Some((0, 1)), 140, 50, 100), raw);
+        // 有限出現でも通常敵のみ・行なし・残りHPがすでに1なら制限しない。
+        for (row, hp) in [(Some((1, 0)), 100), (None, 100), (Some((1, 1)), 1)] {
+            assert_eq!(simulate(special, 1, row, 140, 50, hp), (0, 140, 140, 1));
+        }
+    }
+}
+
+#[test]
+fn battle_uses_side_specific_same_frame_hit_selection() {
+    // JP16.1 007049e4..00705064は最初の一致で次個体へ進む。
+    // 00705174..00705544は命中後も同じ個体の後続段を判定する。
+    for side in 0..=1 {
+        for timings in [[1, 2, 3], [1, 1, 1], [1, 0, 3], [0, 2, 3]] {
+            let mut c = config();
+            c.environment.stage_width = 16000;
+            c.screen.present[0] = 1;
+            let mut raw = [0; 119];
+            raw[0] = 10_000;
+            raw[1] = 1;
+            raw[3] = 101;
+            raw[4] = 1;
+            raw[5] = 10_000;
+            let mut rows = vec![];
+            if side == 0 {
+                raw[9] = 10000;
+                raw[12] = 1;
+                raw[13] = timings[0];
+                raw[55] = -1;
+                raw[57] = -1;
+                raw[59..63].copy_from_slice(&[211, 317, timings[1], timings[2]]);
+                raw[63] = 1;
+                raw[66] = -1;
+                raw[110] = -1;
+            } else {
+                raw[11] = 1;
+                raw[12] = timings[0];
+                raw[50] = -1;
+                raw[51] = -1;
+                raw[53] = -1;
+                raw[55..59].copy_from_slice(&[211, 317, timings[1], timings[2]]);
+                raw[59] = 1;
+                rows.push(stage::Row([
+                    2, 1, 0, 1000, 1000, 100, 0, 0, 0, 100, 0, 100, 0, 0,
+                ]));
+            }
+            let entry = profile(&raw, side, 2);
+            let mut battle = Battle::new(&c, &[entry], &rows).unwrap();
+            let mut seen = Vec::new();
+            for frame in 1..=15 {
+                battle
+                    .advance(&battle_screen::Input {
+                        control: if side == 0 && frame == 1 { 1000 } else { 0 },
+                        ticks: 1,
+                        ..Default::default()
+                    })
+                    .unwrap();
+                let (actors, _) = battle.actors().unwrap();
+                let src = &actors[side as usize][1].words;
+                let dst = &actors[1 - side as usize][0].words;
+                if dst[19] != 0 {
+                    seen.push((src[2], dst[19]));
+                }
+            }
+            let expected = match timings {
+                [1, 2, 3] => vec![(1, 101), (2, 211), (3, 317)],
+                [1, 1, 1] if side == 1 => vec![(1, 629)],
+                [1, 1, 1] | [1, 0, 3] => vec![(1, 101)],
+                _ => vec![],
+            };
+            assert_eq!(seen, expected, "side={side} timings={timings:?}");
+        }
+    }
+}
+
+#[test]
+fn attribute_estimate_preserves_normal_and_weights_all_proc_states() {
+    let mut c = config();
+    c.hit.effects.scenario_level = 1;
+    let conditions = detail::Conditions {
+        produced: 0,
+        production_kind: -1,
+        production_period: 1,
+        kill_threshold: 15,
+    };
+    for critical in [0, 25, 100] {
+        for savage in [0, 40, 100] {
+            let mut raw = [0; 119];
+            for (index, value) in [
+                (0, 1200),
+                (1, 1),
+                (3, 101),
+                (4, 8),
+                (5, 300),
+                (13, 2),
+                (31, critical),
+                (55, -1),
+                (63, 1),
+                (82, savage),
+                (83, 41),
+                (110, -1),
+            ] {
+                raw[index] = value;
+            }
+            let unit = profile(&raw, 0, 2);
+            for attack in [[0, 100], [3, 37]] {
+                let (damage, _) = detail::estimate(
+                    &unit,
+                    &c.environment,
+                    &conditions,
+                    &c.hit,
+                    [0, 0],
+                    attack,
+                    0,
+                )
+                .unwrap();
+                // 0071632c: クリティカルと渾身は別抽選。00710fe8: 率→クリティカル→渾身。
+                // 表示用 selected は確定発動だけ、normal は未発動、期待値は各結果を整数化してから重み付け。
+                let n = 101 * attack[1] / 100;
+                let cases = [n, n * 2, n * 141 / 100, n * 2 * 141 / 100];
+                let weights = [
+                    (100 - critical) * (100 - savage),
+                    critical * (100 - savage),
+                    (100 - critical) * savage,
+                    critical * savage,
+                ];
+                let expected = cases.iter().zip(weights).map(|(v, w)| v * w).sum::<i32>();
+                let selected = usize::from(critical == 100) + 2 * usize::from(savage == 100);
+                assert_eq!(damage.selected[0], cases[selected]);
+                assert_eq!(damage.normal[0], n);
+                assert!(
+                    (damage.expected[0] - f64::from(expected) / 10000.0).abs() < 1e-9,
+                    "critical={critical} savage={savage} attack={attack:?} got={:?} want={expected}/10000",
+                    damage.expected
+                );
+            }
+        }
+    }
 }

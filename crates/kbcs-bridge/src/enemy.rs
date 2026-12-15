@@ -12,11 +12,43 @@ pub struct Input {
     pub castle_attack: i32,
 }
 #[repr(C)]
+#[derive(Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ShieldInput {
+    pub shield_base: i32,
+    pub row_percent: i32,
+    pub crown_percent: i32,
+    pub chapter_rate: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+pub enum Calculation {
+    Stat(Input),
+    Shield(ShieldInput),
+}
+
+impl Calculation {
+    pub fn calculate(&self) -> Result<Output, u32> {
+        match self {
+            Self::Stat(input) => stat(input),
+            Self::Shield(input) => {
+                let mut output = Output::default();
+                // 入出力は呼出中だけ借用し、コアは状態を保持しない。
+                let code = unsafe { kbcs_core_enemy_shield(input, &mut output) };
+                if code == 0 { Ok(output) } else { Err(code) }
+            }
+        }
+    }
+}
+
+#[repr(C)]
 #[derive(Default, Serialize)]
 pub struct Output {
     pub stages: [i64; 3],
 }
 unsafe extern "C" {
+    fn kbcs_core_enemy_shield(input: *const ShieldInput, output: *mut Output) -> u32;
     fn kbcs_core_enemy_stat(input: *const Input, output: *mut Output) -> u32;
 }
 pub fn stat(input: &Input) -> Result<Output, u32> {
