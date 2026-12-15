@@ -284,6 +284,11 @@ pub struct Source {
 
 impl Source {
     pub fn open(location: &str) -> Result<Self> {
+        Self::open_with_index(location).map(|(source, _)| source)
+    }
+
+    // 統合原本の revision とファイル一覧は同じ release.json から一度に読む。
+    fn open_with_index(location: &str) -> Result<(Self, Option<crate::releases::Installed>)> {
         let config = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(60)))
             .build();
@@ -313,32 +318,38 @@ impl Source {
                 revision.len() == 40 && revision.chars().all(|c| c.is_ascii_hexdigit()),
                 "不正なcommit SHA"
             );
-            Ok(Self {
-                location: Location::Remote(format!(
-                    "https://raw.githubusercontent.com/{path}/{revision}"
-                )),
-                agent,
-                revision,
-                origin: location.into(),
-                cache: None,
-                previous: None,
-                prefetched: None,
-            })
+            Ok((
+                Self {
+                    location: Location::Remote(format!(
+                        "https://raw.githubusercontent.com/{path}/{revision}"
+                    )),
+                    agent,
+                    revision,
+                    origin: location.into(),
+                    cache: None,
+                    previous: None,
+                    prefetched: None,
+                },
+                None,
+            ))
         } else {
             let root = Path::new(location)
                 .canonicalize()
                 .context("assetsフォルダを開けません")?;
             if root.join("release.json").is_file() {
                 let installed = crate::releases::installed(&root)?;
-                return Ok(Self {
-                    revision: installed.release.manifest.revision,
-                    origin: root.to_string_lossy().into_owned(),
-                    location: Location::Local(root),
-                    agent,
-                    cache: None,
-                    previous: None,
-                    prefetched: Some(Mutex::new(MemoryFiles::default())),
-                });
+                return Ok((
+                    Self {
+                        revision: installed.release.manifest.revision.clone(),
+                        origin: root.to_string_lossy().into_owned(),
+                        location: Location::Local(root),
+                        agent,
+                        cache: None,
+                        previous: None,
+                        prefetched: Some(Mutex::new(MemoryFiles::default())),
+                    },
+                    Some(installed),
+                ));
             }
             let git = |args: &[&str]| -> Result<String> {
                 let output = Command::new("git")
@@ -354,27 +365,33 @@ impl Source {
                 "assetsに未コミット変更があります。確定した原本を指定してください"
             );
             let revision = git(&["rev-parse", "HEAD"])?;
-            Ok(Self {
-                location: Location::Local(root),
-                agent,
-                revision,
-                origin: location.into(),
-                cache: None,
-                previous: None,
-                prefetched: None,
-            })
+            Ok((
+                Self {
+                    location: Location::Local(root),
+                    agent,
+                    revision,
+                    origin: location.into(),
+                    cache: None,
+                    previous: None,
+                    prefetched: None,
+                },
+                None,
+            ))
         }
     }
 
     pub fn open_cached(location: &str, root: &Path, region: &str) -> Result<Self> {
-        let mut source = Self::open(location)?;
+        Self::open(location)?.with_cache(root, region)
+    }
+
+    fn with_cache(mut self, root: &Path, region: &str) -> Result<Self> {
         let cache = root.join("assets");
         std::fs::create_dir_all(cache.join("objects"))?;
-        source.cache = Some(cache);
-        source.previous = crate::store::Database::open(root, region)
+        self.cache = Some(cache);
+        self.previous = crate::store::Database::open(root, region)
             .ok()
             .map(Mutex::new);
-        Ok(source)
+        Ok(self)
     }
 
     fn save_cache(&self, path: &Path, bytes: &[u8]) -> Result<()> {
@@ -645,7 +662,7 @@ impl Source {
         if let Location::Local(root) = &self.location
             && root.join("release.json").is_file()
         {
-            return self.integrated_dataset(root, region, true);
+            return self.integrated_dataset(crate::releases::installed(root)?, region, true);
         }
         let current_bytes = self.read(&format!("metadata/{region}/current.json"))?;
         let current: Current = parse_json(&current_bytes)?;
@@ -732,17 +749,29 @@ impl Source {
         })
     }
 
-    pub(crate) fn import_dataset(&self, data_root: &Path, region: &str) -> Result<Dataset> {
-        let managed = data_root.join("assets/releases").canonicalize().ok();
-        if let Location::Local(root) = &self.location
-            && managed
-                .as_deref()
-                .is_some_and(|parent| root.parent() == Some(parent))
-            && root.join("release.json").is_file()
-        {
-            return self.integrated_dataset(root, region, false);
-        }
-        self.dataset(region)
+    pub(crate) fn open_for_import(
+        location: &str,
+        data_root: &Path,
+        region: &str,
+    ) -> Result<(Self, Dataset)> {
+        ensure!(
+            ["jp", "en", "kr", "tw"].contains(&region),
+            "未知のリージョン"
+        );
+        let (source, index) = Self::open_with_index(location)?;
+        let source = source.with_cache(data_root, region)?;
+        let dataset = if let Some(index) = index {
+            let managed = data_root
+                .join("assets/releases")
+                .canonicalize()
+                .ok()
+                .is_some_and(|parent| Path::new(&source.origin).parent() == Some(&parent));
+            // 手動原本は従来通り、DB の再利用時も能力行と説明を確認する。
+            source.integrated_dataset(index, region, !managed)?
+        } else {
+            source.dataset(region)?
+        };
+        Ok((source, dataset))
     }
 
     pub(crate) fn integrated_characters(
@@ -810,11 +839,10 @@ impl Source {
 
     fn integrated_dataset(
         &self,
-        root: &Path,
+        installed: crate::releases::Installed,
         region: &str,
         include_characters: bool,
     ) -> Result<Dataset> {
-        let installed = crate::releases::installed(root)?;
         let manifest = &installed.release.manifest;
         ensure!(
             manifest.header.source_region == region && manifest.schema_version == 1,

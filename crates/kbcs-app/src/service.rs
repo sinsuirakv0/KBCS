@@ -136,6 +136,7 @@ type ModelSlot = Slot<Arc<kbcs_bridge::render::Model>>;
 type BattleSlot = Arc<Mutex<HostBattle>>;
 
 struct HostBattle {
+    _snapshot: kbcs_data::releases::FileLock,
     session: Option<crate::battle::Session>,
     receipt: crate::battle_rewards::Receipt,
     payment: Option<(u32, crate::battle::runtime::SettlementReply)>,
@@ -750,6 +751,7 @@ impl Service {
                 .phone_surface
                 .then(|| (self.phone.battle.generation(), request.snapshot.clone()));
             ensure!(!id.is_empty() && id.len() <= 128, "戦闘ID不正");
+            let snapshot_lock = kbcs_data::releases::pin_snapshot(&self.root)?;
             let (prepared, receipt) = crate::battle::Session::prepare(
                 &self.root,
                 &self.region,
@@ -797,14 +799,14 @@ impl Service {
             );
             if let Some((generation, snapshot)) = phone_start {
                 self.phone.battle.register(generation, id.clone(), json!({"snapshot":snapshot,"textures":textures,"inspectionAssets":inspection_assets}), local)?;
-                battles.insert(id.clone(), Arc::new(Mutex::new(HostBattle {session, receipt, payment: None})));
+                battles.insert(id.clone(), Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, payment: None})));
                 if let Some(reply) = local_reply { return Ok(reply); }
                 return Ok(Reply::json(
                     json!({"session":id,"textures":textures,"title":title,"audio":audio,"activeComboIds":active_combos}),
                 ));
             }
             let stats = session.as_ref().unwrap().stats(false)?;
-            battles.insert(id.clone(), Arc::new(Mutex::new(HostBattle {session, receipt, payment: None})));
+            battles.insert(id.clone(), Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, payment: None})));
             return Ok(Reply::json(
                 json!({"session":id,"runtime":stats,"textures":textures,"title":title,"inspectionAssets":inspection_assets,"activeComboIds":active_combos}),
             ));
@@ -1365,6 +1367,8 @@ impl Service {
                 "素材の読込要求が不正です"
             );
             let input: kbcs_data::motions::studio::Request = serde_json::from_slice(body)?;
+            // リクエスト間では既存の region/version/build_id/revision 照合で混在を防ぐ。
+            let _snapshot = kbcs_data::releases::pin_snapshot(&self.root)?;
             let database = Database::open(&self.root, &self.region)?;
             let bytes = input.read(&database, &self.root, &self.region)?;
             return Ok(Reply {

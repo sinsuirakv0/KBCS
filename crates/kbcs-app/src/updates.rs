@@ -24,6 +24,7 @@ use macos::{apply as apply_files, prepare as prepare_app};
 #[derive(Default)]
 struct State {
     checking: bool,
+    checking_data: bool,
     checked: bool,
     data: Option<DataRelease>,
     data_download: DataDownloadEstimate,
@@ -90,10 +91,11 @@ impl Manager {
 
     fn begin_check(&self, include_data: bool) -> bool {
         let mut state = self.state.lock().unwrap();
-        if state.checking || (!include_data && self.busy.load(Ordering::SeqCst)) {
+        if state.checking || self.busy.load(Ordering::SeqCst) {
             return false;
         }
         state.checking = true;
+        state.checking_data = include_data;
         if include_data {
             state.data_error = None;
         }
@@ -134,6 +136,7 @@ impl Manager {
             let missing = data_missing(&manager.root, metadata.as_ref());
             let has_data = {
                 let mut state = manager.state.lock().unwrap();
+                state.checking_data = false;
                 match data {
                     Ok((data, estimate)) => {
                         state.data = Some(data);
@@ -157,13 +160,10 @@ impl Manager {
         let state = self.state.lock().unwrap();
         let missing = data_missing(&self.root, metadata.as_ref());
         let data = state.data.as_ref().map(|data| {
-            let local_version = metadata.as_ref().and_then(|m| m.get("version_code")).and_then(|v| v.parse::<u64>().ok());
             let local_tag = metadata.as_ref().and_then(|m| m.get("release_tag"));
-            let local_published = metadata.as_ref().and_then(|m| m.get("release_published"));
             let rebuild = metadata.as_ref().and_then(|m|m.get("importer_version")).is_some_and(|v|v!=kbcs_data::IMPORTER_VERSION);
-            let available = local_version.is_none_or(|v| v <= data.manifest.header.version_code)
-                && (missing || rebuild || (local_tag.is_none_or(|tag| tag != &data.manifest.tag)
-                && local_published.is_none_or(|published| published < &data.release.published_at)));
+            let available = metadata.as_ref().is_none_or(|m| data.can_replace(m))
+                && (missing || rebuild || local_tag != Some(&data.manifest.tag));
             json!({"version":data.manifest.header.version_name,"tag":data.release.tag_name,
                 "available":available,"missing":missing,"rebuildRequired":rebuild,
                 "size":state.data_download.bytes,"usesDelta":state.data_download.uses_delta,
@@ -211,6 +211,11 @@ impl Manager {
         {
             // statusに前回の対象・結果と今回のbusyが同時に見えないよう、開始も同じロック内で公開する。
             let mut state = self.state.lock().unwrap();
+            // 古い確認結果で開始したジョブが、新しい候補を上書きしないよう直列化。
+            ensure!(
+                kind == "app" || !state.checking_data,
+                "データの更新を確認中です"
+            );
             ensure!(
                 self.busy
                     .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
@@ -246,10 +251,13 @@ impl Manager {
                 None => releases::latest_data(&self.region)?,
             };
             let repair = kind == "repair";
-            let directory = releases::install_data_with_progress(&data, &self.root, self, repair)?;
-            let location = directory.to_str().context("保存先の文字コード不正")?;
-            let report =
-                import::import_with_progress(location, &self.root, &self.region, self, repair)?;
+            let report = import::import_release_with_progress(
+                &data,
+                &self.root,
+                &self.region,
+                self,
+                repair,
+            )?;
             let mut state = self.state.lock().unwrap();
             state.data = Some(data);
             if checked_now {
@@ -630,4 +638,26 @@ fn replacement_rolls_back_all_files_on_error() -> Result<()> {
     })();
     fs::remove_dir_all(root)?;
     result
+}
+
+#[test]
+fn data_checks_and_data_jobs_cannot_replace_each_others_candidates() {
+    let manager = Arc::new(Manager::new(PathBuf::new(), "jp".into()));
+    assert!(manager.begin_check(true));
+    for kind in ["data", "repair"] {
+        assert!(
+            manager
+                .start(kind)
+                .unwrap_err()
+                .to_string()
+                .contains("確認中")
+        );
+    }
+    assert!(!manager.busy.load(Ordering::SeqCst));
+    let other = Manager::new(PathBuf::new(), "jp".into());
+    other.busy.store(true, Ordering::SeqCst);
+    assert!(!other.begin_check(true));
+    assert!(!other.begin_check(false));
+    other.busy.store(false, Ordering::SeqCst);
+    assert!(other.begin_check(true));
 }

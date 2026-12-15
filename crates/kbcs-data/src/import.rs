@@ -2,7 +2,7 @@ use crate::{
     IMPORTER_VERSION,
     model::{Attack, Form, Property, animation_length, numeric_rows, required},
     releases::{
-        Reporter,
+        DataRelease, Reporter,
         progress::{Meter, Phase},
     },
     source::{Dataset, Source, hash},
@@ -157,21 +157,92 @@ pub fn import_with_progress(
     progress: &(impl Reporter + Sync),
     rebuild: bool,
 ) -> Result<ImportReport> {
-    fs::create_dir_all(root.join("official"))?;
-    let lock_path = root.join("update.lock");
-    let mut lock_file = crate::releases::lock(&lock_path)?;
-    lock_file.record_pid()?;
-    progress.message("データソース・採用元の検証".into());
-    let integrated;
-    let location = if location == crate::DEFAULT_SOURCE {
-        let release = crate::releases::latest_data(region)?;
-        integrated = crate::releases::install_data_with_progress(&release, root, progress, false)?;
-        integrated.to_str().context("原本保存先の文字コード不正")?
-    } else {
-        location
+    run(Input::Location(location), root, region, progress, rebuild)
+}
+
+/// GUI で確認済みの版も CLI の標準更新と同じ排他区間で配置・取り込みする。
+pub fn import_release_with_progress(
+    data: &DataRelease,
+    root: &Path,
+    region: &str,
+    progress: &(impl Reporter + Sync),
+    repair: bool,
+) -> Result<ImportReport> {
+    run(Input::Release(data, repair), root, region, progress, repair)
+}
+
+enum Input<'a> {
+    Location(&'a str),
+    Release(&'a DataRelease, bool),
+}
+
+// 排他取得後だけ、前回の記録と完全一致する未公開ファイルを片付ける。
+// 一覧の走査や前方一致で他人のファイルを削除しない。
+fn discard_interrupted(root: &Path, catalog: &store::Catalog, pid: u32, stamp: u128) {
+    let remove_file = |path: PathBuf| {
+        if path.symlink_metadata().is_ok_and(|entry| entry.is_file()) {
+            let _ = fs::remove_file(path);
+        }
     };
-    let source = Source::open_cached(location, root, region)?;
-    let mut dataset = source.import_dataset(root, region)?;
+    remove_file(root.join(format!("current-{stamp}.tmp")));
+    let directory = root.join("official");
+    let name = format!("pending-{pid}-{stamp}.sqlite");
+    if directory
+        .symlink_metadata()
+        .is_ok_and(|entry| entry.is_dir())
+        && !catalog
+            .regions
+            .values()
+            .any(|current| current.eq_ignore_ascii_case(&name))
+    {
+        remove_file(directory.join(format!("{name}-journal")));
+        remove_file(directory.join(name));
+    }
+}
+
+fn run(
+    input: Input<'_>,
+    root: &Path,
+    region: &str,
+    progress: &(impl Reporter + Sync),
+    rebuild: bool,
+) -> Result<ImportReport> {
+    fs::create_dir_all(root.join("official"))?;
+    let mut lock_file = crate::releases::lock(&root.join("update.lock"))?;
+    let mut catalog = store::catalog(root)?;
+    let unique = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
+    if let Some((pid, stamp)) = lock_file.record_import(unique)? {
+        discard_interrupted(root, &catalog, pid, stamp);
+    }
+    let previous = catalog.regions.remove(region);
+    progress.message("データソース・採用元の検証".into());
+    let latest;
+    let input = match input {
+        Input::Location(crate::DEFAULT_SOURCE) => {
+            latest = crate::releases::latest_data(region)?;
+            Input::Release(&latest, false)
+        }
+        other => other,
+    };
+    let integrated;
+    let location = match input {
+        Input::Location(location) => location,
+        Input::Release(data, repair) => {
+            ensure!(
+                data.manifest.header.source_region == region,
+                "更新対象の地域が一致しません"
+            );
+            if let Ok(metadata) = Database::open(root, region).and_then(|db| db.metadata()) {
+                ensure!(
+                    data.can_replace(&metadata),
+                    "現在の版より古いか同じタグの原本が変更されています。更新を再確認してください"
+                );
+            }
+            integrated = crate::releases::install_data_with_progress(data, root, progress, repair)?;
+            integrated.to_str().context("原本保存先の文字コード不正")?
+        }
+    };
+    let (source, mut dataset) = Source::open_for_import(location, root, region)?;
     let header = dataset.current.header.clone();
     let identity = hash(
         format!(
@@ -181,13 +252,11 @@ pub fn import_with_progress(
         .as_bytes(),
     );
     let prefix = format!("{region}-{identity}");
-    let unique = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let mut filename = if rebuild {
         format!("{prefix}-{unique}.sqlite")
     } else {
-        store::catalog(root)?
-            .regions
-            .get(region)
+        previous
+            .as_ref()
             .filter(|v| {
                 v.starts_with(&prefix) && v.ends_with(".sqlite") && !v.contains(['/', '\\', ':'])
             })
@@ -255,13 +324,26 @@ pub fn import_with_progress(
             .query_row("SELECT count(*) FROM form", [], |row| row.get(0))?;
         // 完成済みDBだけを公開し、旧DBと自作データ領域は変更しない。
         let mut catalog = store::catalog(root)?;
-        catalog.regions.insert(region.into(), filename);
-        let pointer = root.join(format!("current-{unique}.tmp"));
-        let mut file = File::create(&pointer)?;
-        file.write_all(&serde_json::to_vec_pretty(&catalog)?)?;
-        file.sync_all()?;
-        drop(file);
-        fs::rename(&pointer, root.join("current.json"))?;
+        ensure!(
+            catalog.regions.get(region) == previous.as_ref(),
+            "取り込み中に使用中のデータが変わりました。更新を再確認してください"
+        );
+        if previous.as_ref() != Some(&filename) {
+            catalog.regions.insert(region.into(), filename);
+            let pointer = root.join(format!("current-{unique}.tmp"));
+            let mut file = File::create_new(&pointer)?;
+            let publish = (|| -> Result<()> {
+                file.write_all(&serde_json::to_vec_pretty(&catalog)?)?;
+                file.sync_all()?;
+                drop(file);
+                fs::rename(&pointer, root.join("current.json"))?;
+                Ok(())
+            })();
+            if publish.is_err() {
+                let _ = fs::remove_file(&pointer);
+            }
+            publish?;
+        }
         progress.message(format!("完了: {units}キャラ / {forms}形態"));
         Ok(ImportReport {
             region: region.into(),
@@ -372,17 +454,18 @@ fn build(
     for (path, bytes) in &dataset.proofs {
         retain(connection, path, path, "generated", bytes)?;
     }
-    for (logical, descriptor) in &dataset.files {
-        connection.execute(
-            "INSERT INTO asset_reference VALUES (?,?,?,?,?)",
-            params![
+    {
+        // 数万件の参照行で SQL の再コンパイルを繰り返さない。
+        let mut insert = connection.prepare("INSERT INTO asset_reference VALUES (?,?,?,?,?)")?;
+        for (logical, descriptor) in &dataset.files {
+            insert.execute(params![
                 logical,
                 descriptor.path,
                 descriptor.source_kind,
                 descriptor.sha256,
                 i64::try_from(descriptor.size)?
-            ],
-        )?;
+            ])?;
+        }
     }
     for (name, descriptor) in &dataset.manifest.inputs {
         let expected = if dataset.current.storage_version == Some(2) && name == "music-sources.json"

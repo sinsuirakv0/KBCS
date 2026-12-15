@@ -244,6 +244,8 @@ impl Base {
     }
 
     fn stage_retained(&self, pending: &Path, group: &[(&String, &Descriptor)]) -> Result<()> {
+        // 原本ごとではなくワーカーごとに一度だけ検査バッファを確保する。
+        let mut buffer = vec![0; BUFFER_SIZE];
         let mut previous_parent = PathBuf::new();
         for &(path, info) in group {
             let source = self.directory.join(path);
@@ -261,7 +263,7 @@ impl Base {
             if fs::hard_link(&source, &destination).is_err() {
                 fs::copy(&source, &destination)?;
             }
-            let (size, sha256) = file_hash(&destination)?;
+            let (size, sha256) = file_hash(&destination, &mut buffer)?;
             ensure!(
                 size == info.size && sha256 == info.sha256,
                 "基準版の原本が破損しています: {path}"

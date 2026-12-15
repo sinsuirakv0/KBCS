@@ -6,7 +6,7 @@ use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, BTreeSet},
     fs::{self, File, OpenOptions},
-    io::{Read, Write},
+    io::{Read, Seek, Write},
     path::{Path, PathBuf},
     time::Duration,
 };
@@ -14,6 +14,7 @@ use std::{
 mod delta;
 mod github;
 pub(crate) mod progress;
+mod recovery;
 use github::list;
 pub use github::github_retry_at;
 use progress::{Meter, Phase};
@@ -39,7 +40,7 @@ pub struct Release {
     pub assets: Vec<Asset>,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct Archive {
     pub file: String,
@@ -69,6 +70,30 @@ pub struct DataRelease {
     pub manifest: Manifest,
 }
 
+impl DataRelease {
+    /// 更新確認時と導入直前で同じ判定を使う。タグの文字列順は版順ではない。
+    pub fn can_replace(&self, local: &BTreeMap<String, String>) -> bool {
+        if local
+            .get("version_code")
+            .and_then(|v| v.parse::<u64>().ok())
+            .is_some_and(|v| v > self.manifest.header.version_code)
+        {
+            return false;
+        }
+        if local.get("release_tag") == Some(&self.manifest.tag) {
+            return local
+                .get("revision")
+                .is_none_or(|v| v == &self.manifest.revision)
+                && local
+                    .get("release_published")
+                    .is_none_or(|v| v <= &self.release.published_at);
+        }
+        local
+            .get("release_published")
+            .is_none_or(|v| v < &self.release.published_at)
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Installed {
     pub release: DataRelease,
@@ -85,10 +110,7 @@ pub struct DataDownloadEstimate {
 pub fn data_download_estimate(data: &DataRelease, root: &Path) -> DataDownloadEstimate {
     let directory = root.join("assets/releases");
     let destination = directory.join(&data.release.tag_name);
-    if installed(&destination).is_ok_and(|cached| {
-        cached.release.manifest.revision == data.manifest.revision
-            && complete_sources(&destination, &cached)
-    }) {
+    if installed(&destination).is_ok_and(|cached| complete_sources(&destination, &cached, data)) {
         return DataDownloadEstimate::default();
     }
     let base = delta::Base::open(&directory, &data.manifest, &|_| {});
@@ -337,13 +359,14 @@ fn check_bytes(bytes: &[u8], size: u64, sha: &str) -> Result<()> {
     Ok(())
 }
 
-fn file_hash(path: &Path) -> Result<(u64, String)> {
+const BUFFER_SIZE: usize = 128 * 1024;
+
+fn file_hash(path: &Path, buffer: &mut [u8]) -> Result<(u64, String)> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
     let mut count = 0;
-    let mut buffer = vec![0; 128 * 1024];
     loop {
-        let length = file.read(&mut buffer)?;
+        let length = file.read(buffer)?;
         if length == 0 {
             break;
         }
@@ -400,7 +423,8 @@ fn download_with_agent(
     let sha = digest(asset)?;
     fs::create_dir_all(directory)?;
     let path = directory.join(format!("{sha}.zip"));
-    if file_hash(&path).is_ok_and(|(size, value)| size == asset.size && value == sha) {
+    let mut buffer = vec![0; BUFFER_SIZE];
+    if file_hash(&path, &mut buffer).is_ok_and(|(size, value)| size == asset.size && value == sha) {
         progress.message(format!("取得済み: {}", asset.name));
         return Ok(path);
     }
@@ -414,7 +438,6 @@ fn download_with_agent(
             let mut hasher = Sha256::new();
             let mut received = 0;
             let mut reported = std::time::Instant::now();
-            let mut buffer = vec![0; 128 * 1024];
             loop {
                 // 通信エラーだけを再試行し、ディスク書込みや検証失敗は繰り返さない。
                 let length = reader.read(&mut buffer).map_err(ureq::Error::from)?;
@@ -545,7 +568,7 @@ pub fn extract_with_progress(
     let mut files = BTreeMap::new();
     let mut names = BTreeSet::new();
     let mut total = 0u64;
-    let mut buffer = vec![0; 128 * 1024];
+    let mut buffer = vec![0; BUFFER_SIZE];
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index)?;
         let name = entry.name()?.trim_end_matches('/').to_owned();
@@ -662,12 +685,16 @@ pub fn install_data_with_progress(
         "原本保存先が管理フォルダ外です"
     );
     let destination = directory.join(&data.release.tag_name);
+    let pending = directory.join(format!(".pending-{}", data.release.tag_name));
+    if recovery::restore(&directory, &destination, &pending, data, progress)? && !force {
+        return Ok(destination);
+    }
     if let Ok(installed) = installed(&destination) {
         ensure!(
             installed.release.manifest.revision == data.manifest.revision,
             "同じ版の原本が変更されています"
         );
-        let complete = !force && complete_sources(&destination, &installed);
+        let complete = !force && complete_sources(&destination, &installed, data);
         if complete {
             return Ok(destination);
         }
@@ -694,7 +721,6 @@ pub fn install_data_with_progress(
             .saturating_add(archive)
             .saturating_add(512 * 1024 * 1024),
     )?;
-    let pending = directory.join(format!(".pending-{}", data.release.tag_name));
     // この処理だけが所有する中間フォルダ。公開済みデータは失敗時も維持する。
     if pending.exists() {
         fs::remove_dir_all(&pending)?;
@@ -738,21 +764,26 @@ pub fn install_data_with_progress(
         file.write_all(&bytes)?;
         file.sync_all()?;
         drop(file);
+        // 以前のプロセスの退避先は上書きも削除もしない。
         let backup = directory.join(format!(
             ".replaced-{}-{}",
             data.release.tag_name,
-            std::process::id()
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)?
+                .as_nanos()
         ));
-        if destination.exists() {
+        let replaced = recovery::real_directory(&destination)?;
+        if replaced {
+            ensure!(!recovery::real_directory(&backup)?, "退避先が既にあります");
             fs::rename(&destination, &backup)?;
         }
         if let Err(error) = fs::rename(&pending, &destination) {
-            if backup.exists() {
+            if replaced {
                 let _ = fs::rename(&backup, &destination);
             }
             return Err(error.into());
         }
-        if backup.exists() {
+        if replaced {
             ensure!(
                 backup
                     .canonicalize()?
@@ -763,7 +794,7 @@ pub fn install_data_with_progress(
         }
         Ok(())
     })();
-    if result.is_err() {
+    if result.is_err() && !pending.join("release.json").is_file() {
         let _ = fs::remove_dir_all(&pending);
     }
     result?;
@@ -808,7 +839,24 @@ fn check_folder(
     Ok(())
 }
 
-fn complete_sources(root: &Path, installed: &Installed) -> bool {
+fn complete_sources(root: &Path, installed: &Installed, expected: &DataRelease) -> bool {
+    // 同一commitから複数世代を作れるため revision だけでキャッシュを選ばない。
+    let actual = &installed.release;
+    if actual.release.tag_name != expected.release.tag_name
+        || actual.release.published_at != expected.release.published_at
+        || actual.manifest.revision != expected.manifest.revision
+        || actual.manifest.header != expected.manifest.header
+        || actual.manifest.tag != expected.manifest.tag
+        || actual.manifest.archives != expected.manifest.archives
+        || expected
+            .manifest
+            .archives
+            .values()
+            .try_fold(0usize, |n, a| n.checked_add(a.file_count))
+            != Some(installed.files.len())
+    {
+        return false;
+    }
     installed
         .files
         .iter()
@@ -833,10 +881,18 @@ pub fn installed(directory: &Path) -> Result<Installed> {
 pub struct FileLock(File);
 
 impl FileLock {
-    pub(crate) fn record_pid(&mut self) -> Result<()> {
+    // 旧形式（PID 一行）も許す。ファイル名そのものはロックから復元しない。
+    pub(crate) fn record_import(&mut self, id: u128) -> Result<Option<(u32, u128)>> {
+        let mut bytes = Vec::new();
+        (&self.0).take(80).read_to_end(&mut bytes)?;
+        let previous = std::str::from_utf8(&bytes)
+            .ok()
+            .and_then(|v| v.trim_end().split_once('\n'))
+            .and_then(|(pid, stamp)| Some((pid.parse().ok()?, stamp.parse().ok()?)));
+        self.0.rewind()?;
         self.0.set_len(0)?;
-        writeln!(self.0, "{}", std::process::id())?;
-        Ok(())
+        writeln!(self.0, "{}\n{id}", std::process::id())?;
+        Ok(previous)
     }
 }
 
@@ -848,16 +904,33 @@ impl Drop for FileLock {
     }
 }
 
-pub fn lock(path: &Path) -> Result<FileLock> {
-    let file = OpenOptions::new()
+fn open_lock(path: &Path) -> std::io::Result<File> {
+    OpenOptions::new()
         .read(true)
         .write(true)
         .create(true)
         .truncate(false)
-        .open(path)?;
+        .open(path)
+}
+
+/// 戦闘・自作素材の読込中は CLI や他プロセスからの原本・DB 切替も防ぐ。
+pub fn pin_snapshot(root: &Path) -> Result<FileLock> {
+    let path = root.join("update.lock");
+    let file = match File::open(&path) {
+        Ok(file) => file,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => open_lock(&path)?,
+        Err(error) => return Err(error.into()),
+    };
+    file.try_lock_shared()
+        .context("データ更新中です。終了後に再試行してください")?;
+    Ok(FileLock(file))
+}
+
+pub fn lock(path: &Path) -> Result<FileLock> {
+    let file = open_lock(path)?;
     // ファイルの有無ではなくOSの排他を使う。異常終了後も次回の更新を妨げない。
     file.try_lock()
-        .context("別のKBCSが更新中です。終了後に再試行してください")?;
+        .context("戦闘・素材読み込み中か、別のKBCSが更新中です。終了後に再試行してください")?;
     Ok(FileLock(file))
 }
 

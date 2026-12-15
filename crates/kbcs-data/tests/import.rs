@@ -989,3 +989,271 @@ fn same_tag_import_respects_the_selected_folder() -> Result<()> {
     assert_eq!(report["managedRelease"], true);
     Ok(())
 }
+
+// 配布用の10 ZIPをローカルキャッシュに置き、GUI と同じ取得・展開・公開経路を通す。
+fn cached_release(root: &Path, integrated: &Path) -> Result<kbcs_data::releases::DataRelease> {
+    use kbcs_data::releases::{self, Archive, Asset};
+    use std::io::{Cursor, Write};
+    let index = releases::installed(integrated)?;
+    let mut data = index.release;
+    for folder in [
+        "Data",
+        "res",
+        "Image",
+        "ImageData",
+        "Unit",
+        "Map",
+        "Number",
+        "assets",
+        "music",
+        "Download",
+    ] {
+        let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let mut count = 0;
+        let mut size = 0;
+        let prefix = format!("{folder}/");
+        zip.add_directory(&prefix, zip::write::SimpleFileOptions::default())?;
+        for path in index.files.keys().filter(|path| path.starts_with(&prefix)) {
+            let bytes = fs::read(integrated.join(path))?;
+            zip.start_file(path, zip::write::SimpleFileOptions::default())?;
+            zip.write_all(&bytes)?;
+            count += 1;
+            size += bytes.len() as u64;
+        }
+        let bytes = zip.finish()?.into_inner();
+        let sha256 = hash(&bytes);
+        write(root, &format!("updates/downloads/{sha256}.zip"), &bytes)?;
+        let file = format!("{folder}.zip");
+        let url = format!(
+            "https://github.com/{}/releases/download/{}/{file}",
+            releases::DATA_REPOSITORY,
+            data.release.tag_name
+        );
+        data.release.assets.push(Asset {
+            name: file.clone(),
+            size: bytes.len() as u64,
+            browser_download_url: url.clone(),
+            digest: Some(format!("sha256:{sha256}")),
+        });
+        data.manifest.archives.insert(
+            folder.to_owned(),
+            Archive {
+                file,
+                size: bytes.len() as u64,
+                sha256,
+                file_count: count,
+                uncompressed_size: size,
+                url,
+            },
+        );
+    }
+    Ok(data)
+}
+
+#[test]
+fn managed_install_holds_update_lock_and_rejects_stale_candidates_before_download() -> Result<()> {
+    use kbcs_data::releases;
+    let temp = integrated_fixture()?;
+    let root = temp.0.join("data");
+    let data = cached_release(&root, &temp.0.join("integrated"))?;
+    let install = |candidate, repair| {
+        import::import_release_with_progress(candidate, &root, "jp", &|_| {}, repair)
+    };
+    let lock = releases::lock(&root.join("update.lock"))?;
+    assert!(
+        install(&data, false)
+            .unwrap_err()
+            .to_string()
+            .contains("別のKBCS")
+    );
+    assert!(!root.join("assets/releases").exists());
+    assert!(releases::pin_snapshot(&root).is_err());
+    drop(lock);
+    let battle = releases::pin_snapshot(&root)?;
+    let editor = releases::pin_snapshot(&root)?;
+    assert!(install(&data, false).is_err());
+    drop(editor);
+    assert!(install(&data, false).is_err());
+    drop(battle);
+    let result = install(&data, false)?;
+    assert_eq!((result.units, result.forms), (1, 3));
+    let pointer = root.join("current.json");
+    let mut unchanged = fs::read(&pointer)?;
+    unchanged.push(b'\n');
+    fs::write(&pointer, &unchanged)?;
+    assert_eq!(install(&data, false)?.database, result.database);
+    assert_eq!(fs::read(&pointer)?, unchanged);
+    let mut wrong_build = data.clone();
+    wrong_build.manifest.header.build_id.push_str("-different");
+    assert_eq!(releases::data_download_estimate(&data, &root).bytes, 0);
+    assert!(releases::data_download_estimate(&wrong_build, &root).bytes > 0);
+    let mut old = data.clone();
+    old.manifest.header.version_code = 0;
+    let mut outdated = data.clone();
+    outdated.manifest.tag.push_str("-older");
+    outdated.release.tag_name = outdated.manifest.tag.clone();
+    outdated.release.published_at = "2026-10-28T00:00:00Z".into();
+    let mut stale_tag = data.clone();
+    stale_tag.release.published_at = outdated.release.published_at.clone();
+    let mut replaced = data.clone();
+    replaced.manifest.revision = "e".repeat(40);
+    let metadata = Database::open(&root, "jp")?.metadata()?;
+    for candidate in [&old, &outdated, &stale_tag, &replaced] {
+        assert!(!candidate.can_replace(&metadata));
+        for repair in [false, true] {
+            let error = install(candidate, repair).expect_err("古い確認結果を導入");
+            assert!(error.to_string().contains("更新を再確認"), "{error:#}");
+        }
+        assert_eq!(fs::read(&pointer)?, unchanged);
+    }
+    outdated.release.published_at = "2026-10-30T00:00:00Z".into();
+    assert!(outdated.can_replace(&metadata));
+    Ok(())
+}
+
+#[test]
+fn publication_refuses_to_clobber_a_region_switched_during_import() -> Result<()> {
+    let temp = integrated_fixture()?;
+    let root = temp.0.join("data");
+    let source = temp.0.join("integrated");
+    let location = source.to_str().unwrap();
+    let original = import::import(location, &root, "jp", |_| {})?;
+    let pointer = root.join("current.json");
+    let newer = root.join("official/jp-newer.sqlite");
+    fs::copy(original.database, &newer)?;
+    let switched = br#"{"regions":{"jp":"jp-newer.sqlite","en":"en-other.sqlite"}}"#;
+    let result = import::rebuild(location, &root, "jp", |message| {
+        if message.starts_with("キャラ取り込み:") {
+            fs::write(&pointer, switched).unwrap();
+        }
+    });
+    assert!(
+        result
+            .unwrap_err()
+            .to_string()
+            .contains("使用中のデータが変わりました")
+    );
+    assert_eq!(fs::read(pointer)?, switched);
+    assert_eq!(kbcs_data::store::current_path(&root, "jp")?, newer);
+    Ok(())
+}
+
+#[test]
+fn interrupted_managed_rename_restores_only_a_verified_copy() -> Result<()> {
+    use kbcs_data::releases;
+    let tmp = integrated_fixture()?;
+    let root = tmp.0.join("data");
+    let source = tmp.0.join("integrated");
+    let data = cached_release(&root, &source)?;
+    let first = import::import_release_with_progress(&data, &root, "jp", &|_| {}, false)?;
+    let releases = root.join("assets/releases");
+    let destination = releases.join(&data.manifest.tag);
+    let pending = releases.join(format!(".pending-{}", data.manifest.tag));
+    let backup = releases.join(format!(".replaced-{}-4321", data.manifest.tag));
+    let unrelated = releases.join(format!(".replaced-{}-not-a-pid", data.manifest.tag));
+    let marker = "Data/unit001.csv";
+    let bytes = fs::read(destination.join(marker))?;
+    let pointer = fs::read(root.join("current.json"))?;
+    // 未完了の退避先を誤削除しない。後続のテストでもネットワークに依存させない。
+    write(&unrelated, "keep", b"do not remove")?;
+    cached_release(&root, &source)?;
+    let install = || -> Result<Vec<String>> {
+        let events = std::sync::Mutex::new(Vec::new());
+        let report = import::import_release_with_progress(
+            &data,
+            &root,
+            "jp",
+            &|msg| events.lock().unwrap().push(msg),
+            false,
+        )?;
+        assert_eq!(report.database, first.database);
+        assert_eq!(fs::read(root.join("current.json"))?, pointer);
+        assert_eq!(fs::read(destination.join(marker))?, bytes);
+        assert_eq!(fs::read(unrelated.join("keep"))?, b"do not remove");
+        Ok(events.into_inner().unwrap())
+    };
+    // release.json まで完了後、公開 rename の直前に終了。
+    fs::rename(&destination, &pending)?;
+    let log = install()?;
+    assert!(log.iter().any(|msg| msg.contains("復旧しました")));
+    assert!(!log.iter().any(|msg| msg.starts_with("ZIP ")));
+    assert!(!pending.exists());
+    // 退避した直後に終了。新原本は同じ長さの破損で、退避版だけが正常。
+    fs::rename(&destination, &backup)?;
+    write(
+        &pending,
+        "release.json",
+        &fs::read(backup.join("release.json"))?,
+    )?;
+    for name in releases::installed(&backup)?.files.keys() {
+        write(&pending, name, &fs::read(backup.join(name))?)?;
+    }
+    write(&pending, marker, &vec![0; bytes.len()])?;
+    let log = install()?;
+    assert!(log.iter().any(|msg| msg.contains("復旧しました")));
+    assert!(!log.iter().any(|msg| msg.starts_with("ZIP ")));
+    assert!(!backup.exists());
+    // 破損した候補しかない場合は ZIP を再検証して再展開する。
+    fs::rename(&destination, &backup)?;
+    write(&backup, marker, &vec![0; bytes.len()])?;
+    let log = install()?;
+    assert_eq!(log.iter().filter(|msg| msg.starts_with("ZIP ")).count(), 10);
+    assert!(!log.iter().any(|msg| msg.contains("復旧しました")));
+    assert!(backup.is_dir());
+    Ok(())
+}
+
+#[cfg(unix)]
+#[test]
+fn interrupted_recovery_never_follows_directory_links() -> Result<()> {
+    use kbcs_data::releases;
+    let tmp = integrated_fixture()?;
+    let root = tmp.0.join("data");
+    let source = tmp.0.join("integrated");
+    let data = cached_release(&root, &source)?;
+    let release_dir = root.join("assets/releases");
+    fs::create_dir_all(&release_dir)?;
+    let pending = release_dir.join(format!(".pending-{}", data.manifest.tag));
+    std::os::unix::fs::symlink(&source, &pending)?;
+    let error = releases::install_data(&data, &root, &|_| {}).expect_err("リンクの復旧");
+    assert!(error.to_string().contains("ディレクトリではありません"));
+    assert!(source.join("release.json").is_file());
+    assert!(pending.is_symlink());
+    Ok(())
+}
+
+#[test]
+fn retry_discards_only_the_recorded_unpublished_sqlite_and_pointer() -> Result<()> {
+    let tmp = integrated_fixture()?;
+    let root = tmp.0.join("data");
+    let source = tmp.0.join("integrated");
+    let run = || import::import(source.to_str().unwrap(), &root, "jp", |_| {});
+    let report = run()?;
+    let recorded = "official/pending-1234-123456789.sqlite";
+    let unrecognized = "official/pending-1234-999.sqlite";
+    write(&root, "update.lock", b"1234\n123456789\n")?;
+    for path in [
+        recorded,
+        "official/pending-1234-123456789.sqlite-journal",
+        "current-123456789.tmp",
+        unrecognized,
+    ] {
+        write(&root, path, b"partial")?;
+    }
+    assert_eq!(run()?.database, report.database);
+    assert!(!root.join(recorded).exists());
+    assert!(!root.join(format!("{recorded}-journal")).exists());
+    assert!(!root.join("current-123456789.tmp").exists());
+    assert!(root.join(unrecognized).is_file());
+    // 現在いずれかの地域から参照される DB は記録に合っても消さない。
+    fs::copy(&report.database, root.join(recorded))?;
+    let mut catalog = kbcs_data::store::catalog(&root)?;
+    catalog
+        .regions
+        .insert("en".to_owned(), "pending-1234-123456789.sqlite".to_owned());
+    write(&root, "current.json", &serde_json::to_vec(&catalog)?)?;
+    write(&root, "update.lock", b"1234\n123456789\n")?;
+    run()?;
+    assert!(root.join(recorded).is_file());
+    Ok(())
+}
