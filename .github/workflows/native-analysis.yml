@@ -1,6 +1,6 @@
 name: Native analysis pipeline
 
-run-name: ${{ inputs.migration_base != '' && format('Native v3 migration {0}', inputs.checkpoint) || inputs.expected_version != '' && format('Prepare native analysis JP {0}', inputs.expected_version) || 'Native analysis pipeline' }}
+run-name: ${{ (github.event_name == 'schedule' || (vars.KBCS_NATIVE_HANDOFF_V2_MODE == 'checkpoint' && vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != '' && github.event_name == 'workflow_dispatch' && !inputs.check_only && (inputs.assets_commit != '' || inputs.expected_version != ''))) && 'Native automatic JP handoff' || inputs.migration_base != '' && format('Native v3 migration {0}', inputs.checkpoint) || inputs.expected_version != '' && format('Prepare native analysis JP {0}', inputs.expected_version) || 'Native analysis pipeline' }}
 
 on:
   workflow_dispatch:
@@ -52,6 +52,9 @@ on:
         default: ''
   repository_dispatch:
     types: [native-analysis-request]
+  schedule:
+    # V2は明示設定までrunnerを使わない。
+    - cron: '17 5 * * *'
 
 permissions:
   contents: read
@@ -64,13 +67,58 @@ env:
   PYTHONPATH: ${{ github.workspace }}/research
   PYTHONUTF8: '1'
   GH_TOKEN: ${{ github.token }}
+  AUTO_MODE: ${{ vars.KBCS_NATIVE_HANDOFF_V2_MODE }}
+  ASSETS_ACTOR_ID: ${{ vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID }}
   PUBLISH_REFERENCE: ${{ (github.event_name == 'workflow_dispatch' && inputs.publish_reference) || (github.event_name == 'repository_dispatch' && github.event.client_payload.publish_reference == true) }}
 
 jobs:
+  arrival:
+    name: Verify JP handoff
+    if: >-
+      github.repository == 'sinsuirakv0/KBCS' && github.event.repository.private == false && github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' && (vars.KBCS_NATIVE_HANDOFF_V2_MODE == 'verify' || vars.KBCS_NATIVE_HANDOFF_V2_MODE == 'checkpoint') &&
+      (vars.KBCS_NATIVE_HANDOFF_V2_MODE != 'checkpoint' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != '') &&
+      (github.event_name == 'schedule' ||
+      (vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != '' && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID &&
+      (github.event_name == 'repository_dispatch' || (github.event_name == 'workflow_dispatch' && !inputs.check_only &&
+      (inputs.assets_commit != '' || inputs.expected_version != '')))))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      state: ${{ steps.verify.outputs.state }}
+      assets_commit: ${{ steps.verify.outputs.assets_commit }}
+      manifest_sha: ${{ steps.verify.outputs.manifest_sha }}
+      checkpoint_key: ${{ steps.verify.outputs.checkpoint_key }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+          filter: blob:none
+          sparse-checkout: |
+            /research/indexer/
+            /research/inputs/
+            /research/matcher/
+          sparse-checkout-cone-mode: false
+      - name: Verify fixed-main inputs without writing
+        id: verify
+        env:
+          ASSETS_COMMIT: ${{ inputs.assets_commit }}
+          EXPECTED_VERSION: ${{ inputs.expected_version }}
+        run: python3 -m indexer.arrival
+
   analyze:
-    name: Analyze native library
+    name: ${{ needs.arrival.outputs.state == 'ready' && format('Native automatic checkpoint {0}', needs.arrival.outputs.checkpoint_key) || 'Analyze native library' }}
+    needs: arrival
     # 標準Public実行だけを許可する。有料runnerへの切替は用意しない。
-    if: github.repository == 'sinsuirakv0/KBCS' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+    if: >-
+      !cancelled() && github.repository == 'sinsuirakv0/KBCS' && github.event.repository.private == false && github.ref == 'refs/heads/main' &&
+      ((needs.arrival.outputs.state == 'ready' && github.run_attempt == '1') ||
+      (github.event_name != 'schedule' &&
+      (vars.KBCS_NATIVE_HANDOFF_V2_MODE != 'checkpoint' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' ||
+      (github.event_name == 'workflow_dispatch' && (inputs.check_only || (inputs.assets_commit == '' && inputs.expected_version == ''))))))
     runs-on: ubuntu-24.04
     timeout-minutes: 235
     permissions:
@@ -78,10 +126,16 @@ jobs:
     outputs:
       checkpoint: ${{ steps.pipeline.outputs.checkpoint || steps.prepared.outputs.checkpoint || steps.source.outputs.checkpoint }}
       match_only: ${{ steps.prepared.outputs.match_only || steps.source.outputs.match_only }}
+      automatic: ${{ env.AUTOMATIC }}
     env:
-      INPUT_MANIFEST: ${{ inputs.source_manifest || github.event.client_payload.source_manifest }}
-      REVISION_LABEL: ${{ inputs.revision_label || github.event.client_payload.revision_label || 'ci-v1' }}
-      EXPECTED_VERSION: ${{ inputs.expected_version }}
+      AUTOMATIC: ${{ needs.arrival.outputs.state == 'ready' }}
+      PUBLISH_REFERENCE: ${{ needs.arrival.outputs.state != 'ready' && ((github.event_name == 'workflow_dispatch' && inputs.publish_reference) || (github.event_name == 'repository_dispatch' && github.event.client_payload.publish_reference == true)) }}
+      RESOLVED_COMMIT: ${{ needs.arrival.outputs.assets_commit }}
+      MANIFEST_SHA: ${{ needs.arrival.outputs.manifest_sha }}
+      CHECKPOINT_KEY: ${{ needs.arrival.outputs.checkpoint_key }}
+      INPUT_MANIFEST: ${{ needs.arrival.outputs.state != 'ready' && (inputs.source_manifest || github.event.client_payload.source_manifest) || '' }}
+      REVISION_LABEL: ${{ needs.arrival.outputs.state != 'ready' && (inputs.revision_label || github.event.client_payload.revision_label) || 'ci-v1' }}
+      EXPECTED_VERSION: ${{ needs.arrival.outputs.state != 'ready' && inputs.expected_version || '' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -95,16 +149,21 @@ jobs:
             /research/ghidra/
             /research/matcher/
           sparse-checkout-cone-mode: false
+      - name: Recheck automatic input before setup
+        id: current
+        if: env.AUTOMATIC == 'true'
+        run: python3 -m indexer.arrival --confirm
       - name: Resolve verified JP publication
         id: source
+        if: env.AUTOMATIC != 'true' || steps.current.outputs.state == 'ready'
         env:
-          CHECK_ONLY: ${{ inputs.check_only }}
-          ASSETS_COMMIT: ${{ inputs.assets_commit }}
-          REQUESTED_CHECKPOINT: ${{ inputs.checkpoint }}
-          STAGE: ${{ inputs.stage || 'all' }}
-          MIGRATION_BRANCH: ${{ inputs.migration_branch }}
-          EXPECTED_WINDOW: ${{ inputs.expected_window }}
-          MIGRATION_BASE: ${{ inputs.migration_base }}
+          CHECK_ONLY: ${{ env.AUTOMATIC != 'true' && inputs.check_only }}
+          ASSETS_COMMIT: ${{ needs.arrival.outputs.assets_commit || inputs.assets_commit }}
+          REQUESTED_CHECKPOINT: ${{ env.AUTOMATIC != 'true' && inputs.checkpoint || '' }}
+          STAGE: ${{ env.AUTOMATIC == 'true' && 'analyze' || inputs.stage || 'all' }}
+          MIGRATION_BRANCH: ${{ env.AUTOMATIC != 'true' && inputs.migration_branch || '' }}
+          EXPECTED_WINDOW: ${{ env.AUTOMATIC != 'true' && inputs.expected_window || '' }}
+          MIGRATION_BASE: ${{ env.AUTOMATIC != 'true' && inputs.migration_base || '' }}
         shell: bash
         run: |
           if [[ -n "$MIGRATION_BRANCH" || -n "$EXPECTED_WINDOW" || -n "$MIGRATION_BASE" ]]; then
@@ -192,12 +251,19 @@ jobs:
           python - <<'PY'
           import os
           from pathlib import Path
+          from indexer.arrival import confirm
           from indexer.ci import analyze
           manifest = os.environ.get('INPUT_MANIFEST', '')
+          if os.environ['AUTOMATIC'] == 'true' and not confirm(os.environ, compare_staged_input=True):
+              print('Automatic input was superseded; no analysis started.')
+              raise SystemExit(0)
           tag = analyze(Path(manifest), os.environ['REVISION_LABEL'], from_assets=not manifest)
           with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
               output.write(f'checkpoint={tag}\n')
           PY
+      - name: Confirm automatic checkpoint
+        if: env.AUTOMATIC == 'true' && steps.pipeline.outputs.checkpoint != ''
+        run: echo 'Verified analysis checkpoint saved. Reference publication was not requested.'
       - name: Report status
         if: always()
         env:
@@ -225,7 +291,7 @@ jobs:
     name: Generate reference documents
     needs: [analyze, structures]
     if: >-
-      !cancelled() && needs.analyze.result == 'success' && needs.analyze.outputs.checkpoint != '' &&
+      !cancelled() && needs.analyze.outputs.automatic != 'true' && needs.analyze.result == 'success' && needs.analyze.outputs.checkpoint != '' &&
       needs.analyze.outputs.match_only != 'true' &&
       needs.structures.result == 'success' &&
       inputs.stage == 'references' && !inputs.publish_reference
@@ -249,7 +315,7 @@ jobs:
   structures:
     name: Prepare missing structure checkpoints
     needs: analyze
-    if: needs.analyze.outputs.checkpoint != '' && inputs.stage != 'analyze'
+    if: needs.analyze.outputs.automatic != 'true' && needs.analyze.outputs.checkpoint != '' && inputs.stage != 'analyze'
     runs-on: ubuntu-24.04
     timeout-minutes: 135
     permissions:
@@ -304,7 +370,7 @@ jobs:
     name: Track native functions across versions
     needs: [analyze, structures]
     if: >-
-      !cancelled() && needs.analyze.result == 'success' && needs.structures.result == 'success' &&
+      !cancelled() && needs.analyze.outputs.automatic != 'true' && needs.analyze.result == 'success' && needs.structures.result == 'success' &&
       inputs.stage != 'backfill' && inputs.stage != 'analyze' &&
       (inputs.stage != 'references' || inputs.publish_reference) && needs.analyze.outputs.checkpoint != ''
     runs-on: ubuntu-24.04

@@ -117,16 +117,19 @@ class CiTests(unittest.TestCase):
 
     def test_native_workflow_stage_conditions(self):
         workflow = (ci.RESEARCH.parent / '.github/workflows/native-analysis.yml').read_text(encoding='utf-8-sig')
-        self.assertNotIn('\n  schedule:', workflow)
+        self.assertIn('\n  schedule:', workflow)
+        self.assertIn('KBCS_NATIVE_HANDOFF_V2_MODE', workflow)
+        self.assertNotIn('KBCS_NATIVE_AUTO_MODE', workflow)
+        self.assertIn('Wait for verified assets for detected version', workflow)
         self.assertIn('types: [native-analysis-request]', workflow)
         for job, needs in (('structures', 'analyze'), ('references', '[analyze, structures]'), ('match', '[analyze, structures]')):
             self.assertRegex(workflow, rf'(?m)^  {job}:\n    name: [^\n]+\n    needs: {re.escape(needs)}$')
 
-        def condition(job, stage, publish, checkpoint, cancelled=False, structures='success'):
+        def condition(job, stage, publish, checkpoint, cancelled=False, structures='success', automatic='false'):
             block = workflow.split(f'\n  {job}:\n')[1].split('    runs-on:')[0]
             expression = ' '.join(line.strip() for line in block.split('    if:')[1].strip(' >-\n').splitlines())
             flags = {'cancelled()': cancelled, 'inputs.stage': stage, 'inputs.publish_reference': publish,
-                     'needs.analyze.result': 'success', 'needs.analyze.outputs.match_only': '',
+                     'needs.analyze.outputs.automatic': automatic, 'needs.analyze.result': 'success', 'needs.analyze.outputs.match_only': '',
                      'needs.analyze.outputs.checkpoint': checkpoint, 'needs.structures.result': structures}
             pattern = '|'.join(re.escape(key) for key in flags)
             expression = re.sub(pattern, lambda match: repr(flags[match[0]]), expression)
@@ -143,6 +146,9 @@ class CiTests(unittest.TestCase):
                                           ('match', False, (True, False, True)), ('backfill', True, (True, False, False)),
                                           ('', True, (True, False, True))):
             self.assertEqual(tuple(condition(job, stage, publish, 'verified') for job in ('structures', 'references', 'match')), expected)
+        for job in ('structures', 'references', 'match'):
+            for stage in ('all', 'references', 'match', 'backfill'):
+                self.assertFalse(condition(job, stage, True, 'verified', automatic='true'))
         self.assertFalse(condition('match', 'all', True, ''))
         self.assertFalse(condition('match', 'match', True, 'verified', structures='skipped'))
         self.assertFalse(condition('match', 'match', True, 'verified', cancelled=True))

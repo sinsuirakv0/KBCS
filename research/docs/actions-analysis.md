@@ -1,4 +1,4 @@
-﻿# GitHub Actions自動解析 v1
+# GitHub Actions自動解析 v1
 
 ## 対象と現在の状態
 
@@ -38,22 +38,38 @@ workflowは `.github/workflows/native-analysis.yml`。
 | --- | --- | --- |
 | source_manifest | 空 | assetsの検証済み最新版。旧版を指定する場合は `research/inputs` 内の固定台帳 |
 | assets_commit | 空 | assetsの公開通知に含まれるコミットSHA。新しいJPデータセットに置き換わった通知は処理を終える |
-| expected_version | 空 | Playの検知通知に含まれる版。先にツールを準備し、同じ版の検証済みassetsを15分まで待つ。通常通知は `stage=all`、準備と解析入口の確認には `stage=analyze` も使える |
+| expected_version | 空 | Playの検知通知に含まれる版。到着を1回確認し、未着は `deferred`、到着済みも事前照合のみ。ツールを準備しない |
 | checkpoint | 空 | 処理済みの `native-analysis-*` Releaseタグ。指定時は保存済み解析から開始 |
 | stage | all | `analyze` は解析、`references` は関数資料の再生成、`backfill` は不足構造の補完、`match` は構造の確認と追跡公開 |
 | check_only | false | 台帳と公開状態だけを確認。解析、Release書込、Git公開を行わない |
 | revision_label | ci-v1 | 同じ値で再開、変更すると別リビジョンを作成 |
-| publish_reference | true | 完成した資料でmain上の同じゲーム版・ABIを更新 |
+| publish_reference | true | 従来および手動の公開指定。V2の自動再開ではこの入力に関係なくmainへ公開しない |
 
-Playの更新検知でassetsに `native-prepare-jp-<versionName>` タグを送り、`notify-native-analysis.yml` がKBCSを起動する。同じ版のタグは一度だけ作る。KBCSは解析コード、入力台帳、ツール設定だけをチェックアウトし、APK取得・assets生成と並行して分析ツールを準備する。`upstream.wait_for_version()` はassetsのmainを15秒間隔で確認し、対象版が公開されると、そのコミットに固定して署名検証記録を読む。対象版を追い越した場合は早期起動を終了する。待機枠は15分。
+Playの更新検知でassetsに `native-prepare-jp-<versionName>` タグを送り、`notify-native-analysis.yml` がKBCSを起動する。assets mainのdatasetId変化も既存の `workflow_dispatch` にコミットSHAを送る。従来経路は初期設定で変更しない。旧来の早期起動はAPK取得と並行してツールを準備し、対象版を最大15分確認する。既存送信側の設定・資格情報は変えない。
 
-assetsのmainへ新しいdatasetIdが公開されたときにも、同じ通知がコミットSHA付きでKBCSを起動する。パスフィルターを使わず、pushの前後の台帳を直接比較する。KBCSは同じ直列キューを使い、早期起動で処理済みの入力なら公開通知の実行を省略する。ZIP配布は独立。通知にはassetsの `KBCS_ACTIONS_TOKEN` が必要で、権限はKBCSへの `Actions: write` に限定する。[GitHubのworkflow dispatch権限](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+### 通知の取りこぼしから復旧するV2（既定無効）
 
-KBCSはassetsの通知で受け取ったコミットから `current.json` と版別 `proof.json` を読む。確認時は原本・公開リビジョン・追跡ポリシーを照合し、公開済みの同一入力はGhidraのセットアップ前に終了する。関数資料まで済んだ入力は構造確認と追跡公開だけを再開する。
+受信側の新規設定 `KBCS_NATIVE_HANDOFF_V2_MODE` のみがこの候補を有効にする。以前の提案名・送信側の既存設定だけでは起動しない。
+
+|設定|新しい処理|既存処理|
+|---|---|---|
+|未設定 / `off`|自動到着・日次のjobはrunnerを使用しない|早期の15分待機、正式通知、手動公開を変更しない|
+|`verify`|正式通知と日次を読み取り専用で確認|従来の正式稼働は維持し、比較用に並行確認する|
+|`checkpoint`|正式通知で一度だけ確認し、未着なら `deferred`。到着通知・日次は既存解析段へ引き継ぐ|旧自動処理から切替。V2は解析checkpointを既存 `native-analysis-*` prereleaseに保存するが、資料公開・比較・構造補完は手動|
+
+正式通知の照合・切替には `KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID` を登録する。JP16.1.0の公開Actionsでは [assets検知](https://github.com/sinsuirakv0/KBC-rakv0-assets/actions/runs/49204337515) → [KBCS早期受信](https://github.com/sinsuirakv0/KBCS/actions/runs/49204349941)、[assets公開通知](https://github.com/sinsuirakv0/KBC-rakv0-assets/actions/runs/49206153742) → [KBCS公開受信](https://github.com/sinsuirakv0/KBCS/actions/runs/49206169876) の両方が数値ID `239111721` の既存発行者。設定前に現行送信資格情報の発行者と一致するか照合する。空欄の `checkpoint` は旧経路から切り替えない。先に `verify` で実通知を読み取り確認する。切替後、旧 `repository_dispatch: native-analysis-request` からV2の解析・公開はできない。
+
+V2は固定受信main・正規assets main・現行JP版・生成manifestのSHA-256・版別APK証跡（署名・archive/base/ARM64 split SHA）を照合する。任意のURLやイベントの公開指図は使わない。通常通知は公開ZIPを待たない。日次（05:17 UTC）は、通知が不達でも同じAPK原本に再接続する。現行版の公開Integrated ZIPも存在すれば、公式Actions発行者、タグ参照・commit・buildId・manifestと在庫digestを独立照合する。ZIPが未着・旧版でも、ネイティブ用の正規APK証跡が揃っていれば復旧できる。現行ZIPの実バイトや証跡が矛盾している場合は停止する。ZIP本体は取得しない。
+
+同じ版・原本SHAの試行は取得後72時間以内で最大2回。成功済みcheckpointや既公開資料は再解析しない。直列キューでActions履歴を照合し、既存履歴の取得不能・上限超過・未確定のときは自動再試行しない。解析前に入力を再照合し、再実行による上限の迂回も禁止する。切替後に通知が届かなかった場合、旧15分待機より再開が遅くなることはあるが、日次または手動で同一原本を取り直せる。通知・日次とも失敗した場合は従来の手動 `workflow_dispatch` の `check_only=true` または到着入力を空にした通常実行へ戻す。
+
+本番の短時間停止は `off` でV2の新規jobを止めて旧経路に戻す。開始済みの実行を止める必要があればActions画面でも停止する。最終公開は固定checkpointを指定する手動操作。候補の反映だけでは切替・通知送信・Release作成は行わない。
+
+参考：[GitHub Actionsのスケジュール](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) · [Actions実行履歴API](https://docs.github.com/en/rest/actions/workflow-runs#list-workflow-runs-for-a-workflow) · [ジョブ履歴API](https://docs.github.com/en/rest/actions/workflow-jobs#list-jobs-for-a-workflow-run)
 
 新規版では保全済みのPrivate Releaseを取得し、アーカイブ、署名検証記録、base/ABI SplitのSHA-256、実APKのmanifestを照合する。検証済みABI Splitから抽出したSOのSHA-256を解析計画に固定する。同じ版でも原本アーカイブが変われば新規入力として扱う。v1の結果しか存在しない場合や、直前2版の構成・リビジョンが変わった場合は、公開済みcheckpointから追跡を実行する。
 
-通知が届かなかったときは `workflow_dispatch` を使う。`check_only=true` は状態の確認、入力台帳を空にした通常起動は最新版の処理を行う。`repository_dispatch: native-analysis-request` では `publish_reference=true` を指定すると完成資料をmainへ公開する。通知と手動起動は同じ直列キューを使う。[GitHub Actionsの同時実行とキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [全版の移行手順](../indexer/docs/native-reference.md#全公開版の移行と復旧)
+通知と手動起動は同じ直列キューを使う。[GitHub Actionsの同時実行とキュー](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-workflow-concurrency) · [全版の移行手順](../indexer/docs/native-reference.md#全公開版の移行と復旧)
 
 2026-12-13の確認では、16.0.4の再取得時にassetsの準備タグからKBCSが自動起動した。続く修正版の `stage=analyze` では、絞り込んだチェックアウトが4秒、固定ツールの導入が12秒。52件のテストを実行し、任意のGhidraフィクスチャ1件を除いて成功した。実際の公開台帳を確認し、状態は `references_pending` だった。保存済みcheckpointを使える入力で、新規版のデコンパイルはこの確認の対象外。[通知](https://github.com/sinsuirakv0/KBC-rakv0-assets/actions/runs/48992556619) · [準備の再確認](https://github.com/sinsuirakv0/KBCS/actions/runs/48992711187)
 
@@ -103,7 +119,8 @@ Release: `native-analysis-<版>-<ABI>-<解析ID>`。checkpointアーカイブと
 ## 関数の関係と検証
 
 - `ci.setup`：ハッシュ固定の公式配布物だけを準備する。
-- `upstream.snapshot/source_input/matching_publication`：assetsの同一コミットの検証記録から入力を作り、公開済みのAPK原本を照合して重複解析を省く。
+- `arrival.plan/confirm`：受信元、公開証跡、同一APKの実行履歴を確認し、解析段に渡す。
+- `upstream.probe/source_input/matching_publication`：assetsの同一コミットの検証記録から入力を作り、公開済みのAPK原本を照合して重複解析を省く。
 - `ci.load_input/plan`：台帳の境界検証、無料条件、解析ID・メモリ設定の作成。
 - `ci.analyze`：取得→索引→バッチ→完成checkpointを調整する。`run.headless`と既存ExportCacheを共用する。
 - `ci.allowed/restore/checkpoint`：配布可能なファイルを限定し、パス・サイズ・各ハッシュ・GitHubのdigestを検証する。

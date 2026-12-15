@@ -5,6 +5,7 @@ import re
 import subprocess
 import time
 import urllib.request
+from typing import Literal, NamedTuple
 
 from indexer.apk import ASSETS, REPOSITORY, content, validate_split_source
 from indexer.network import gh_json, http_status, retry
@@ -16,7 +17,7 @@ ABI = 'arm64-v8a'
 LIBRARY = 'libnative-lib.so'
 TRACKING_POLICY = 'audited-interval-correspondence-v3'
 SIGNER = 'baf876d554213331c6fe5f6bbf9ae9af2f95c20e82b14bc232b0ac3a77680cb1'
-VERSION_PATTERN = r'[1-9]\d\.\d{1,2}\.\d{1,2}'
+VERSION_PATTERN = r'[1-9][0-9]\.[0-9]{1,2}\.[0-9]{1,2}'
 
 
 def version_identity(current):
@@ -120,6 +121,52 @@ def snapshot(assets_commit=None, expected_version=None, *, wait_seconds=15 * 60)
     _, code = version_identity(current)
     proof = assets_metadata(commit, f'versions/{code}.proof.json')
     return source_input(current, proof), commit
+
+
+class PublicationProbe(NamedTuple):
+    state: Literal['deferred', 'superseded', 'ready']
+    commit: str
+    observed: str
+    data: dict | None = None
+
+
+def verified_input(commit, current):
+    _, code = version_identity(current)
+    return source_input(current, assets_metadata(commit, f'versions/{code}.proof.json'))
+
+
+def probe(assets_commit=None, expected_version=None):
+    """未着時は準備タグを残し、既存の公開通知に処理を引き継ぐ。"""
+    if expected_version is not None:
+        if assets_commit is not None or not re.fullmatch(VERSION_PATTERN, expected_version):
+            raise ValueError('Expected one valid JP version without a commit')
+    if assets_commit is not None and not re.fullmatch('[a-f0-9]{40}', assets_commit):
+        raise ValueError('Invalid assets commit')
+    latest = assets_head()
+    current = assets_metadata(latest, 'current.json')
+    version, _ = version_identity(current)
+    if expected_version and version != expected_version:
+        actual = tuple(map(int, version.split('.')))
+        expected = tuple(map(int, expected_version.split('.')))
+        if actual == expected:
+            raise ValueError('Ambiguous JP version spelling')
+        return PublicationProbe('deferred' if actual < expected else 'superseded', latest, version)
+
+    # 遅延した通知は現行版との同一性を証明できた場合にのみ使用する。
+    commit = assets_commit or latest
+    if commit != latest:
+        event = assets_metadata(commit, 'current.json')
+        event_version, event_code = version_identity(event)
+        if event_code > current['versionCode']:
+            raise ValueError('Assets main is behind the publication event')
+        if event_version != version or event['datasetId'] != current['datasetId']:
+            return PublicationProbe('superseded', latest, version)
+        data = verified_input(latest, current)
+        if verified_input(commit, event) != data:
+            raise ValueError('Published source changed under the same dataset identity')
+    else:
+        data = verified_input(commit, current)
+    return PublicationProbe('ready', commit, version, data)
 
 
 def reference_at(repository, ref, version, architecture, library):
