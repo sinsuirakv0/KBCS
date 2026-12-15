@@ -142,6 +142,8 @@ pub struct Prepared {
     interference: Vec<(usize, [i32; 4])>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     rogue_damage: Vec<(usize, [i32; 8])>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    rogue_extras: Vec<(usize, [i32; 2])>,
     rows: Vec<stage::Row>,
     hint_candidates: Vec<i32>,
     hint_lengths: Vec<i32>,
@@ -219,6 +221,9 @@ impl Prepared {
         let mut core = native(battle::Battle::new(&self.config, &self.profiles, &self.rows))?;
         for (profile, values) in self.rogue_damage {
             native(core.rogue_damage(profile, values))?;
+        }
+        for (profile, values) in self.rogue_extras {
+            native(core.rogue_extra(profile, values))?;
         }
         for (profile, values) in self.interference {
             native(core.interference(profile, values))?;
@@ -678,6 +683,7 @@ impl Session {
         let mut profiles = Vec::new();
         let mut interference = Vec::new();
         let mut rogue_damage = Vec::new();
+        let mut rogue_extras = Vec::new();
         let mut models = Vec::new();
         scene.owned_castle();
         environment.castle_x = 3200;
@@ -960,9 +966,17 @@ impl Session {
                 member, &form, &talents, &equipment, !fixed_formation && rogue.is_none(),
                 jp_1610, &mut precision,
             )?;
+            let mut bases = [definition.cells[6], definition.cells[7]];
             if let Some(mode) = &rogue {
                 let bonus = mode.apply(member.unit_id, form.rarity, &mut definition);
-                rogue_damage.push((profiles.len(), bonus));
+                rogue_damage.push((profiles.len(), bonus.damage));
+                if slot < 10 && rule(8).is_none() && bonus.extra[0] > 0 {
+                    rogue_extras.push((profiles.len(), bonus.extra));
+                }
+                // 得点計算などで使う原本の cells は変えず、生産用の基礎値にだけ適用する。
+                if bonus.rates != [0; 2] {
+                    bases = native(production::rogue_bases(bases, bonus.rates))?;
+                }
             }
             if let Some(out) = orb_icons.get_mut(slot) {
                 *out = icons;
@@ -981,6 +995,7 @@ impl Session {
                 &definition, member, facility("research")?, &environment,
                 unit_combos.get(&(member.unit_id as i32)).map_or(0, |v| v[11]),
             );
+            recharge_input.base = bases[1];
             recharge_input.stage_percent = rule(6)
                     .map(|v| integer(&v[form.rarity as usize]))
                     .transpose()?
@@ -992,6 +1007,7 @@ impl Session {
             let recharge_plain = native(production::recharge(&recharge_input))?;
             let raw_attack = unit::raw_attack(&definition);
             let mut price = unit_price(&definition, member, rules.cost_chapter);
+            price.raw = bases[0];
             price.fixed = rule(4).map(|v| integer(&v[0])).transpose()?.unwrap_or(-1);
             price.rarity_rate = rule(5)
                     .map(|v| integer(&v[form.rarity as usize]))
@@ -1441,6 +1457,7 @@ impl Session {
             profiles,
             interference,
             rogue_damage,
+            rogue_extras,
             rows,
             hint_candidates: candidates,
             hint_lengths: lengths,

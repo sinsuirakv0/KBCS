@@ -358,9 +358,9 @@ body:has(.workspace) { height:100dvh; min-height:0; overflow:hidden; background:
 #unit-form-sheets .unit-portrait > .unit-icon { max-width:100%; }
 #unit-form-sheets .unit-rarity-label { display:inline-block; margin-inline-end:4px; white-space:nowrap; }
 #unit-form-sheets .unit-attack-traits ul { gap:4px; }
-#unit-form-sheets .unit-ability-list { gap:4px 12px; padding-block:2px; }
-#unit-form-sheets .unit-ability-list .unit-property { flex:none; }
-#unit-form-sheets .unit-ability-values { color:var(--color-muted); }
+:is(#unit-form-sheets,.enemy-sheet,.enemy-compare-table) .unit-ability-list { gap:4px 12px; padding-block:2px; }
+:is(#unit-form-sheets,.enemy-sheet,.enemy-compare-table) .unit-ability-list .unit-property { flex:none; }
+:is(#unit-form-sheets,.enemy-sheet,.enemy-compare-table) .unit-ability-values { color:var(--color-muted); }
 
 .unit-talent-label { display:grid; justify-items:start; align-content:start; gap:8px; }
 #unit-form-sheets th:has(.unit-talent-label) { vertical-align:top; }

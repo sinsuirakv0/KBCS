@@ -176,7 +176,17 @@ fn jp1610_inactive_selector_requires_the_complete_known_suffix() {
     let cells: Vec<_> = extension_cells(&enemy, width(true, &other)).collect();
     assert_eq!(cells, [(117, 19)]);
     other[116] = Some(1);
-    assert_eq!(width(true, &other), 113);
+    let mixed = width(true, &other);
+    assert_eq!(mixed, 113);
+    // 1体だけ既定外でも戦闘診断は安全側に戻すが、別個体の無効値を特性として見せない。
+    assert_eq!(extension_cells(&enemy, mixed).next(), Some((114, -1)));
+    let shown = |row: &[Option<i64>]| {
+        extension_abilities(row, mixed)
+            .map(|entry| entry["column"].as_u64().unwrap())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(shown(&enemy), [117]);
+    assert_eq!(shown(&other), [114, 116, 117]);
     other[116] = None;
     assert_eq!(width(true, &other), 113);
     let mut unit = vec![Some(0); 119];

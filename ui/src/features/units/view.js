@@ -14,6 +14,10 @@ export function abilityGroup({key,resistance}){
 
 export function abilitiesHtml(database, abilities, seconds) {
   return abilities.filter(ability => ability.key !== "multi-hit").map(ability => {
+    if(ability.support==='unsupported'){
+      const icon=database.propertyAtlas?.icons?.[ability.key]||database.propertyImages?.[ability.key]?abilityIconHtml(database,ability,seconds):'';
+      return '<li>'+icon+'<span>'+escapeHtml(abilityText(ability,seconds))+'</span></li>';
+    }
     const values = [];
     if (ability.key === "interference-up") values.push(interferenceText(ability));
     if (ability.probability > 0) values.push(ability.probability + "%");
@@ -48,7 +52,8 @@ function comparisonAbilities(database,rows,seconds){
     const previous=traits[index-1], groups={特性:[],耐性:[],無効:[]};
     const entry=(ability,change)=>{
       const {key}=ability,group=abilityGroup(ability);
-      const artwork=database.propertyAtlas.icons[key]||database.propertyImages?.[key]?abilityIconHtml(database,ability,seconds,17):'';
+      const iconKey=group==='耐性'?key.replace(/-immune$/,'-resist'):key;
+      const artwork=database.propertyAtlas?.icons?.[iconKey]||database.propertyImages?.[iconKey]?abilityIconHtml(database,ability,seconds,17):'';
       groups[group].push('<li>'+artwork+'<span>'+escapeHtml(abilityText(ability,seconds))+change+'</span></li>');
     };
     for(const [key,ability] of current){

@@ -1016,6 +1016,14 @@ impl Battle {
         };
         if code == 0 { Ok(()) } else { Err(code) }
     }
+    /// 取得済みの追加生産（1009）。ステージルール8のある面では登録しない。
+    pub fn rogue_extra(&mut self, profile: usize, values: [i32; 2]) -> Result<(), u32> {
+        let index = i32::try_from(profile).map_err(|_| 1_u32)?;
+        let code = unsafe {
+            kbcs_core_battle_rogue_extra(self.0.as_ptr(), index, values[0], values[1])
+        };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
     /// 旧版のProfile ABIを変更せず、生成前の味方にJP16.1の妨害効果アップを設定する。
     pub fn interference(&mut self, profile: usize, values: [i32; 4]) -> Result<(), u32> {
         let index = i32::try_from(profile).map_err(|_| 1_u32)?;
@@ -1424,6 +1432,7 @@ unsafe extern "C" {
         out: *mut *mut RawBattle,
     ) -> u32;
     fn kbcs_core_battle_destroy(battle: *mut RawBattle);
+    fn kbcs_core_battle_rogue_extra(battle: *mut RawBattle, profile: i32, count: i32, gap: i32) -> u32;
     fn kbcs_core_battle_rogue_damage(battle: *mut RawBattle, profile: i32, values: *const i32) -> u32;
     fn kbcs_core_battle_interference(battle: *mut RawBattle, profile: i32, values: *const i32) -> u32;
     fn kbcs_core_battle_advance(

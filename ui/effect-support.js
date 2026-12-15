@@ -1,5 +1,5 @@
 import {pictureBookTalentHtml,isUnknownColumn,unknownColumnsHtml} from './picture-book.js';
-import {escapeHtml,abilityIconHtml} from './src/shared/game/database-view.js';
+import {escapeHtml,abilityIconHtml,abilityText} from './src/shared/game/database-view.js';
 
 export const isUnsupported = effect => effect?.support === 'unsupported';
 export const unsupportedEffect = 'この効果は現在のKBCSでは未実装です。今後のKBCSのアップデートをお待ちください。';
@@ -39,7 +39,7 @@ export function rawTraitsHtml(catalog,records,talents=[]) {
     const known=abilities.filter(item=>!isUnknownColumn(item)).map(ability=>{
       const icon=catalog.propertyAtlas?.icons?.[ability.key]||catalog.propertyImages?.[ability.key]
         ?abilityIconHtml(catalog,ability,false):'';
-      return '<li>'+icon+escapeHtml(ability.label)+'</li>';
+      return '<li>'+icon+escapeHtml(isUnsupported(ability)?abilityText(ability,false):ability.label)+'</li>';
     }).join('');
     const extra=unknownColumnsHtml(abilities);
     return '<tr><th scope="row">'+escapeHtml(record.name)+'</th><td>'+

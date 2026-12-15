@@ -48,9 +48,10 @@ export async function prepareBattleScreen(database,snapshot,assets,signal,report
  const images=new Map();
  for(const path of paths){signal.throwIfAborted();const url=atlasUrls.get(path);const image=(url?null:assets.images.get(path))||new Image();if(!image.src)image.src=(url||'/api/asset/'+path)+(url?.startsWith('/images/')?'':mediaVersion);try{await image.decode();}catch{throw Error('戦闘UI画像を読み込めません：'+path);}signal.throwIfAborted();images.set(path,image);report('戦闘UI',++count,paths.length);}
  const values=battleScreenConfiguration(database,snapshot);
- const info=await prepareBattleInfo(database,snapshot,signal);
  // 一覧の状態アイコンも幕が開く前にデコードする。
- const statusImages=phone?[]:await Promise.all([...new Set([database.imageBase+database.propertyAtlas.path,enemies.imageBase+enemies.propertyAtlas.path,'/icons/enemies/revive.png','/icons/enemies/burrow.png'])].map(async url=>{const image=new Image();image.src=url;await image.decode();signal.throwIfAborted();return image;}));
+ const icons=[database,enemies].filter(db=>db.propertyAtlas?.path).map(db=>db.imageBase+db.propertyAtlas.path);
+ const statusImages=phone?[]:await Promise.all([...new Set([...icons,'/icons/enemies/revive.png','/icons/enemies/burrow.png'])].map(async url=>{const image=new Image();image.src=url;await image.decode();signal.throwIfAborted();return image;}));
+ const info=await prepareBattleInfo(database,snapshot,signal,statusImages[0]);
  const audioUrls=new Map(),audioErrors=new Map(),audioController=new AbortController();
  const dispose=()=>{audioController.abort();for(const url of audioUrls.values())URL.revokeObjectURL(url);audioUrls.clear();};
  signal.addEventListener('abort',dispose,{once:true});

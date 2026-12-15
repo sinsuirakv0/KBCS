@@ -1200,6 +1200,31 @@ fn production_orb_is_visible_only_for_the_ready_eligible_deployment() {
 }
 
 #[test]
+fn detail_barrier_breaker_reads_its_own_probability_not_warp() {
+    let c = config();
+    let conditions = detail::Conditions {
+        produced: 0,
+        production_kind: 0,
+        production_period: 2,
+        kill_threshold: 10,
+    };
+    // 味方CSV列70はバリアブレイカー、列71はワープ。どちらも同じ確率として扱わない。
+    for (barrier, warp) in [(0, 0), (24, 0), (100, 0), (0, 50), (35, 50)] {
+        let mut raw = [0; 119];
+        raw[..6].copy_from_slice(&[1200, 1, 9, 100, 8, 300]);
+        raw[13] = 2;
+        raw[55] = -1;
+        raw[63] = 1;
+        raw[70] = barrier;
+        raw[71] = warp;
+        raw[110] = -1;
+        let unit = profile(&raw, 0, 2);
+        let stats = detail::stats(&unit, &c.environment, &conditions, true).unwrap();
+        assert_eq!(stats.abilities[7], [barrier, 0, 0, 0], "warp={warp}");
+    }
+}
+
+#[test]
 fn unit_detail_matches_owned_spawn_recharge_and_hits() {
     let mut raw = [0; 119];
     for (column, value) in [

@@ -19,8 +19,9 @@ queue=['src/app/main.js','src/features/units/search.js','src/features/units/comb
 local_ui_files={'src/features/stages/'+name for name in ['search.js','view.js','model.js','style.css']}
 # アプリ固有の起動・更新・スマホ分岐をWeb用の入口で上書きしない。
 local_ui_files.add('src/app/main.js')
+local_ui_files.add('src/shared/game/enemy-view.js')
 local_ui_files.update('src/features/enemies/'+name for name in ['view.js','style.css','search.js','model.js','detail.js'])
-local_ui_files.update('src/features/units/'+name for name in ['growth.js','style.css','view.js','sheet.js'])
+local_ui_files.update('src/features/units/'+name for name in ['growth.js','style.css','view.js','sheet.js','filters.js','model.js'])
 local_ui_files.update('src/shared/ui/'+name for name in ['data-sheet.js','data-sheet.css','display-settings.js','display-editor.js','display-editor.css'])
 local_ui_files.update('src/shared/browser/'+name for name in ['capture.js','session-id.js'])
 local_dependencies={'simulation-profile.js','simulation-store.js','effect-support.js'}
@@ -118,15 +119,13 @@ export async function loadStageMap(database,key){return database.stages.filter(s
         text="import {comboAvailable} from '../../../effect-support.js';\n"+text
         text=replace_once(text,'combo=>typeKeys.has(combo.type)','combo=>comboAvailable(combo)&&typeKeys.has(combo.type)')
         text=replace_once(text,'...known.get(member.id).forms.map','...(known.get(member.id)?.forms||[]).map')
-    if name=='src/features/units/model.js':
-        text=replace_once(text,'talent.values.at(-1)[0]','talent.values.at(-1)?.[0]')
     if name=='src/shared/game/database-view.js':
         text=replace_once(text,'export function abilityText(ability, seconds) {','''export function interferenceText({threshold, before, after, baseFrames}) {
   return `命中時のHP${threshold}%以下で鈍足の発動率 ${before}%→${after}%／鈍足時間は基本${baseFrames}Fのまま`;
 }
 
 export function abilityText(ability, seconds) {
-  if(ability.support==='unsupported')return `${ability.label} ／ 原本値 ${ability.value}`;
+  if(ability.support==='unsupported')return ability.label+'（詳細仕様未確認・未反映'+(ability.value!=null?' ／ 原本値 '+ability.value:'')+'）';
   if(ability.key==='interference-up')return ability.label+'：'+interferenceText(ability);''')
     if name=='src/shared/game/unit-stats.js':
         text='import {inheritSimulationSettings} from "../../../simulation-profile.js";\n'+text

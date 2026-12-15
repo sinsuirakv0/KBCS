@@ -17,6 +17,7 @@ uint32_t kbcs_core_spawn_prepare(const KbcsSpawnRequest*,const KbcsSpawnGeometry
 uint32_t kbcs_core_spawn_boss_position(int32_t castle_x,int32_t scale,int32_t offset,int32_t*);
 /* 00aa08f8→0058c05c。base/talentは読込済みF、研究力Lvは内部0始まり。 */
 typedef struct { int32_t base,talent,research_level,treasure,combo,stage_percent,override_frames; } KbcsRechargeInput;
+uint32_t kbcs_core_production_rogue_bases(const int32_t bases[2],const int32_t rates[2],int32_t out[2]);
 uint32_t kbcs_core_production_recharge(const KbcsRechargeInput*,int32_t*);
 /* 005be130。base/last_costは1/100円、ruleは特殊ルール11の原本順。 */
 typedef struct {int32_t base,last_cost,count,rule[3];} KbcsProductionPrice;

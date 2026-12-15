@@ -363,12 +363,39 @@ pub(crate) fn property_atlas(
             // 重複・廃止・範囲外では、別の絵になり得る旧番号を使わない。
             if let Some(cut) = rows
                 .get(&id)
-                .and_then(|row| row["iconCut"].as_u64())
+                .and_then(|row| match id {
+                    // 対象属性の小アイコン欄は -1。属性軸とは悪魔・無属性の順も異なる。
+                    47..=55 | 66 if row["raw"][2] == 2 => row["filterCut"].as_u64(),
+                    47..=55 | 66 => None,
+                    _ => row["iconCut"].as_u64(),
+                })
                 .and_then(|cut| usize::try_from(cut).ok())
             {
                 icons.insert(key, cut);
             } else {
                 icons.remove(&key);
+            }
+        }
+    }
+    if let Some(attributes) = &book.attributes {
+        // 種族の図鑑IDは特効とは別。魔女・使徒の画像は味方の対象属性でも使う。
+        for (id, key) in [
+            (10, "colossus"),
+            (11, "behemoth"),
+            (12, "sage"),
+            (13, "witch"),
+            (14, "eva"),
+            (15, "villain"),
+        ] {
+            if !extra.contains_key(key) && !matches!(key, "witch" | "eva") {
+                continue;
+            }
+            if let Some([_, _, cut, -1, -1]) = attributes.get(id)
+                && let Ok(cut) = usize::try_from(*cut)
+            {
+                icons.insert(key.into(), cut);
+            } else {
+                icons.remove(key);
             }
         }
     }
@@ -406,6 +433,7 @@ fn atlas_tracks_stable_ids_without_reusing_invalid_cuts() -> Result<()> {
     assert_eq!(empty["icons"], json!({}));
     let mut book = PictureBook {
         entries: vec![],
+        attributes: None,
         atlas: Some(Atlas {
             width: 500,
             height: 32,
@@ -415,11 +443,17 @@ fn atlas_tracks_stable_ids_without_reusing_invalid_cuts() -> Result<()> {
     };
     let old = property_atlas(&book, &BTreeMap::new())?;
     assert_eq!(old["icons"]["slow"], json!([198, 0, 1, 1]));
+    assert_eq!(old["icons"]["curse-immune"][0], 116);
+    assert_eq!(old["icons"]["curse-resist"][0], 109);
     book.entries = vec![
         json!({"id":3,"abilityId":87,"iconCut":419}),
         json!({"id":2,"iconCut":null}),
         json!({"id":30,"iconCut":116}),
         json!({"id":42,"iconCut":109}),
+        json!({"id":47,"raw":[47,76,2],"filterCut":401,"iconCut":null}),
+        json!({"id":48,"raw":[48,77,1],"filterCut":402}),
+        json!({"id":55,"raw":[55,84,2],"filterCut":403}),
+        json!({"id":66,"raw":[66,85,2],"filterCut":404}),
         json!({"id":84,"iconCut":391}),
         json!({"id":67,"iconCut":297}),
         json!({"id":90,"iconCut":207}),
@@ -434,5 +468,25 @@ fn atlas_tracks_stable_ids_without_reusing_invalid_cuts() -> Result<()> {
     assert_eq!(unit["icons"]["delay-immune"][0], 391);
     assert_eq!(unit["icons"]["colossus"][0], 297);
     assert_eq!(enemy["icons"]["colossus"][0], 324);
+    assert_eq!(unit["icons"]["red"][0], 401);
+    assert!(unit["icons"]["floating"].is_null());
+    assert!(unit["icons"]["metal"].is_null());
+    assert_eq!(enemy["icons"]["white"][0], 403);
+    assert_eq!(enemy["icons"]["aku"][0], 404);
+    let mut axis = vec![[0, 0, 0, 0, 0]; 16];
+    axis[10] = [10, 0, 405, -1, -1];
+    axis[11] = [11, 1, 420, -1, -1];
+    axis[13] = [13, 3, 407, -1, -1];
+    book.attributes = Some(axis);
+    let enemy = property_atlas(
+        &book,
+        &BTreeMap::from([("colossus".into(), 324), ("behemoth".into(), 325)]),
+    )?;
+    assert_eq!(enemy["icons"]["colossus"][0], 405);
+    assert!(enemy["icons"]["behemoth"].is_null());
+    let unit = property_atlas(&book, &BTreeMap::new())?;
+    assert_eq!(unit["icons"]["colossus"][0], 297);
+    assert_eq!(unit["icons"]["witch"][0], 407);
+    assert!(unit["icons"]["eva"].is_null());
     Ok(())
 }

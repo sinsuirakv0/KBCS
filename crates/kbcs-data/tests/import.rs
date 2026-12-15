@@ -107,7 +107,14 @@ fn fixture_layout(
         enemy[column] = value;
     }
     if with_book {
+        enemy[50] = "1";
+        enemy[52] = "2";
         enemy.extend(["0", "-1", "0", "0", "57", "0"]);
+    }
+    let mut other_enemy = vec!["0"; 113];
+    if with_book {
+        other_enemy[49] = "1";
+        other_enemy[110] = "1";
     }
     let reserved = vec!["0"; 113].join(",");
     let mut unit_row = "100,3,10,8,15,140,50,75,0,320,0,0,0,8"
@@ -119,7 +126,7 @@ fn fixture_layout(
         ("Data/bg.csv","id,r,g,b,r,g,b,r,g,b,r,g,b,cut,top\n1001,0,0,0,0,0,0,0,0,0,0,0,0,0,0".into()),
         ("Data/bg1001.json",String::new()),
         ("ImageData/bg00.imgcut","[imgcut]\n0\nunused.png\n1\n0,0,1,1".into()),
-        ("Data/t_unit.csv",[reserved.clone(),reserved.clone(),enemy.join(","),reserved].join("\n")),
+        ("Data/t_unit.csv",[reserved.clone(),reserved,enemy.join(","),other_enemy.join(",")].join("\n")),
         ("res/Enemyname.tsv","わんこ".into()),
         ("res/EnemyPictureBook_ja.csv","名前,説明<br>検証".into()),
         ("ImageData/000_e02.maanim","[modelanim:animation]\n1\n1\n0,0\n2\n-1,0\n46,0".into()),
@@ -235,7 +242,7 @@ fn fixture_layout(
         );
     }
     if with_book {
-        let axis: String = (0..16).map(|i| format!("{i},0,0,0,0\n")).collect();
+        let axis: String = (0..16).map(|i| format!("{i},0,0,-1,-1\n")).collect();
         let title = |name: &str| format!("{}【{name}】,説明", "＠\n".repeat(16 + 90));
         for (logical, bytes) in [
             (
@@ -244,7 +251,7 @@ fn fixture_layout(
             ),
             (
                 "Data/nyankoPictureBookData_EffectAbility.csv",
-                b"90,15,1,0,-1,0,1".to_vec(),
+                b"55,84,2,41,0,-1,-1\n66,85,2,57,9,-1,-1\n90,15,1,0,-1,0,1".to_vec(),
             ),
             (
                 "res/nyankoPictureBook2_ja.csv",
@@ -352,6 +359,10 @@ fn import_uses_new_book_metadata_without_assigning_the_new_effect() -> Result<()
     // 原本のフォルダを移動しても、変換器で保持した同一版の素材だけで表示できる。
     fs::rename(&assets, temp.0.join("moved"))?;
     let view = kbcs_data::enemies::catalog(&db, "jp")?;
+    let icons = &view["propertyAtlas"]["icons"];
+    assert_eq!(icons["white"], json!([0, 0, 1, 1]));
+    assert!(icons["aku"].is_null());
+    assert_eq!(icons["colossus"], json!([0, 0, 1, 1]));
     let item = &view["pictureBookExtensions"][0];
     assert_eq!(item["id"], 90);
     assert_eq!(item["support"], "unsupported");
@@ -359,6 +370,24 @@ fn import_uses_new_book_metadata_without_assigning_the_new_effect() -> Result<()
     assert_eq!(item["enemyLabel"], "新しい敵名");
     assert_eq!(item["icon"], json!({"x":0,"y":0,"width":1,"height":1}));
     let abilities = view["enemies"][0]["abilities"].as_array().unwrap();
+    // 検索候補と詳細の両方へ出し、従来のフラグも保持する。
+    let effect = json!({"key":"self-destruct","label":"自爆"});
+    assert_eq!(view["enemies"][0]["selfDestruct"], true);
+    assert!(abilities.contains(&effect));
+    assert!(view["abilities"].as_array().unwrap().contains(&effect));
+    assert_eq!(view["enemies"][1]["selfDestruct"], false);
+    let other = view["enemies"][1]["abilities"].as_array().unwrap();
+    assert!(!other.contains(&effect));
+    let damage_null = json!({"key":"damage-null","label":"ダメージ無効"});
+    assert_eq!(view["enemies"][0]["invulnerable"], false);
+    assert!(!abilities.contains(&damage_null));
+    assert_eq!(view["enemies"][1]["invulnerable"], true);
+    assert!(other.contains(&damage_null));
+    assert!(view["abilities"].as_array().unwrap().contains(&damage_null));
+    assert!(icons["damage-null"].is_null());
+    assert_eq!(view["enemies"][1]["species"], json!(["villain"]));
+    let species = json!({"key":"villain","label":"怪人"});
+    assert!(view["species"].as_array().unwrap().contains(&species));
     let extra: Vec<_> = abilities
         .iter()
         .filter(|entry| entry["support"] == "unsupported")

@@ -131,6 +131,7 @@ struct KbcsBattle {
  KbcsProductionState production{};
  int32_t red_gauge[10]{};
  std::vector<KbcsProductionExtra> extras;
+ int32_t rogue_extra[10][3]{};
  KbcsSummonState summons{};
  KbcsActorCannon cannon{};
  KbcsActorSniper sniper{};float sniper_phase=0;int32_t camera=0;double camera_zoom=1;
@@ -723,7 +724,9 @@ struct KbcsBattle {
    // 009f53b0: 手動生産の成功でも自動操作の保留を解除し、精霊召喚枠を候補から除外し直す。
    computer.action=0;
    if(productionCondition(slot)&&!config.rules.recharge_fixed)production.wait[slot]=production.maximum[slot]=unitWait(*found,actorAt(actors,0,result.slot),recharge(*found),true);
-   const auto &rule=config.rules.extra_rule;const int count=(uint32_t(rule[0])&(1U<<config.rules.slot_rarity[slot]))?std::max(0,rule[1]):0;
+   // 00a5642c: 未取得枠は従来どおり。固定ルール8がある面では取得効果を登録しない。
+   const auto &rule=rogue_extra[slot][0]?rogue_extra[slot]:config.rules.extra_rule;
+   const int count=(uint32_t(rule[0])&(1U<<config.rules.slot_rarity[slot]))?std::max(0,rule[1]):0;
    const auto begin=extras.size();extras.resize(begin+count);int32_t scheduled=0;check(kbcs_core_production_extra_plan(rule,config.rules.slot_rarity[slot],slot,count?extras.data()+begin:nullptr,count,&scheduled));
    if(config.rules.score_type==3){const int value=(config.rules.cost_chapter+2)*(found->definition.cells[6]/100)/2;const KbcsPointInput point{0,1,{value,0},this->result.timer,config.rules.time_limit};check(kbcs_core_battle_point_add(&config.rules.point,&points,&point));this->result.score=points.score;}
   }

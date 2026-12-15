@@ -56,7 +56,7 @@ export function enemySheetHtml(database,enemy,stats,settings) {
     return group.length?unitInformationRow(label,formatGroup(abilityList(group))):'';
   }).join('')||unitInformationRow('特性',unknown?'確認済みの特性なし':'なし');
   const traits=formatGroup('<li>'+propertyIconHtml(database,enemy.attackType==='範囲'?'area':'single',enemy.attackType)+
-    '</li>'+abilityList(enemy.abilities.filter(ability=>attackTraits.has(ability.key)))+
+    '</li>'+abilityList(enemy.abilities.filter(ability=>attackTraits.has(ability.key)&&ability.key!=='multi-hit'))+
     (multiple?'<li>連続攻撃 '+stats.attacks.length+'回</li>':''));
   const castle=enemy.castleRange!==stats.range;
   const animation=enemy.backswing==null?null:Math.max(...enemy.foreswings)+enemy.backswing;

@@ -51,6 +51,21 @@ extern "C" uint32_t kbcs_core_spawn_boss_position(int32_t castle_x,int32_t scale
  *out=int32_t(result);return 0;
 }
 
+// JP16.1.0 00b04974・00b04d8c。取得モードでは本能25/26なし。章倍率と研究力等より前。
+// 価格は1円単位にして率を掛け、再生産はフレームのまま。合計100%以上の負値は
+// 後続の価格0・再生産60Fの下限で消えるため、非負の既存入力契約に合わせて0にする。
+extern "C" uint32_t kbcs_core_production_rogue_bases(const int32_t bases[2],const int32_t rates[2],int32_t out[2]){
+ if(!bases||!rates||!out)return 1;
+ int32_t result[2]{};
+ for(int i=0;i<2;++i){
+  if(bases[i]<0||rates[i]<0||rates[i]>135||rates[i]%15)return 1;
+  const int scale=i==0?100:1;
+  const auto product=int32_t(uint32_t(bases[i]/scale)*uint32_t(100-rates[i]));
+  result[i]=std::max(0,product/100)*scale;
+ }
+ out[0]=result[0];out[1]=result[1];return 0;
+}
+
 extern "C" uint32_t kbcs_core_production_recharge(const KbcsRechargeInput *input,int32_t *out) {
  if(!input||!out||input->base<0||input->talent<0||input->research_level<0||
      input->treasure<0||input->combo<0||input->stage_percent<0||input->override_frames< -1)return 1;

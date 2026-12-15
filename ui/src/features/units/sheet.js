@@ -34,6 +34,10 @@ function abilityRows(database,abilities,seconds,empty){
   for(const ability of abilities){
     const {key,label,resistance,probability,duration,level,percent,health,power,range}=ability;
     const group=abilityGroup(ability),resist=group==='耐性';
+    if(ability.support==='unsupported'){
+      groups[group].push(abilitiesHtml(database,[ability],seconds));
+      continue;
+    }
     const name=resist?label.replace(/無効$/,'耐性'):label;
     const values=[];
     if(key==='interference-up')values.push(interferenceText(ability));
@@ -45,7 +49,6 @@ function abilityRows(database,abilities,seconds,empty){
     if(health!=null)values.push('体力'+health+'%以下');
     if(range?.length)values.push('範囲 '+range.join('〜'));
     if(ability.effectBonus)values.push('距離+'+ability.effectBonus+'%');
-    if(ability.support==='unsupported'&&ability.value!=null)values.push('原本値 '+ability.value);
     const factors=traitMultipliers(ability);
     if(factors.length)values.push(factors.join(' / '));
     const text=escapeHtml(name)+(values.length?'<span class="unit-ability-values">（'+escapeHtml(values.join('・'))+'）</span>':'');

@@ -50,6 +50,11 @@
   .enemy-stat-block + .enemy-stat-block > tbody > tr:first-child > * { border-top:var(--table-line); }
   .enemy-primary .enemy-stat-block > tbody > tr > th { border-left:0; }
 }
+/* 高倍率の狭い表示でも、特性の名前とアイコンに幅を残す。 */
+@container (max-width:220px) {
+  .enemy-sheet { --enemy-label-width:32%; }
+  .enemy-sheet .unit-ability-list li { max-inline-size:100%; flex-wrap:wrap; }
+}
 .enemy-chart { display:block; width:100%; max-width:360px; margin:4px auto; }
 .enemy-chart text { fill:var(--color-text); font-size:var(--font-size-body); }
 .enemy-chart .grid { fill:none; stroke:var(--color-border); }

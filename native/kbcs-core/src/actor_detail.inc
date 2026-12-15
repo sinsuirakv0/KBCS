@@ -63,7 +63,7 @@ void detailAbilities(Context &ctx,int slot,int32_t (&out)[30][4]){
   {get(n_00a995c8),get(n_00a99654),get(n_00a996e0)},
   {get(n_00a998cc),100+get(n_00a99958)},
   {ctx.actors[0][slot].words[73]},
-  {get(n_00a983e0)},
+  {get(n_00a9a804)},
   {get(n_00a98658),100+get(n_00a9a9b0)},
   {get(n_00a9b790),get(n_00a9b81c)},
   {get(n_00a997b4),get(n_00a99840)},

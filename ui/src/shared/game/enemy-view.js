@@ -1,4 +1,4 @@
-import {escapeHtml,formatNumber,formatTime,propertyIconHtml} from './database-view.js';
+import {abilityText,escapeHtml,formatNumber,formatTime,propertyIconHtml} from './database-view.js';
 
 export function enemyImageHtml(database,enemy,size=28) {
   return enemy.icon?'<span class="enemy-icon" style="width:'+size+'px;height:'+size+'px"><img data-enemy-image src="'+escapeHtml(database.imageBase+enemy.icon)+'" alt="" loading="lazy"></span>':'<span class="db-meta" title="画像未収録">—</span>';
@@ -22,12 +22,17 @@ function enemyAbilityValues(ability,seconds) {
   return values;
 }
 export function enemyAbilitiesHtml(database,enemy,settings,stats,compact=false) {
-  return enemy.abilities.filter(ability=>ability.key!=='multi-hit').map(original=>{
+  return enemy.abilities.map(original=>{
     const ability=original.key==='aku-shield'?{...original,hp:stats.shield}:original;
-    const values=compact?[]:enemyAbilityValues(ability,settings.seconds);
-    const label=ability.label+(values.length?'：'+values.join(' / '):'');
-    const hasImage=database.propertyImages?.[ability.key]||database.propertyAtlas.icons[ability.key];
-    const icon=hasImage?propertyIconHtml(database,ability.key,label,18,!compact):'<span title="'+escapeHtml(label)+'">'+escapeHtml(ability.label)+'</span>';
-    return compact?icon:'<li>'+icon+(values.length?'<span>'+escapeHtml(values.join(' / '))+'</span>':'')+'</li>';
+    const pending=ability.support==='unsupported';
+    const values=compact||pending?[]:enemyAbilityValues(ability,settings.seconds);
+    const name=pending?abilityText(ability,settings.seconds):ability.label;
+    const label=name+(values.length?'：'+values.join(' / '):'');
+    const hasImage=database.propertyImages?.[ability.key]||database.propertyAtlas?.icons?.[ability.key];
+    const icon=hasImage?propertyIconHtml(database,ability.key,label,18,false):'';
+    if(compact&&!pending)return icon||'<span>'+escapeHtml(name)+'</span>';
+    const text=escapeHtml(name)+(values.length?'<span class="unit-ability-values">（'+escapeHtml(values.join(' / '))+'）</span>':'');
+    const content=icon+'<span>'+text+'</span>';
+    return compact?content:'<li>'+content+'</li>';
   }).join('');
 }

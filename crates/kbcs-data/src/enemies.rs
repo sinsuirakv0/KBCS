@@ -309,6 +309,16 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
             attributes.push("base".into());
         }
         let mut abilities = abilities(&enemy.raw);
+        // JP16.1.0 006c9244 → 00b08730。図鑑76は列49に対応し、敵城すべてには付かない。
+        let invulnerable = get(49) != 0;
+        if invulnerable {
+            abilities.push(json!({"key":"damage-null","label":"ダメージ無効"}));
+        }
+        // 攻撃回数の上限だけでは自爆と判定しない。味方と同じ検索キーを使う。
+        let self_destruct = get(52) == 2;
+        if self_destruct {
+            abilities.push(json!({"key":"self-destruct","label":"自爆"}));
+        }
         abilities.extend(crate::support::extension_abilities(&enemy.raw, width));
         for ability in &abilities {
             if !options.iter().any(|value| value["key"] == ability["key"]) {
@@ -327,7 +337,7 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
             })
             .collect();
         let ranges: Vec<_> = hit_ranges.iter().flatten().copied().collect();
-        enemies.push(json!({"id":enemy.id,"name":enemy.name,"description":enemy.description,"hp":enemy.hp,"knockbacks":enemy.knockbacks,"speed":enemy.speed,"range":enemy.range,"drop":enemy.drop,"attackType":if enemy.area{"範囲"}else{"単体"},"attacks":enemy.attacks.iter().map(|hit|hit.damage).collect::<Vec<_>>(),"foreswings":foreswings,"abilityHits":enemy.attacks.iter().map(|hit|hit.ability_enabled).collect::<Vec<_>>(),"attackCycle":enemy.attack_cycle,"backswing":enemy.animation_length.zip(pre).map(|(length,pre)|length-pre),"attackInterval":enemy.interval_raw*2,"icon":enemy.icon_path,"ranges":ranges,"hitRanges":hit_ranges,"attributes":attributes,"species":definitions.species.iter().filter(|(column,_,_)|get(*column)>0).map(|(_,key,_)|key).collect::<Vec<_>>(),"abilities":abilities,"castleRange":if get(36)!=0{get(35)}else{enemy.range},"width":get(8),"attackLimit":get(50),"star":get(69),"invulnerable":get(49)!=0,"selfDestruct":get(52)==2,"soul":get(54),"deathMotion":get(63)!=0,"motion":null}));
+        enemies.push(json!({"id":enemy.id,"name":enemy.name,"description":enemy.description,"hp":enemy.hp,"knockbacks":enemy.knockbacks,"speed":enemy.speed,"range":enemy.range,"drop":enemy.drop,"attackType":if enemy.area{"範囲"}else{"単体"},"attacks":enemy.attacks.iter().map(|hit|hit.damage).collect::<Vec<_>>(),"foreswings":foreswings,"abilityHits":enemy.attacks.iter().map(|hit|hit.ability_enabled).collect::<Vec<_>>(),"attackCycle":enemy.attack_cycle,"backswing":enemy.animation_length.zip(pre).map(|(length,pre)|length-pre),"attackInterval":enemy.interval_raw*2,"icon":enemy.icon_path,"ranges":ranges,"hitRanges":hit_ranges,"attributes":attributes,"species":definitions.species.iter().filter(|(column,_,_)|get(*column)>0).map(|(_,key,_)|key).collect::<Vec<_>>(),"abilities":abilities,"castleRange":if get(36)!=0{get(35)}else{enemy.range},"width":get(8),"attackLimit":get(50),"star":get(69),"invulnerable":invulnerable,"selfDestruct":self_destruct,"soul":get(54),"deathMotion":get(63)!=0,"motion":null}));
     }
     let choices = |fields: &[Field]| {
         fields

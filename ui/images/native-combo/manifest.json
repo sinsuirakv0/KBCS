@@ -6400,7 +6400,9 @@
     [
       "eva-killer"
     ],
-    [],
+    [
+      "curse-immune"
+    ],
     [
       "warp"
     ],
@@ -6427,7 +6429,6 @@
     [],
     [],
     [
-      "curse-immune",
       "curse-resist"
     ],
     [],

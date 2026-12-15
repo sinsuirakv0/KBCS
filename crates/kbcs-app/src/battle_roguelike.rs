@@ -38,6 +38,13 @@ struct Grant {
 #[derive(Default)]
 pub(super) struct Mode(Vec<Grant>);
 
+#[derive(Default)]
+pub(super) struct Applied {
+    pub(super) damage: [i32; 8],
+    pub(super) extra: [i32; 2],
+    pub(super) rates: [i32; 2],
+}
+
 fn verified(db: &Database, (path, sha): (&str, &str)) -> Result<Value> {
     let (_, _, digest, bytes) = db.source(path)?;
     ensure!(
@@ -58,7 +65,7 @@ fn parse(acquired: Vec<Acquired>, buffs: &Value, skills: &Value) -> Result<Mode>
         let max_level = integer(&source["MaxLevel"])?;
         let skill = usize::try_from(integer(&source["AbilityID"])?)?;
         ensure!(
-            matches!(skill, 1..=3 | 5..=8 | 11 | 13 | 14 | 17 | 31..=41 | 44..=47 | 50 | 54..=56 | 67 | 1001..=1008 | 1010 | 1011),
+            matches!(skill, 1..=3 | 5..=9 | 11 | 13 | 14 | 16 | 17 | 27 | 31..=41 | 44..=47 | 50 | 54..=56 | 61 | 67 | 1001..=1013),
             "未確認の戦闘補正: {skill}"
         );
         ensure!(
@@ -156,15 +163,19 @@ impl Mode {
         unit: u32,
         rarity: i64,
         definition: &mut actor::Definition,
-    ) -> [i32; 8] {
-        let mut effects = [0; 8];
+    ) -> Applied {
+        let mut effects = Applied::default();
         for g in &self.0 {
             if g.target != -1 && g.target != i64::from(unit) || g.rarity != -1 && g.rarity != rarity
             {
                 continue;
             }
             match g.skill {
-                1001..=1008 => effects[g.skill - 1001] += g.values[0],
+                1001..=1008 => effects.damage[g.skill - 1001] += g.values[0],
+                // 00a5642c: 通常生産成功時の追加数と間隔。固定の追加生産ルールが優先。
+                1009 => effects.extra.copy_from_slice(&g.values[..2]),
+                // 00b04974 / 00b04d8c: 個別とレアリティの対象が重なる場合は先に合算。
+                1012 | 1013 => effects.rates[g.skill - 1012] += g.values[0],
                 // 00b07554 / 00b075ec: 既存の極ダメージ・超打たれ強いの生成経路を再利用。
                 1010 => definition.cells[81] = 1,
                 1011 => definition.cells[80] = 1,
@@ -242,12 +253,18 @@ mod tests {
             )
         };
         let mut ally = definition();
-        assert_eq!(get(&[]).unwrap().apply(830, 2, &mut ally), [0; 8]);
+        assert_eq!(get(&[]).unwrap().apply(830, 2, &mut ally).damage, [0; 8]);
         let mode = get(&[(91, 3), (66, 1), (1, 4)]).unwrap();
-        assert_eq!(mode.apply(830, 2, &mut ally), [45, 0, 0, 0, 0, 0, 0, 100]);
+        assert_eq!(
+            mode.apply(830, 2, &mut ally).damage,
+            [45, 0, 0, 0, 0, 0, 0, 100]
+        );
         assert_eq!(ally.talents[32][0], 160);
         let mut other = definition();
-        assert_eq!(mode.apply(831, 3, &mut other), [45, 0, 0, 0, 0, 0, 0, 0]);
+        assert_eq!(
+            mode.apply(831, 3, &mut other).damage,
+            [45, 0, 0, 0, 0, 0, 0, 0]
+        );
         assert_eq!(other.talent_active[32], 0);
         for invalid in [(91, 0), (91, 6), (66, 2), (1, -1), (15, 1), (777, 1)] {
             assert!(get(&[invalid]).is_err());
@@ -285,27 +302,77 @@ mod tests {
         // 全定義のうち戦闘補正(BuffType=1)だけを数え、未確認の行が黙って有効にならないこと。
         let buffs = verified(&db, BUFFS).unwrap();
         let skills = verified(&db, SKILLS).unwrap();
-        let mut counts = [0, 0];
+        let (mut rows, mut levels) = (0, 0);
         for (id, row) in buffs["BonusBuffID"].as_object().unwrap() {
             if row["BuffType"] != 1 {
                 continue;
             }
-            let ability=integer(&skills["BuffSkillID"][integer(&row["BuffSkillID"]).unwrap().to_string()]["AbilityID"]).unwrap();
-            let allowed = !matches!(ability, 9 | 16 | 27 | 61 | 1009 | 1012 | 1013);
+            rows += 1;
             for level in 1..=integer(&row["Limit"]).unwrap() {
                 let item = Acquired {
                     id: id.parse().unwrap(),
                     level,
                 };
-                assert_eq!(
+                assert!(
                     parse(vec![item], &buffs, &skills).is_ok(),
-                    allowed,
                     "id={id}, level={level}"
                 );
+                levels += 1;
             }
-            counts[usize::from(allowed)] += 1;
         }
-        assert_eq!(counts, [51, 340]);
+        assert_eq!((rows, levels), (391, 508));
+        // 実データで個別・レアリティ別・同一対象に対する別効果の切り分けを検査。
+        for level in 1..=5 {
+            let grants = [
+                (7, level),
+                (12, level),
+                (18, 1),
+                (54, 1),
+                (103, level.min(3)),
+                (17, 1),
+                (48, 1),
+                (150, 1),
+                (263, 1),
+                (396, 1),
+                (51, 1),
+                (84, 1),
+            ];
+            let mode = parse(
+                grants
+                    .into_iter()
+                    .map(|(id, level)| Acquired { id, level })
+                    .collect(),
+                &buffs,
+                &skills,
+            )
+            .unwrap();
+            assert_eq!(
+                mode.apply(41, 2, &mut definition()).rates,
+                [15 * level + 60, 0]
+            );
+            assert_eq!(
+                mode.apply(105, 4, &mut definition()).rates,
+                [0, 15 * level + 60]
+            );
+            assert_eq!(mode.apply(93, 3, &mut definition()).extra, [0, 0]);
+            let mut focus = definition();
+            assert_eq!(mode.apply(25, 3, &mut focus).extra, [level.min(3), 60]);
+            assert_eq!(focus.talent_active[16], 2);
+            assert_eq!(focus.talent_active[9], 0);
+            for (id, skill, values) in [
+                (38, 9, [50, 30, 1200, 2000]),
+                (260, 9, [50, 30, 1200, 2000]),
+                (668, 9, [50, 30, 1200, 2000]),
+                (884, 27, [10, 0, 0, 0]),
+                (76, 61, [80, 0, 0, 0]),
+                (760, 61, [68, 0, 0, 0]),
+            ] {
+                let mut focus = definition();
+                mode.apply(id, 3, &mut focus);
+                assert_eq!(focus.talent_active[skill], 2);
+                assert_eq!(focus.talents[skill], values);
+            }
+        }
         let ids = [
             91, 92, 93, 94, 95, 96, 97, 66, 220, 237, 260, 261, 1, 20, 299, 72, 19, 105, 26, 189,
         ];
@@ -323,13 +390,13 @@ mod tests {
                 assert_eq!(p.status, "partial");
                 let mut target = definition();
                 assert_eq!(
-                    mode.apply(24, 2, &mut target),
+                    mode.apply(24, 2, &mut target).damage,
                     [15, 50, 15, 20, 20, 20, 20, 0]
                 );
                 assert_eq!((target.cells[80], target.cells[81]), (1, 1));
                 assert_eq!(target.talents[32][0], 40);
                 for id in [830, 137, 271] {
-                    assert_eq!(mode.apply(id, 4, &mut definition())[7], 100);
+                    assert_eq!(mode.apply(id, 4, &mut definition()).damage[7], 100);
                 }
                 for (id, effect) in [(325, 33), (86, 34), (47, 35), (50, 37), (58, 38), (376, 39)] {
                     let mut focus = definition();
@@ -343,7 +410,7 @@ mod tests {
                 let none = resolve(&db, true, map, crown, None, &mut p)
                     .unwrap()
                     .unwrap();
-                assert_eq!(none.apply(24, 2, &mut definition()), [0; 8]);
+                assert_eq!(none.apply(24, 2, &mut definition()).damage, [0; 8]);
             }
         }
         for (jp, map, crown) in [

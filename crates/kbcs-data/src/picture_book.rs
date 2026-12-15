@@ -13,6 +13,8 @@ pub(crate) struct Atlas {
 #[derive(Default)]
 pub(crate) struct PictureBook {
     pub(crate) entries: Vec<Value>,
+    // 未収録の旧版と、収録されたが属性軸が壊れた版（空配列）を分ける。
+    pub(crate) attributes: Option<Vec<[i32; 5]>>,
     pub(crate) atlas: Option<Atlas>,
 }
 
@@ -66,19 +68,25 @@ pub(crate) fn load(database: &Database) -> anyhow::Result<PictureBook> {
     // 日本語の両図鑑から他地域の名前は作らない。既存の同版画像だけは保持する。
     if meta.get("region").is_none_or(|region| region != "jp") {
         return Ok(PictureBook {
-            entries: vec![],
             atlas,
+            ..PictureBook::default()
         });
     }
+    let axis = text("Data/nyankoPictureBookData_Attribute.csv");
+    let attributes = attribute_rows(&axis);
     let entries = entries(
         &text("Data/nyankoPictureBookData_EffectAbility.csv"),
-        &text("Data/nyankoPictureBookData_Attribute.csv"),
+        attributes.as_ref().map(Vec::len),
         &text("res/nyankoPictureBook2_ja.csv"),
         &text("res/EnemyPictureBook2_ja.csv"),
         atlas.as_ref(),
         crate::support::jp_1610(&meta),
     );
-    Ok(PictureBook { entries, atlas })
+    Ok(PictureBook {
+        entries,
+        attributes: (!axis.is_empty()).then(|| attributes.unwrap_or_default()),
+        atlas,
+    })
 }
 
 fn rows(text: &str) -> std::str::Lines<'_> {
@@ -162,8 +170,8 @@ fn atlas_from(png: &[u8], imgcut: &str) -> Option<Atlas> {
     })
 }
 
-fn attribute_count(attributes: &str) -> Option<usize> {
-    let mut count = 0;
+fn attribute_rows(attributes: &str) -> Option<Vec<[i32; 5]>> {
+    let mut result = Vec::new();
     for (i, line) in rows(attributes).enumerate() {
         let cells = line
             .split(',')
@@ -173,9 +181,9 @@ fn attribute_count(attributes: &str) -> Option<usize> {
         if i >= 256 || cells.len() != 5 || cells[0] != i as i32 {
             return None;
         }
-        count += 1;
+        result.push(cells.try_into().ok()?);
     }
-    (count > 0).then_some(count)
+    (!result.is_empty()).then_some(result)
 }
 
 fn heading(line: &str) -> Option<&str> {
@@ -223,13 +231,12 @@ fn icon_at(atlas: Option<&Atlas>, id: i32, cut: Option<i32>) -> Option<(usize, V
 
 fn entries(
     effects: &str,
-    attributes: &str,
+    offset: Option<usize>,
     labels: &str,
     enemy_labels: &str,
     atlas: Option<&Atlas>,
     current: bool,
 ) -> Vec<Value> {
-    let offset = attribute_count(attributes);
     let allies = titles(labels, offset);
     let enemies = titles(enemy_labels, offset);
     let mut by_id = BTreeMap::new();
@@ -330,7 +337,7 @@ mod tests {
         let read = |text: &str, attrs: &str, current| {
             entries(
                 text,
-                attrs,
+                attribute_rows(attrs).map(|rows| rows.len()),
                 &allies.join("\n"),
                 &enemies.join("\n"),
                 atlas.as_ref(),

@@ -424,3 +424,289 @@ fn slayer_combos_and_fruit_round_after_each_modifier() {
     // 101→196→215→967→1160。1007→402→361→306→61→42→35。
     assert_eq!(hit(b, 0), (3312024911, 1160, 35));
 }
+
+fn deploy_rogue(battle: &mut Battle, ticks: i32) {
+    battle
+        .advance(&battle_screen::Input {
+            control: 1000,
+            ticks,
+            ..Default::default()
+        })
+        .unwrap();
+}
+
+fn approach(battle: &mut Battle) {
+    deploy_rogue(battle, 6);
+    let x = battle.actors().unwrap().0[0][1].words[3];
+    edit(battle, 1, 1, |w| w[3] = x - 100);
+}
+
+#[test]
+fn acquired_warp_uses_one_probability_roll_then_moves_the_victim() {
+    // ID48、味方260。敵は赤。効果なし・抽選ミスと、入口→待機→出口の経路。
+    let run = |seed, flag, active: bool, targets| {
+        let mut b = controlled(260, &[], active.then_some([0; 8]), |c, p, _| {
+            c.seed = seed;
+            p.definition.cells[10] = targets;
+            p.definition.talent_active[9] = flag;
+            p.definition.talents[9] = [50, 30, 1200, 2000];
+        });
+        approach(&mut b);
+        tick(&mut b, 8);
+        b
+    };
+    let miss = run(1, 2, true, 1);
+    let plain = run(1, 0, true, 1);
+    assert_eq!(miss.production().unwrap().1, plain.production().unwrap().1);
+    assert_eq!(miss.actors().unwrap().0[1][1].words[139], 0);
+    for control in [run(2, 2, false, 1), run(2, 0, true, 1), run(2, 2, true, 0)] {
+        assert_eq!(control.actors().unwrap().0[1][1].words[139], 0);
+    }
+    let mut hit = run(2, 2, true, 1);
+    assert_eq!(
+        &hit.actors().unwrap().0[0][1].words[135..139],
+        &[50, 30, 1200, 2000]
+    );
+    let victim = hit.actors().unwrap().0[1][1].words;
+    assert_eq!((victim[1], victim[139], victim[140]), (18, 30, 1791));
+    assert_eq!(hit.production().unwrap().1, 199674603);
+    tick(&mut hit, 30);
+    assert_eq!(hit.actors().unwrap().0[1][1].words[1], 19);
+    tick(&mut hit, 30);
+    let after = hit.actors().unwrap().0[1][1].words;
+    assert_eq!((after[1], victim[3] - after[3]), (20, 1791));
+}
+
+#[test]
+fn acquired_money_pays_double_only_after_the_kill() {
+    // ID263、味方25。通常の毎フレーム収入と敵撃破による報酬を分ける。
+    for (flag, fixed, hp, expected) in [
+        (0, -1, 80, 100),
+        (2, -1, 80, 200),
+        (2, -1, 10000, 0),
+        (2, 0, 80, 0),
+    ] {
+        let mut b = controlled(25, &[], Some([0; 8]), |c, p, enemy| {
+            c.screen.fixed_money = fixed;
+            enemy.money_base = 100;
+            enemy.definition.cells[0] = hp;
+            p.definition.talent_active[16] = flag;
+        });
+        approach(&mut b);
+        tick(&mut b, 30);
+        tick(&mut b, 30);
+        let state = b
+            .advance(&battle_screen::Input {
+                ticks: 10,
+                ..Default::default()
+            })
+            .unwrap()
+            .state;
+        let income = if fixed < 0 { 25 * state.frame } else { 0 };
+        assert_eq!(state.money - income, expected);
+    }
+}
+
+#[test]
+fn speed_and_attack_period_affect_movement_and_second_hit() {
+    // ID396、味方884。CSVの速度8は内部16。加算後にコンボ、最後にルール10。
+    for (flag, combo, rule, speed) in [(0, 0, 0, 16), (2, 0, 0, 36), (2, 25, 0, 45), (2, 25, 2, 22)]
+    {
+        let mut b = controlled(884, &[], Some([0; 8]), |c, p, _| {
+            c.environment.combos[2] = combo;
+            p.definition.cells[2] = 16;
+            p.definition.speed_rule = rule;
+            p.definition.speed_value = 50;
+            p.definition.talent_active[27] = flag;
+            p.definition.talents[27][0] = 10;
+        });
+        deploy_rogue(&mut b, 6);
+        let unit = b.actors().unwrap().0[0][1].words;
+        assert_eq!(unit[10], speed);
+        tick(&mut b, 2);
+        assert_eq!(unit[3] - b.actors().unwrap().0[0][1].words[3], 2 * speed);
+    }
+    // IDs 51/84。丸めてから攻撃間隔へ渡し、2発目が発生したことも見る。
+    for (id, base, rate, expected) in [(76, 308, 80, 61), (760, 210, 68, 67)] {
+        for flag in [0, 2] {
+            let mut b = with_unit(id, &[], Some([0; 8]), |p| {
+                p.definition.cells[4] = base;
+                p.definition.talent_active[61] = flag;
+                p.definition.talents[61][0] = rate;
+            });
+            approach(&mut b);
+            assert_eq!(
+                b.actors().unwrap().0[0][1].words[12],
+                if flag == 2 { expected } else { base }
+            );
+            tick(&mut b, 30);
+            tick(&mut b, 30);
+            tick(&mut b, 20);
+            assert_eq!(
+                10000 - b.actors().unwrap().0[1][1].words[8],
+                if flag == 2 { 202 } else { 101 }
+            );
+        }
+    }
+}
+
+#[test]
+fn extra_production_schedules_on_success_and_does_not_pay_or_reset_twice() {
+    // ID45、味方93。固定ルール8と同じ待機キューだが、取得キャラのみ。
+    let actors = |b: &Battle| {
+        b.actors().unwrap().0[0]
+            .iter()
+            .skip(1)
+            .filter(|a| a.words[8] > 0)
+            .count()
+    };
+    for level in 1..=3 {
+        let mut b = controlled(93, &[], Some([0; 8]), |c, p, _| {
+            c.screen.fixed_money = -1;
+            c.screen.wallet_level = 2;
+            c.state.money = 9000;
+            p.cost = 1000;
+        });
+        b.rogue_extra(0, [level, 60]).unwrap();
+        deploy_rogue(&mut b, 6);
+        // 入力は5Fに生産成立、6F末で待機が1減る。待機0の次の更新でのみ追加する。
+        assert_eq!(b.deploy_history().unwrap().events[0].frame, 5);
+        let queue = b.extras().unwrap();
+        assert_eq!(
+            queue.iter().map(|e| (e.slot, e.wait)).collect::<Vec<_>>(),
+            (1..=level).map(|i| (0, i * 60 - 1)).collect::<Vec<_>>()
+        );
+        assert_eq!(b.rogue_extra(0, [1, 60]), Err(1));
+        assert_eq!(actors(&b), 1);
+        for i in 1..=level {
+            tick(&mut b, 30);
+            tick(&mut b, 29);
+            assert_eq!(b.extras().unwrap()[0].wait, 0);
+            assert_eq!(actors(&b), i as usize);
+            tick(&mut b, 1);
+            assert_eq!(actors(&b), i as usize + 1);
+            let p = b.production().unwrap().0;
+            assert_eq!(
+                (p.total, p.produced[0], p.wait[0], p.last_cost[0]),
+                (1, 1, 600 - 60 * i - 1, 1000)
+            );
+        }
+        assert!(b.extras().unwrap().is_empty());
+        let s = b
+            .advance(&battle_screen::Input {
+                ticks: 1,
+                ..Default::default()
+            })
+            .unwrap()
+            .state;
+        assert_eq!(s.money, 9000 - 1000 + 25 * s.frame);
+    }
+}
+
+#[test]
+fn extra_production_rejects_unverified_inputs_and_preserves_stage_rules() {
+    for mut b in [setup(93, &[], None), setup(92, &[], Some([0; 8]))] {
+        assert_eq!(b.rogue_extra(0, [1, 60]), Err(1));
+    }
+    let mut b = controlled(93, &[], Some([0; 8]), |c, _, _| {
+        c.rules.extra_rule = [1, 2, 20]
+    });
+    assert_eq!(b.rogue_extra(0, [3, 60]), Err(1));
+    deploy_rogue(&mut b, 6);
+    assert_eq!(
+        b.extras()
+            .unwrap()
+            .iter()
+            .map(|e| e.wait)
+            .collect::<Vec<_>>(),
+        vec![19, 39]
+    );
+    let mut blocked = controlled(93, &[], Some([0; 8]), |c, _, _| c.screen.blocked[0] = 1);
+    for bad in [[-1, 60], [0, 60], [4, 60], [1, 59]] {
+        assert_eq!(blocked.rogue_extra(0, bad), Err(1));
+    }
+    assert_eq!(blocked.rogue_extra(1, [1, 60]), Err(1));
+    blocked.rogue_extra(0, [3, 60]).unwrap();
+    assert_eq!(blocked.rogue_extra(0, [1, 60]), Err(1));
+    deploy_rogue(&mut blocked, 6);
+    assert!(blocked.extras().unwrap().is_empty());
+    assert_eq!(blocked.production().unwrap().0.total, 0);
+    let mut other = setup(93, &[], Some([0; 8]));
+    deploy_rogue(&mut other, 6);
+    assert!(other.extras().unwrap().is_empty());
+}
+
+#[test]
+fn chapter_and_research_are_applied_after_the_combined_discount() {
+    // 味方41の600円、味方105の4200F。15%刻みと個別60%を合算し、下限を確認。
+    for (rate, cost, frames) in [
+        (0, 900, 4200),
+        (15, 765, 3570),
+        (75, 225, 1050),
+        (90, 90, 420),
+        (105, 0, 60),
+        (135, 0, 60),
+    ] {
+        let [raw, base] = production::rogue_bases([60000, 4200], [rate, rate]).unwrap();
+        let mut b = controlled(41, &[], Some([0; 8]), |c, p, _| {
+            c.screen.fixed_money = -1;
+            c.screen.wallet_level = 10;
+            c.state.money = 100000;
+            p.price = production::Cost {
+                enabled: 1,
+                raw,
+                chapter: 1,
+                fixed: -1,
+                rarity_rate: 100,
+                ..Default::default()
+            };
+            p.recharge = production::recharge(&production::RechargeInput {
+                base,
+                talent: 0,
+                research_level: 0,
+                treasure: 0,
+                combo: 0,
+                stage_percent: 100,
+                override_frames: -1,
+            })
+            .unwrap();
+        });
+        assert_eq!(b.prices().unwrap()[0], cost * 100);
+        deploy_rogue(&mut b, 6);
+        let p = b.production().unwrap().0;
+        assert_eq!(
+            (p.last_cost[0], p.maximum[0], p.wait[0]),
+            (cost * 100, frames, frames - 1)
+        );
+    }
+    let [raw, base] = production::rogue_bases([50100, 337], [15, 15]).unwrap();
+    assert_eq!((raw, base), (42500, 286));
+    for (fixed, expected) in [(-1, 63700), (17, 1700)] {
+        let b = with_unit(41, &[], Some([0; 8]), |p| {
+            p.price = production::Cost {
+                enabled: 1,
+                raw,
+                chapter: 1,
+                fixed,
+                rarity_rate: 100,
+                ..Default::default()
+            }
+        });
+        assert_eq!(b.prices().unwrap()[0], expected);
+    }
+    let mut recharge = production::RechargeInput {
+        base,
+        talent: 0,
+        research_level: 3,
+        treasure: 7,
+        combo: 20,
+        stage_percent: 75,
+        override_frames: -1,
+    };
+    assert_eq!(production::recharge(&recharge), Ok(192));
+    recharge.override_frames = 17;
+    assert_eq!(production::recharge(&recharge), Ok(17));
+    for rates in [[14, 0], [0, 150], [-15, 0]] {
+        assert_eq!(production::rogue_bases([50100, 337], rates), Err(1));
+    }
+}

@@ -51,7 +51,7 @@ export function interferenceText({threshold, before, after, baseFrames}) {
 }
 
 export function abilityText(ability, seconds) {
-  if(ability.support==='unsupported')return `${ability.label} ／ 原本値 ${ability.value}`;
+  if(ability.support==='unsupported')return ability.label+'（詳細仕様未確認・未反映'+(ability.value!=null?' ／ 原本値 '+ability.value:'')+'）';
   if(ability.key==='interference-up')return ability.label+'：'+interferenceText(ability);
   const values = [];
   if (ability.probability != null) values.push(ability.probability + "%");

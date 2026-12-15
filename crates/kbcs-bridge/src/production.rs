@@ -107,6 +107,7 @@ unsafe extern "C" {
         out: *mut Placement,
     ) -> u32;
     fn kbcs_core_spawn_boss_position(x: i32, scale: i32, offset: i32, out: *mut i32) -> u32;
+    fn kbcs_core_production_rogue_bases(bases: *const i32, rates: *const i32, out: *mut i32) -> u32;
     fn kbcs_core_production_recharge(input: *const RechargeInput, out: *mut i32) -> u32;
     fn kbcs_core_production_deploy(
         input: *const DeployInput,
@@ -171,6 +172,14 @@ pub fn clock(state: &mut State, recharge: &[i32; 10]) -> Result<u32, u32> {
     let mut ready = 0;
     let code = unsafe { kbcs_core_production_clock(state, recharge.as_ptr(), &mut ready) };
     result(code, ready)
+}
+/// 取得効果1012/1013の合算率を章倍率・研究力適用前の価格とフレーム数へ反映する。
+pub fn rogue_bases(bases: [i32; 2], rates: [i32; 2]) -> Result<[i32; 2], u32> {
+    let mut output = [0; 2];
+    let code = unsafe {
+        kbcs_core_production_rogue_bases(bases.as_ptr(), rates.as_ptr(), output.as_mut_ptr())
+    };
+    result(code, output)
 }
 pub fn recharge(input: &RechargeInput) -> Result<i32, u32> {
     let mut output = 0;

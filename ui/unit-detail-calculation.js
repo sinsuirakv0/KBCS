@@ -18,6 +18,7 @@ function detailAbilities(database,unit,form,applied,values){
     if(applied.includes(talent.index)&&kind==='ability'&&!entries.has(key))entries.set(key,{key,label});
   }
   for(const [key,fields] of Object.entries(values)){
+    if(entries.get(key)?.support==='unsupported')continue;
     const other={'wave':'mini-wave','mini-wave':'wave','surge':'mini-surge','mini-surge':'surge'}[key];
     if(other)entries.delete(other);
     const label=entries.get(key)?.label??database.abilities.find(ability=>ability.key===key)?.label??addedLabels[key]??key;
@@ -26,6 +27,8 @@ function detailAbilities(database,unit,form,applied,values){
   // 表示用のラベルは既存の元データを使い、数値は生成した戦闘個体から取得する。
   for(const [key,entry] of entries){
     if(entry.support==='unsupported'||Object.hasOwn(values,key))continue;
+    // 列56・117は固定フラグ。表示用の100%は動的な耐性10種の返却行には含まれない。
+    if(key==='shock-immune'||key==='delay-immune')continue;
     if(key==='behemoth'){delete entry.probability;delete entry.duration;continue;}
     if(numericFields.some(field=>entry[field]!=null))entries.delete(key);
   }
