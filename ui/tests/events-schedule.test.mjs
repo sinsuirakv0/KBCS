@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {eventDetailTiming,eventFromPrevious,eventJst,eventRuleLines,eventSourceIncomplete,eventVersion,eventViewParams,permittedEventLink,readEventView,readSchedule,selectEventPage} from '../src/features/events/model.js';
+import {eventDay,eventDayGroups,eventDetailTiming,eventListMoment,eventFromPrevious,eventJst,eventRuleLines,eventSourceIncomplete,eventVersion,eventViewParams,permittedEventLink,readEventView,readSchedule,selectEventPage} from '../src/features/events/model.js';
 
 const date='2026-12-15T02:00:00Z',end='2026-12-17T02:00:00Z';
 const entry=(id,state='active',extra={})=>({
@@ -151,4 +151,24 @@ test('追加の配信値は明示された型を使用し、壊れた数量・�
   assert.equal(gacha.rates.superRare,null);assert.equal(gacha.rates.featured,null);
   assert.equal(gacha.guaranteed,false);assert.equal(gacha.feature,'＋かけら');
   assert.equal(gacha.message,'説明\n<em>文字列</em>');
+});
+
+test('日付別カードは日本時間の実枠を使い、配信期間・前回値・未確認を開催時刻と混同しない',()=>{
+  const current={startsAt:date,endsAt:'2026-12-15T03:00:00Z'};
+  const upcoming={startsAt:'2026-12-15T15:30:00Z',endsAt:'2026-12-15T16:00:00Z'};
+  const list=readSchedule(payload([
+    entry('now','active',{occurrence:current}),
+    entry('inactive','inactive',{nextOccurrence:upcoming,nextOccurrenceStatus:'scheduled'}),
+    entry('legacy','inactive'),
+    entry('old','active',{occurrence:current,sourceStatus:'stale'}),
+  ]));
+  const grouped=eventDayGroups(list.entries,list),byId=id=>list.entries.find(e=>e.id===id);
+  assert.equal(grouped.length,4);
+  assert.equal(eventDay(grouped[0].stamp),'12/15(火)');
+  assert.equal(eventDay(Date.parse('2029-12-31T15:00:00Z'),list.evaluatedAt),'2030/1/1(火)');
+  assert.equal(eventDay(eventListMoment(byId('inactive')).stamp),'12/16(水)');
+  assert.equal(eventListMoment(byId('inactive')).to,Date.parse(upcoming.endsAt));
+  assert.equal(eventListMoment(byId('legacy')).stamp,null);
+  assert(grouped.some(g=>g.label==='前回データ：開催枠の終了'));
+  assert(grouped.some(g=>g.label==='開催枠未確認'));
 });

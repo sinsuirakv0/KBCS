@@ -15,6 +15,39 @@ const weekdays=Object.freeze({Sun:'日',Mon:'月',Tue:'火',Wed:'水',Thu:'木',
 const jst=new Intl.DateTimeFormat('ja-JP',{
   timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23',
 });
+const jstDay=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',month:'numeric',day:'numeric',weekday:'short'});
+const jstFullDay=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric',month:'numeric',day:'numeric',weekday:'short'});
+const jstYear=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',year:'numeric'});
+const jstClock=new Intl.DateTimeFormat('ja-JP',{timeZone:'Asia/Tokyo',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const jstDayKey=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Tokyo',year:'numeric',month:'2-digit',day:'2-digit'});
+export function eventDay(stamp,reference){
+  if(!Number.isFinite(stamp))return '日付未確認';
+  const differentYear=Number.isFinite(reference)&&jstYear.format(stamp)!==jstYear.format(reference);
+  return (differentYear?jstFullDay:jstDay).format(stamp);
+}
+export const eventClock=stamp=>Number.isFinite(stamp)?jstClock.format(stamp):'時刻未確認';
+
+export function eventListMoment(event,previous=false){
+  const prefix=previous?'前回データ：':'';
+  if(event.state==='active'&&event.occurrence)return {stamp:event.occurrence.end,label:prefix+'開催枠の終了',mode:'end'};
+  if(event.state==='ended')return {stamp:event.end,label:prefix+'配信終了',mode:'ended'};
+  if(['scheduled','inactive'].includes(event.state)&&event.nextOccurrence)
+    return {stamp:event.nextOccurrence.start,to:event.nextOccurrence.end,label:prefix+'次の開催枠',mode:'next'};
+  return {stamp:null,label:prefix+'開催枠未確認',mode:'unknown'};
+}
+
+export function eventDayGroups(items,schedule){
+  const groups=new Map();
+  for(const entry of items){
+    const moment=eventListMoment(entry,eventFromPrevious(schedule,entry));
+    const day=Number.isFinite(moment.stamp)?jstDayKey.format(moment.stamp):'';
+    const key=[day,moment.label].join('/');
+    if(!groups.has(key))groups.set(key,{stamp:moment.stamp,label:moment.label,items:[]});
+    groups.get(key).items.push({entry,moment});
+  }
+  return [...groups.values()];
+}
+
 const collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
 
 function instant(value){
@@ -117,8 +150,10 @@ export function readSchedule(value){
     if(!event||ids.has(event.id)){rejected++;continue;}
     ids.add(event.id);entries.push(event);
   }
+  const moment=e=>eventListMoment(e).stamp;
   entries.sort((a,b)=>stateRank.indexOf(a.state)-stateRank.indexOf(b.state)||
-    (a.state==='ended'?b.end-a.end:a.state==='active'?a.end-b.end:a.start-b.start)||collator.compare(a.title,b.title)||collator.compare(a.id,b.id));
+    (a.state==='ended'?b.end-a.end:(moment(a)??Infinity)-(moment(b)??Infinity))||
+    a.start-b.start||collator.compare(a.title,b.title)||collator.compare(a.id,b.id));
   const categories={};
   if(isRecord(value.categories))for(const key of Object.keys(eventSources)){
     const category=value.categories[key];

@@ -30,12 +30,7 @@
   </nav>
   <p id="event-result" class="db-meta" aria-live="polite"></p>
   <p id="event-empty">日程を取得しています…</p>
-  <table id="event-table" class="data-sheet event-table" hidden>
-    <caption class="visually-hidden">イベントの期間と開催状況</caption>
-    <colgroup><col class="event-name-column"><col class="event-state-column"><col class="event-period-column"></colgroup>
-    <thead><tr><th scope="col">イベント</th><th scope="col">開催状況</th><th scope="col">期間（JST）</th></tr></thead>
-    <tbody id="event-rows"></tbody>
-  </table>
+  <div id="event-rows" class="event-groups" hidden></div>
   <nav id="event-pages" class="table-actions event-pages" aria-label="一覧のページ移動" hidden>
     <button id="event-prev" type="button">前の50件</button><span id="event-position" class="db-meta"></span><button id="event-next" type="button">次の50件</button>
   </nav>
@@ -57,10 +52,10 @@
         <h3 id="event-related-title">関連データ</h3>
         <div id="event-related"></div>
       </section>
-      <details id="event-condition-details" class="table-section"><summary>期間・繰り返し条件</summary><div id="event-condition-body" class="table-section-body"></div></details>
-      <details id="event-extra-details" class="table-section"><summary id="event-extra-title">内容・報酬</summary><div id="event-extra-body" class="table-section-body"></div></details>
-      <details id="event-version-details" class="table-section"><summary>対象バージョン</summary><div id="event-version-body" class="table-section-body"></div></details>
-      <details id="event-source-details" class="table-section"><summary>出典・取得情報</summary><div id="event-detail-provenance" class="table-section-body"></div></details>
+      <details id="event-condition-details" class="event-section"><summary>期間・繰り返し条件</summary><div id="event-condition-body" class="event-section-body"></div></details>
+      <details id="event-extra-details" class="event-section"><summary id="event-extra-title">内容・報酬</summary><div id="event-extra-body" class="event-section-body"></div></details>
+      <details id="event-version-details" class="event-section"><summary>対象バージョン</summary><div id="event-version-body" class="event-section-body"></div></details>
+      <details id="event-source-details" class="event-section"><summary>出典・取得情報</summary><div id="event-detail-provenance" class="event-section-body"></div></details>
     </div>
   </div>
 </dialog>

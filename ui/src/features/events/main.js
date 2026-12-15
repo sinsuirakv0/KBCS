@@ -1,4 +1,4 @@
-import {eventDetailTiming,eventFromPrevious,eventJst,eventKinds,eventPhases,eventRuleLines,eventSource,eventSourceIncomplete,eventSources,eventStates,eventVersion,eventViewParams,permittedEventLink,readEventView,readSchedule,selectEventPage} from './model.js';
+import {eventClock,eventDay,eventDayGroups,eventDetailTiming,eventFromPrevious,eventJst,eventKinds,eventPhases,eventRuleLines,eventSource,eventSourceIncomplete,eventSources,eventStates,eventVersion,eventViewParams,permittedEventLink,readEventView,readSchedule,selectEventPage} from './model.js';
 
 import {stageEventDetails} from './stage-info.js';
 
@@ -66,8 +66,8 @@ function closeDetail(){
   }
 }
 
-function time(stamp){
-  const t=node('time',eventJst(stamp));
+function time(stamp,short=''){
+  const t=node('time',short||eventJst(stamp));
   if(Number.isFinite(stamp))t.dateTime=new Date(stamp).toISOString();
   return t;
 }
@@ -80,29 +80,36 @@ function period(from,to){
   p.append(start,sep,end);
   return p;
 }
-function stateText(entry){return eventStates[entry.state]+(eventFromPrevious(snapshot,entry)?'（前回）':'');}
+const kindLabels={stage:'ステージ等',gacha:'ガチャ',item:'アイテム',mission:'ミッション'};
 function stateCard(entry){
-  const card=node('span',stateText(entry),'event-status');
-  card.dataset.state=entry.state;
+  const previous=eventFromPrevious(snapshot,entry);
+  const actual=entry.state==='active'&&!entry.occurrence?'unknown':entry.state;
+  const card=node('span',previous?'前回：'+eventStates[actual]:eventStates[actual],'event-status');
+  card.dataset.state=previous?'previous':actual;
   return card;
 }
-function dataTable(entries){
-  const table=node('table',null,'data-sheet'),body=table.createTBody();
+function facts(entries){
+  const group=node('dl',null,'event-facts');
   for(const [key,value]of entries){
-    const row=body.insertRow(),label=node('th',key,'data-sheet-label'),cell=row.insertCell();
-    label.scope='row';row.prepend(label);
-    if(value instanceof Node)cell.append(value);
-    else cell.textContent=value;
+    const pair=node('div'),label=node('dt',key),description=node('dd');
+    if(value instanceof Node)description.append(value);
+    else description.textContent=value;
+    pair.append(label,description);group.append(pair);
   }
-  return table;
+  return group;
 }
 function conditionList(rules){
-  if(rules===null)return node('p','条件の内訳は未収録です。');
-  if(!rules.length)return node('p','周期の追加条件はありません。');
+  if(rules===null)return node('p','条件の内訳は未収録です。','event-muted');
+  if(!rules.length)return node('p','周期の追加条件はありません。','event-muted');
   const groups=node('ol',null,'event-rule-list');
-  rules.forEach(rule=>{
+  rules.forEach((rule,i)=>{
     const group=node('li'),lines=eventRuleLines(rule);
-    group.append(lines.length?dataTable(lines):node('p','追加の制限なし'));
+    if(rules.length>1)group.append(node('h4','条件 '+(i+1)));
+    group.append(lines.length?facts(lines.map(([label,value])=>{
+      const choices=node('ul',null,'event-chips');choices.setAttribute('role','list');
+      for(const choice of value.split('、'))choices.append(node('li',choice));
+      return [label,choices];
+    })):node('p','追加の制限なし','event-muted'));
     groups.append(group);
   });
   return groups;
@@ -154,18 +161,38 @@ function renderStatus(){
       ['原本ID',entry?.sourceId!=null?String(entry.sourceId):'未確認'],
     );
     if(matchedTitle&&entry)provenance.push(['原本の表記',entry.title]);
-    el('event-detail-provenance').replaceChildren(dataTable(provenance));
+    el('event-detail-provenance').replaceChildren(facts(provenance));
   }
 }
 
-function eventRow(entry){
-  const r=node('tr'),name=node('th'),link=node('a',entry.title,'event-item-title'),phase=node('td'),when=node('td');
-  name.scope='row';link.href=url({event:entry.id});link.dataset.eventId=entry.id;
+function cardTime(moment){
+  const value=node('span',null,'event-card-time');
+  if(!Number.isFinite(moment.stamp)){value.textContent='開催枠未確認';return value;}
+  value.append(time(moment.stamp,eventClock(moment.stamp)));
+  if(moment.mode==='next'&&Number.isFinite(moment.to)){
+    value.append(' ～ ',time(moment.to,eventDay(moment.stamp)===eventDay(moment.to)?eventClock(moment.to):eventDay(moment.to,moment.stamp)+' '+eventClock(moment.to)));
+  }else if(moment.mode==='end')value.append(' まで');
+  return value;
+}
+function eventRow(entry,moment){
+  const item=node('li'),link=node('a',null,'event-card'),head=node('span',null,'event-card-title-row');
+  link.href=url({event:entry.id});link.dataset.eventId=entry.id;
   link.setAttribute('aria-haspopup','dialog');link.setAttribute('aria-controls','event-detail');
-  name.append(link,node('small',eventKinds[entry.kind],'db-meta'));
-  phase.append(stateCard(entry));when.append(period(entry.start,entry.end));
-  r.append(name,phase,when);
-  return r;
+  const mark=node('span','›','event-card-open');mark.setAttribute('aria-hidden','true');
+  head.append(node('span',entry.title,'event-item-title'),stateCard(entry));
+  const meta=node('span',null,'event-card-meta');meta.append(node('span',kindLabels[entry.kind],'event-kind-tag'),cardTime(moment));
+  link.append(head,meta,mark);
+  item.append(link);
+  return item;
+}
+function eventGroup(group,index){
+  const section=node('section',null,'event-day-group'),heading=node('h3',null,'event-day-heading'),items=node('ul',null,'event-cards');
+  heading.id='event-day-'+index;section.setAttribute('aria-labelledby',heading.id);
+  if(Number.isFinite(group.stamp))heading.append(time(group.stamp,eventDay(group.stamp,snapshot?.evaluatedAt)),node('span',group.label,'event-day-label'));
+  else heading.append(node('span',group.label,'event-day-label'));
+  items.setAttribute('role','list');items.append(...group.items.map(({entry,moment})=>eventRow(entry,moment)));
+  section.append(heading,items);
+  return section;
 }
 function renderList(){
   const available=snapshot&&snapshot.status!=='unavailable';
@@ -177,7 +204,7 @@ function renderList(){
     button.setAttribute('aria-pressed',String(phase===view.phase));
   }
   const found=Boolean(resultPage?.total);
-  el('event-table').hidden=!found;
+  rows.hidden=!found;
   el('event-empty').hidden=found;
   el('event-pages').hidden=!found||resultPage.pages===1;
   const unavailable=snapshot&&!snapshot.refreshing?'日程を取得できません。':'日程を取得しています…';
@@ -195,7 +222,7 @@ function renderList(){
   if(key!==listKey){
     const focused=rows.contains(document.activeElement)?document.activeElement.dataset.eventId:null;
     listKey=key;
-    rows.replaceChildren(...resultPage.items.map(eventRow));
+    rows.replaceChildren(...eventDayGroups(resultPage.items,snapshot).map(eventGroup));
     if(focused&&!view.event)[...rows.querySelectorAll('[data-event-id]')].find(a=>a.dataset.eventId===focused)?.focus({preventScroll:true});
   }
   el('event-position').textContent=resultPage.first+'–'+resultPage.last+' / '+resultPage.total;
@@ -282,9 +309,9 @@ function renderStageExtra(body,event){
     const info=matchedMaps[0],{rows,conditions,rewards,truncated}=stageDetail.facts;
     body.replaceChildren(
       node('p','KBCSのJP導入データ v'+info.gameVersion+'。イベント配信元とは別の情報です。','db-meta'),
-      ...(rows.length?[dataTable(rows)]:[]),
-      ...conditions.map(([label,value])=>node('p',label+'：'+value,'event-detail-text')),
-      ...(rewards.length?[node('h4','確認できたステージ報酬'),dataTable(rewards)]:[node('p','この範囲で確認できるステージ報酬はありません。')]),
+      ...(rows.length?[facts(rows)]:[]),
+      ...(conditions.length?[facts(conditions)]:[]),
+      ...(rewards.length?[node('h4','確認できたステージ報酬'),facts(rewards)]:[node('p','この範囲で確認できるステージ報酬はありません。')]),
       node('p',truncated?'先頭12ステージの要約です。全件と入手条件は関連先で確認できます。':'その他の報酬・入手条件は関連先で確認できます。','db-meta'),
     );
   }else body.replaceChildren(node('p',state==='loading'?'KBCS導入データと照合中…':
@@ -293,13 +320,13 @@ function renderStageExtra(body,event){
 }
 function renderExtra(event){
   const extra=event.detail,body=el('event-extra-body'),summary=el('event-extra-title');
-  const rows=[],notes=[];
+  const rows=[],notes=[],rates=[];
   summary.textContent=({gacha:'提供割合・ガチャ内容',item:'配布・販売内容',mission:'ミッション内容',stage:'ステージ条件・報酬'})[event.kind];
   if(event.kind==='gacha'&&extra){
     const labels={normal:'ノーマル',rare:'レア',superRare:'激レア',uberRare:'超激レア',legendRare:'伝説レア',featured:'目玉（内訳参考）'};
     for(const [key,label]of Object.entries(labels)){
       const rate=extra.rates?.[key];
-      if(rate!=null&&(key!=='featured'||rate>0))rows.push([label,(rate/100).toFixed(2)+'%']);
+      if(rate!=null&&(key!=='featured'||rate>0))rates.push([label,(rate/100).toFixed(2)+'%']);
     }
     if(extra.guaranteed!=null)rows.push(['確定枠',extra.guaranteed?'あり':'原本の指定なし']);
     if(extra.feature)rows.push(['方式',extra.feature]);
@@ -312,7 +339,13 @@ function renderExtra(event){
   }
   for(const value of new Set([extra?.description,extra?.message]))if(value)notes.push(node('p',value,'event-detail-text'));
   if(event.kind==='stage'){renderStageExtra(body,event);return;}
-  if(rows.length||notes.length)body.replaceChildren(...(rows.length?[dataTable(rows)]:[]),...notes);
+  if(rows.length||notes.length||rates.length){
+    const rateList=node('dl',null,'event-rates');
+    for(const [label,value]of rates){
+      const pair=node('div');pair.append(node('dt',label),node('dd',value));rateList.append(pair);
+    }
+    body.replaceChildren(...(rates.length?[rateList]:[]),...(rows.length?[facts(rows)]:[]),...notes);
+  }
   else body.replaceChildren(node('p','イベント原本に確認できる内訳はありません。'));
 }
 function renderDetail(){
@@ -322,7 +355,7 @@ function renderDetail(){
   if(key===detailKey)return;
   detailKey=key;
   title.textContent=entry?.title??'イベント詳細';
-  el('event-detail-badges').replaceChildren(node('span',entry?eventKinds[entry.kind]+' · JST':'イベント詳細','db-meta'),...(entry?[stateCard(entry)]:[]));
+  el('event-detail-badges').replaceChildren(node('span',entry?kindLabels[entry.kind]+' · JST':'イベント詳細','db-meta'),...(entry?[stateCard(entry)]:[]));
   const notice=el('event-detail-notice');
   notice.hidden=Boolean(entry&&!stale);
   notice.textContent=entry?'前回取得した情報です。現在の配信内容は確認できていません。':
@@ -334,13 +367,13 @@ function renderDetail(){
 
   el('event-detail-summary').replaceChildren(renderTiming(entry,stale));
   const conditions=el('event-condition-body');
-  conditions.replaceChildren(dataTable([
+  conditions.replaceChildren(facts([
     ['配信期間（JST）',period(entry.start,entry.end)],
     ['該当開催枠（JST）',entry.occurrence?period(entry.occurrence.start,entry.occurrence.end):entry.state==='inactive'?'該当枠なし':'未確認'],
     ['次の開催枠（JST）',entry.nextOccurrence?period(entry.nextOccurrence.start,entry.nextOccurrence.end):
       entry.nextOccurrenceStatus==='none'?'この配信期間内にはありません':'未確認'],
   ]),node('p','日付・時刻はJSTです。複数の条件組があるときは、いずれか一組を満たす枠が対象です。','db-meta'),conditionList(entry.rules));
-  el('event-version-body').replaceChildren(dataTable([
+  el('event-version-body').replaceChildren(facts([
     ['必要な版',eventVersion(entry.minVersion)],['対象版の上限',eventVersion(entry.maxVersion,true)],
   ]));
   const linkKey=JSON.stringify([entry.id,entry.related]);
