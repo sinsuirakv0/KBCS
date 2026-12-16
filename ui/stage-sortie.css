@@ -189,3 +189,13 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .battle-record-result [data-path]{overflow-wrap:anywhere;padding:8px 10px;background:var(--color-control);border:1px solid var(--color-border);user-select:text}
 .battle-record-bar{position:fixed;inset:auto 12px 12px auto;z-index:11000;display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:6px 8px;max-width:calc(100vw - 24px);border:1px solid var(--color-border);background:var(--color-surface);color:var(--color-text);font-size:12px;box-shadow:0 3px 14px #0007}
 .battle-record-bar[hidden]{display:none}
+
+/* 完全リプレイは画面比にかかわらず録画と再生を止められるよう常に表示する。 */
+.battle-replay-setup{display:grid;gap:var(--space-1);margin-block:var(--space-2);padding:var(--space-2);border:var(--table-line);background:var(--color-surface)}
+.battle-replay-setup :is(div,[data-replay-preview]),.battle-replay-panel>div{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-2)}
+.battle-replay-setup [hidden],.battle-replay-panel [hidden],.battle-replay-panel[hidden]{display:none}
+.battle-replay-setup p{margin:0;overflow-wrap:anywhere}
+.battle-replay-setup p:empty{display:none}
+.battle-replay-panel{position:relative;flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--space-2);max-width:100%;padding:var(--space-1) var(--space-2);background:var(--color-surface);color:var(--color-text);border:var(--table-line)}
+.battle-replay-panel>output{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.phone-surface .battle-replay-panel{padding-inline:max(var(--space-2),env(safe-area-inset-left)) max(var(--space-2),env(safe-area-inset-right));padding-bottom:max(var(--space-1),env(safe-area-inset-bottom))}

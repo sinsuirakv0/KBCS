@@ -331,6 +331,9 @@ impl Receipt {
             rules,
         ))
     }
+    pub fn initialize_replay_balance(&self) -> Result<()> {
+        self.store.grant_launch_cat_food()
+    }
     pub fn cat_food_display(&self) -> Result<i64> {
         self.store.cat_food_display()
     }

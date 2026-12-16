@@ -700,6 +700,14 @@ impl Model {
     pub fn native_point(&self, frame: i32, config_index: usize) -> Result<[i32; 2], u32> {
         self.point(frame, config_index, &self.tracks, &self.keys)
     }
+    /// pose_config と同じく設定点を持たないモデルは原点をずらさない。
+    pub fn origin_x(&self, frame: i32) -> Result<i32, u32> {
+        if self.configs.is_empty() {
+            Ok(0)
+        } else {
+            self.native_point(frame, 0).map(|point| point[0])
+        }
+    }
     pub fn contact(&self, config_index: usize) -> Result<[i32; 2], u32> {
         self.point(0, config_index, &[], &[])
     }

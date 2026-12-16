@@ -127,6 +127,8 @@ pub struct Frame<'a> {
     pub compute_ms: f64,
     #[serde(rename = "drawMetrics", skip_serializing_if = "Option::is_none")]
     pub draw_metrics: Option<DrawMetrics>,
+    #[serde(skip)]
+    pub(crate) replay_scene_digest: Option<u64>,
 }
 
 #[derive(Default, Serialize)]
@@ -171,6 +173,8 @@ pub struct Scene {
     assets: Vec<Asset>,
     #[serde(skip)]
     runtime: Option<render_effects::Runtime>,
+    #[serde(skip)]
+    replay_observation: bool,
     effect_setup: Option<EffectSetup>,
     actor: Option<Asset>,
     classic: i32,
@@ -311,6 +315,7 @@ impl Scene {
             castle,
             assets: Vec::new(),
             runtime: None,
+            replay_observation: false,
             effect_setup: None,
             actor: None,
             classic,
@@ -440,6 +445,18 @@ impl Scene {
         self.effect_setup = Some(EffectSetup { width: input.width, parameters, counts });
         self.source = Value::Null;
         self.restore_effects()
+    }
+
+    pub fn set_replay_observation(&mut self, enabled: bool) {
+        self.replay_observation = enabled;
+    }
+
+    /// 背景がない場合はNone。素材の版と描画要求はリプレイ側で別に照合する。
+    pub fn replay_checkpoint(&self) -> Result<Option<u64>> {
+        self.runtime
+            .as_ref()
+            .map(|value| value.replay_checkpoint().map_err(core))
+            .transpose()
     }
 
     pub fn restore_effects(&mut self) -> Result<()> {
@@ -637,6 +654,11 @@ impl Scene {
             ruleset: kbcs_bridge::ruleset_version(),
             compute_ms: started.elapsed().as_secs_f64() * 1000.,
             draw_metrics: None,
+            replay_scene_digest: if self.replay_observation {
+                self.replay_checkpoint()?
+            } else {
+                None
+            },
         })
     }
     #[allow(clippy::too_many_arguments)]

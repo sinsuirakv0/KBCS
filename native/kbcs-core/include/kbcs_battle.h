@@ -201,6 +201,14 @@ uint32_t kbcs_core_battle_rogue_extra(KbcsBattle*,int32_t profile,int32_t count,
 uint32_t kbcs_core_battle_rogue_damage(KbcsBattle*,int32_t profile,const int32_t values[8]);
 uint32_t kbcs_core_battle_interference(KbcsBattle*,int32_t profile,const int32_t values[4]);
 uint32_t kbcs_core_battle_advance(KbcsBattle*,const KbcsBattleScreenInput*,KbcsBattleScreenState*,KbcsBattleScreenLayout*);
+/* リプレイ検証専用。戦闘・乱数・表示時計を変更しない。いずれも同一所有handle内で使う。
+   kind: 0=パケット境界、1=論理Fの末尾、2=表示tickの末尾。traceは次のadvanceまで借用。 */
+typedef struct {
+ uint64_t digest;uint32_t seed;int32_t frame,display_tick,kind;
+} KbcsBattleReplayCheckpoint;
+uint32_t kbcs_core_battle_replay_trace_mode(KbcsBattle*,int32_t enabled);
+uint32_t kbcs_core_battle_replay_checkpoint(const KbcsBattle*,KbcsBattleReplayCheckpoint*);
+uint32_t kbcs_core_battle_replay_trace(const KbcsBattle*,const KbcsBattleReplayCheckpoint**,int32_t*);
 /* 借用は次のadvance/破棄まで。同じhandleへ並列にアクセスしない。 */
 uint32_t kbcs_core_battle_actors(const KbcsBattle*,const KbcsActor **actors,const int32_t **profiles);
 /* KBCSの入力計画。frameは更新済みの論理F数。slotは0始まりの編成枠。 */

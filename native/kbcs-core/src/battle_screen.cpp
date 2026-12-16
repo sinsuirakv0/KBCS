@@ -1,5 +1,6 @@
 #include "kbcs_actor.h"
 #include "battle_controls.h"
+#include "battle_replay_trace.h"
 #include <algorithm>
 #include <cstdint>
 #include <cmath>
@@ -130,6 +131,11 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_custom(const KbcsBattleScree
  return kbcs_core_battle_screen_advance_planned(config,state,input,out,view,hook,user,immediate,0);
 }
 extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScreenConfig *config,const KbcsBattleScreenState *state,const KbcsBattleScreenInput *input,KbcsBattleScreenState *out,KbcsBattleScreenLayout *view,KbcsBattleScreenHook hook,void *user,int32_t immediate,int32_t planned) {
+ return kbcs_battle_screen_advance_observed(config,state,input,out,view,hook,user,immediate,planned,nullptr);
+}
+uint32_t kbcs_battle_screen_advance_observed(const KbcsBattleScreenConfig *config,const KbcsBattleScreenState *state,
+ const KbcsBattleScreenInput *input,KbcsBattleScreenState *out,KbcsBattleScreenLayout *view,
+ KbcsBattleScreenHook hook,void *user,int32_t immediate,int32_t planned,KbcsBattleReplayObserver observe) {
  if(!config||!state||!input||!out||!view||immediate<0||immediate>1||planned<0||planned>1)return 1;
  const auto &c=*config;auto s=*state;auto in=*input;
  // PCのキー入力も、同じrelease分岐・5表示tickの待機・生産判定を使う。
@@ -229,7 +235,7 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
   // 006d6d04の13f8/1400。解放フレームの後は3→2→1で閉じる。
   if(!s.pointer_down&&!(tick==0&&(in.phase==1||in.phase==2))){s.hold_frames=0;if(s.hold_wait>0&&--s.hold_wait==0)s.holding=-1;}
   if(s.wallet_flash&&!s.paused)--s.wallet_flash;
-  if(s.intro<24){++s.intro;continue;}
+  if(s.intro<24){++s.intro;if(observe)observe(user,2,&s);continue;}
   if(s.battle_mode){resetPointer();s.guard=0;s.pending_control=-1;}
   if(s.page_frame&&!s.paused&&!(tick==0&&(in.control==4||in.control==8||in.control==9))){s.page_frame+=s.page_step?s.page_step:1;if(s.page_frame>5){s.page=1-s.page;s.page_frame=0;}else if(s.page_frame<1)s.page_frame=0;}
   if(tick==0&&in.phase){s.pointer_x=in.x;s.pointer_y=in.y;if(in.phase==1&&!s.guard&&!s.battle_mode)beginPointer();}
@@ -241,23 +247,28 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
     s.request_slot=pending_slot;if(hook){const auto code=hook(user,1,&s);if(code)return code;}
    }else{const auto code=sound(15);if(code)return code;}
   }
+  // JP16.1 00708148 / 00708394 / 007084d8：待機値5でアイテムを先に切り替え、
+  // 007037b8の速度取得と005f58fcの弾更新へ入る。自動操作はこのtickも抑止。
+  if(s.guard==5){
+   if(pending_slot==200)toggle_speed(c,s);
+   else if(pending_slot==203&&(c.items&8))s.items_on^=8;
+   else if(pending_slot==205){const auto code=sniper();if(code)return code;}
+  }
   // 出撃済みの手動操作→このFの予約→自動操作。表示tick単位には丸めない。
   if(planned&&hook&&!s.paused){const auto code=hook(user,6,&s);if(code)return code;}
   if(!s.guard&&!s.paused&&hook){const auto code=hook(user,3,&s);if(code)return code;}
   if(hook&&!s.paused){const auto code=hook(user,4,&s);if(code)return code;}
-  if(s.intro<24)break; // コンティニューの復帰Fはまとめて更新していても全面暗転のまま返す。
+  if(s.intro<24){if(observe)observe(user,2,&s);break;} // コンティニューの復帰Fはまとめて更新していても全面暗転のまま返す。
   if(!s.paused){++s.hud_frame;const int steps=stepping||s.battle_mode?1:s.speed_mode+1;
    for(int i=0;i<steps;++i){
     if(i&&planned&&hook){const auto code=hook(user,6,&s);if(code)return code;}
     ++s.frame;if(hook){const auto code=hook(user,0,&s);if(code)return code;}else kbcs_core_battle_screen_economy(&c,&s);
+    if(observe)observe(user,1,&s);
    }
   }
   // 006d6d04: 経済は論理更新、ボタンの待機は表示更新で一度だけ進める。
   if(s.guard){if(++s.guard>5){s.guard=0;const int target=s.pending_control;s.pending_control=-1;
-    if(target==200)toggle_speed(c,s);
-    else if(target==203&&(c.items&8))s.items_on^=8;
-    else if(target==205){const auto code=sniper();if(code)return code;}
-    else if(target==100)s.paused=1;
+    if(target==100)s.paused=1;
     else if(target==300)s.paused=0;
     else if(target==301||target==302)s.request_action=target;
     else if(target==307){s.info_mode=1;s.saved_rows=s.rows;s.rows=2;s.page_frame=0;s.info_slot=0;}
@@ -265,7 +276,7 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
     else if(target==303){s.rows=3-s.rows;s.page_frame=0;}
 
 
-   }if(tick==0&&in.phase==2)s.pointer_down=0;if(s.description_wait)--s.description_wait;if(hook){const auto code=hook(user,5,&s);if(code)return code;}continue;}
+   }if(tick==0&&in.phase==2)s.pointer_down=0;if(s.description_wait)--s.description_wait;if(hook){const auto code=hook(user,5,&s);if(code)return code;}if(observe)observe(user,2,&s);continue;}
   int target=inputTarget(s.pointer_x,s.pointer_y);
   // 006dca34..006dcf80 / オプションのcallback event0。押し直し・領域への再進入だけ。
   const bool press_sound=(target>=0&&target<10)||(target>=100&&target<=102)||(target>=300&&target<=308&&target!=306);
@@ -293,7 +304,7 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
   }
   if(s.description_wait)--s.description_wait;
   if(hook){const auto code=hook(user,5,&s);if(code)return code;}
-
+  if(observe)observe(user,2,&s);
  }
  KbcsBattleScreenLayout result{};layout(c,s,result);*out=s;*view=result;return 0;
 }

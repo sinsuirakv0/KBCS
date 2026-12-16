@@ -15,6 +15,11 @@ function mountBattleTools(root) {
     });
   }
 
+  root.addEventListener('kbcs:replay-tab',event=>{
+    const tab=tabs.find(item=>item.getAttribute('aria-controls')===event.detail);
+    if(tab)activate(tab);
+  });
+
   list.addEventListener('click', event => {
     const tab = event.target.closest('[role="tab"]');
     if (tabs.includes(tab)) activate(tab);

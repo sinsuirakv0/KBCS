@@ -187,6 +187,7 @@ uint32_t kbcs_core_effect_frame(void*,int32_t,KbcsEffectParticle*,int32_t,int32_
 // 既存のframeは画面幅0（従来の960幅）を使用する。
 uint32_t kbcs_core_effect_view_frame(void*,int32_t,int32_t,KbcsEffectParticle*,int32_t,int32_t*);
 void kbcs_core_effect_destroy(void*);
+uint32_t kbcs_core_effect_checkpoint(const void*,uint64_t*);
 
 uint32_t kbcs_core_weather_draw(const KbcsSceneLayout*,const KbcsEffectParticle*,const KbcsRenderCut*,int32_t,const KbcsRenderCut*,int32_t,const int32_t*,KbcsDrawCommand*);
 

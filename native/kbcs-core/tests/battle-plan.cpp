@@ -183,9 +183,9 @@ void checkPlanControls(){
   assert(!battle->history().length); // 旧APIにslot=-1を混ぜない。
  }
  assert(replay.plan().planned==4&&replay.plan().processed==4&&replay.plan().rejected==1);
- // 1205は押下時でなく、待機の終了時に一度だけ履歴へ入る。
+ // 1205は待機終了tickの論理更新前に一度だけ履歴へ入る。
  Battle tap(c);tap.step(0,-1,1205);tap.step(4);assert(!tap.plan().length);
- tap.step(1);event(tap.plan(),0,5,-1,0,3);assert(!tap.state.items_on);
+ tap.step(1);event(tap.plan(),0,4,-1,0,3);assert(!tap.state.items_on);
  // 充填前の指示は失敗で確定し、後続の生産・切替を妨げない。
  c.screen.charge_start_combo=0;c.screen.items=c.state.items_on=33;c.screen.speed=3;c.state.speed_mode=2;
  const KbcsBattlePlanOrder mixed[]={{1,9,KBCS_PLAN_SLOT},{1,-1,KBCS_PLAN_CANNON},
@@ -195,6 +195,32 @@ void checkPlanControls(){
  assert(fast.state.frame==3&&h.processed==5&&h.rejected==1&&h.length==4&&fast.state.items_on==33);
  event(h,0,1,9,2);event(h,1,1,-1,2,3);event(h,2,1,0,2);event(h,3,2,-1,2,3);
  assert(fast.history().length==2&&!fast.castle()[13]);
+}
+
+void checkItemBoundary(){
+ // 受付後の5表示tickは旧速度4回＋新速度1回。遅延キー・まとめ更新でも同順。
+ for(int maxSpeed:{2,3})for(int initial=1;initial<=maxSpeed;++initial){
+  auto c=config();c.screen.speed=maxSpeed;c.screen.items=1;c.state.items_on=initial>1;
+  c.state.speed_mode=initial-1;
+  Battle one(c),batch(c),packet(c);
+  one.step(0,-1,1200);one.step(4);
+  assert(one.state.guard==5&&one.state.frame==4*initial&&one.state.speed_mode==initial-1);
+  one.step(1);batch.step(0,-1,1200);batch.step(5);packet.step(6,-1,1200);
+  const int next=initial%maxSpeed+1;
+  assert(one.state.frame==4*initial+next&&one.state.frame==batch.state.frame);
+  assert(packet.state.frame==initial+one.state.frame); // 受付tickを含む入力
+  for(const Battle *b:{&one,&batch,&packet}){
+   assert(!b->state.guard&&b->state.pending_control==-1);
+   assert(b->state.speed_mode==next-1&&b->state.items_on==(next>1));
+  }
+ }
+ // 3倍でも初回の論理更新より前。同一Fのプランは手動入力の後に処理。
+ auto c=config();c.screen.speed=3;c.screen.items=c.state.items_on=33;c.state.speed_mode=2;
+ Battle turn(c);const KbcsBattlePlanOrder orders[]={{12,-1,KBCS_PLAN_SNIPER}};
+ assert(!kbcs_core_battle_set_plan_orders(turn.handle,orders,1));
+ turn.step(0,-1,1205);turn.step(4);assert(!turn.plan().length);turn.step(1);
+ assert(turn.state.frame==15&&turn.plan().length==2&&turn.state.items_on==33);
+ event(turn.plan(),0,12,-1,0,3);event(turn.plan(),1,12,-1,2,3);
 }
 
 void checkPlanValidation(){
@@ -256,6 +282,6 @@ void checkLimits(){
 }
 int main(){
  checkReplay();checkFrameOrder();checkSources();checkProductionLimits();checkSummon();checkLimits();
- checkPlanControls();checkPlanValidation();
+ checkPlanControls();checkItemBoundary();checkPlanValidation();
  std::puts("battle deploy history, replay, logical frames, summons, controls and limits passed");
 }

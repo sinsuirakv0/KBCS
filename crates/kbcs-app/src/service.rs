@@ -16,6 +16,26 @@ use std::{
 static UI: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/../../ui");
 static PHONE_RUNTIME: Dir<'_> = include_dir!("$OUT_DIR/phone-runtime");
 
+const REPLAY_ENGINE: &str = env!("KBCS_REPLAY_ENGINE");
+
+fn replay_mode(url: &url::Url) -> Result<Option<String>> {
+    let mut query = url.query_pairs().filter(|(key, _)| key == "replay");
+    let Some((_, mode)) = query.next() else {
+        ensure!(!url.query_pairs().any(|(key, _)| key == "engine" || key == "revision"), "リプレイ指定がありません");
+        return Ok(None);
+    };
+    ensure!(
+        matches!(mode.as_ref(), "record" | "play") && query.next().is_none(),
+        "リプレイの開始方法が不正です"
+    );
+    let mut ids = url.query_pairs().filter(|(key, _)| key == "engine");
+    ensure!(
+        ids.next().is_some_and(|(_, id)| id == REPLAY_ENGINE) && ids.next().is_none(),
+        "リプレイと現在の戦闘エンジンが一致しません"
+    );
+    Ok(Some(mode.into_owned()))
+}
+
 pub struct Reply {
     pub status: u16,
     pub mime: &'static str,
@@ -140,6 +160,7 @@ struct HostBattle {
     _snapshot: kbcs_data::releases::FileLock,
     session: Option<crate::battle::Session>,
     receipt: crate::battle_rewards::Receipt,
+    replay: bool,
     payment: Option<(u32, crate::battle::runtime::SettlementReply)>,
 }
 
@@ -390,6 +411,8 @@ impl Service {
                     scene: Some(frame),
                     core_ms: battle.core_ms,
                     runtime: None,
+                    replay_checkpoint: None,
+                    replay_trace: None,
                     preview: None,
                 },
                 battle.packed,
@@ -739,6 +762,24 @@ impl Service {
                 &Database::open(&self.root, &self.region)?,
             )?));
         }
+        if path == "/api/battle-replay-capabilities" {
+            ensure!(method == "GET" && body.is_empty(), "リプレイ情報はGETで取得してください");
+            let meta = Database::open(&self.root, &self.region)?.metadata()?;
+            let version = meta.get("version").context("DBの版がありません")?;
+            let build = meta.get("build_id").context("DBのビルドIDがありません")?;
+            let revision = meta.get("revision").context("DBの原本識別がありません")?;
+            let surface = if !self.phone_surface {
+                "desktop"
+            } else if PHONE_RUNTIME.get_file("kbcs_phone.wasm").is_some() {
+                "phone-wasm"
+            } else {
+                "phone-http"
+            };
+            return Ok(Reply::json(json!({
+                "schemaVersion": 1, "engine": REPLAY_ENGINE, "dataVersion": version,
+                "buildId": build, "dataRevision": revision, "region": self.region, "surface": surface
+            })));
+        }
         if path == "/api/battle-session" {
             if method == "DELETE" {
                 let id = url
@@ -760,6 +801,8 @@ impl Service {
                 method == "POST" && body.len() <= 1_000_000,
                 "戦闘開始入力が不正です"
             );
+            let mode = replay_mode(&url)?;
+            let replay = mode.is_some();
             let request: crate::battle::Start = serde_json::from_slice(body)?;
             let orders = battle_orders(&request.snapshot, self.phone_surface)?;
             let id = request.scene.session.clone();
@@ -768,13 +811,28 @@ impl Service {
                 .then(|| (self.phone.battle.generation(), request.snapshot.clone()));
             ensure!(!id.is_empty() && id.len() <= 128, "戦闘ID不正");
             let snapshot_lock = kbcs_data::releases::pin_snapshot(&self.root)?;
+            if replay {
+                let meta = Database::open(&self.root, &self.region)?.metadata()?;
+                let mut revisions = url.query_pairs().filter(|(key, _)| key == "revision");
+                ensure!(
+                    meta.get("revision").is_some_and(|revision|
+                        revisions.next().is_some_and(|(_, value)| value.as_ref() == revision))
+                        && revisions.next().is_none(),
+                    "記録時のDB原本と一致しません"
+                );
+            }
             let (prepared, receipt) = crate::battle::Session::prepare(
                 &self.root,
                 &self.region,
                 request,
                 // 予約戦闘の報酬・クリア数はメモリ内に限り、所持数に反映しない。
-                self.persist_rewards && orders.is_none(),
+                self.persist_rewards && orders.is_none() && !replay,
+                replay,
             )?;
+            if replay {
+                // 記録・再生は毎回同じ公開可能な初期値。実ユーザーの所持品は参照しない。
+                receipt.initialize_replay_balance()?;
+            }
             let textures = prepared.scene.textures().to_vec();
             let title = prepared.data.title.clone();
             let active_combos = prepared.data.active_combo_ids();
@@ -788,7 +846,7 @@ impl Service {
                     status: 200,
                     mime: "application/x-kbcs-battle-setup",
                     bytes: serde_json::to_vec(&PhonePreparation {
-                        metadata: json!({"session":id,"textures":textures,"title":title,"audio":audio,"activeComboIds":active_combos}),
+                        metadata: json!({"session":id,"textures":textures,"title":title,"audio":audio,"activeComboIds":active_combos,"replayObservation":replay,"replayMode":mode}),
                         prepared: &prepared,
                         continue_balance: receipt.cat_food_display().ok(),
                     })?,
@@ -805,6 +863,12 @@ impl Service {
                     .set_plan_orders(&orders)
                     .map_err(|code| anyhow::anyhow!("出撃予約を登録できませんでした: {code}"))?;
             }
+            let checkpoint = if replay && let Some(session) = session.as_mut() {
+                session.set_replay_observation(true, false)?;
+                Some(session.replay_checkpoint()?)
+            } else {
+                None
+            };
             let mut battles = self
                 .battles
                 .lock()
@@ -813,19 +877,22 @@ impl Service {
                 battles.len() < 8 && !battles.contains_key(&id),
                 "戦闘を閉じてから開始してください"
             );
-            if let Some((generation, snapshot)) = phone_start {
+            let mut reply = if let Some((generation, snapshot)) = phone_start {
                 self.phone.battle.register(generation, id.clone(), json!({"snapshot":snapshot,"textures":textures,"inspectionAssets":inspection_assets}), local)?;
-                battles.insert(id.clone(), Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, payment: None})));
-                if let Some(reply) = local_reply { return Ok(reply); }
-                return Ok(Reply::json(
-                    json!({"session":id,"textures":textures,"title":title,"audio":audio,"activeComboIds":active_combos}),
-                ));
+                if let Some(reply) = local_reply {
+                    battles.insert(id, Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, replay, payment: None})));
+                    return Ok(reply);
+                }
+                json!({"session":id,"textures":textures,"title":title,"audio":audio,"activeComboIds":active_combos})
+            } else {
+                let stats = session.as_ref().context("戦闘の開始失敗")?.stats(false)?;
+                json!({"session":id,"runtime":stats,"textures":textures,"title":title,"inspectionAssets":inspection_assets,"activeComboIds":active_combos})
+            };
+            if let Some(checkpoint) = checkpoint {
+                reply["replayCheckpoint"] = serde_json::to_value(checkpoint)?;
             }
-            let stats = session.as_ref().unwrap().stats(false)?;
-            battles.insert(id.clone(), Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, payment: None})));
-            return Ok(Reply::json(
-                json!({"session":id,"runtime":stats,"textures":textures,"title":title,"inspectionAssets":inspection_assets,"activeComboIds":active_combos}),
-            ));
+            battles.insert(id, Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, replay, payment: None})));
+            return Ok(Reply::json(reply));
         }
         if path == "/api/battle-session/plan" {
             ensure!(!self.phone_surface, "出撃履歴はPCでのみ利用できます");
@@ -874,7 +941,8 @@ impl Service {
             let mut session = session
                 .lock()
                 .map_err(|_| anyhow::anyhow!("戦闘更新ロック失敗"))?;
-            let HostBattle { session, receipt, .. } = &mut *session;
+            let HostBattle { session, receipt, replay, .. } = &mut *session;
+            let observation = if *replay { None } else { observation };
             let session = session.as_mut().context("戦闘が終了しています")?;
             let mut frame = session.frame(&mut request, observation.as_ref(), started, |session| session.settle(receipt))?;
             if self.phone_surface && observation.is_some() {
@@ -973,6 +1041,8 @@ impl Service {
                     scene: None,
                     core_ms,
                     runtime: None,
+                    replay_checkpoint: None,
+                    replay_trace: None,
                     preview: None,
                 },
                 packed,

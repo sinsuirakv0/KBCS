@@ -13,6 +13,13 @@
 </div><p id="sortie-restricted" role="status"></p>
 <h2>アイテム</h2><div id="sortie-items" class="sortie-items"></div><div class="sortie-launch-options"><button type="button" data-recording>録画</button><label><input type="checkbox" id="sortie-large-start">大画面表示で開始</label><details id="sortie-cheats"><summary>チート</summary><div class="battle-cheats"></div></details></div>
 <div id="battle-plan-setup"></div>
+<section id="battle-replay-setup" class="battle-replay-setup" aria-label="完全リプレイ">
+<div><label><input type="checkbox" data-record-replay>完全リプレイを記録して出撃</label>
+<button type="button" data-open-replay>リプレイを開く</button><input type="file" accept=".json,application/json" hidden></div>
+<p>記録と再生は戦績・所持品に反映しません。出撃準備に戻ると記録を保存します。</p>
+<div data-replay-preview hidden><p data-replay-meta></p><button type="button" data-replay-launch>記録を再生</button><button type="button" data-replay-remove>取り消す</button></div>
+<p data-replay-status role="status"></p>
+</section>
 <button id="sortie-launch" class="sortie-launch" aria-label="いざ出陣!!" disabled></button>
 </section></div></div>
 <section id="sortie-details" class="sortie-panel" aria-label="ステージ詳細" aria-busy="true">
@@ -72,8 +79,15 @@
 <div id="battle-detail-system" role="tabpanel" aria-labelledby="battle-tab-system"><div class="battle-stats" aria-label="動作情報"><output data-stat="fps">— FPS</output><output data-stat="average-fps">平均 — FPS</output><output data-stat="progress">進行 —</output><output data-stat="core">更新計算 —</output><output data-stat="scene">戦闘API —</output><output data-stat="transfer">転送 —</output><output data-stat="draw">描画提出 —</output><output data-stat="lag">待ち 0F</output><output data-stat="cpu">CPU —</output><output data-stat="memory">RAM —</output><output data-stat="images">画像 —</output><output data-stat="queue">要求 —</output><output data-stat="host-memory">KBCS RAM —</output></div><button type="button" data-debug="report">診断JSONを保存</button></div>
 <div id="battle-detail-phone" role="tabpanel" aria-labelledby="battle-tab-phone" hidden><div class="battle-stats" aria-label="スマホの動作情報"><output data-stat="fps">— FPS</output><output data-stat="average-fps">平均 — FPS</output><output data-stat="progress">進行 —</output><output data-stat="core">更新計算 —</output><output data-stat="scene">戦闘処理 —</output><output data-stat="transfer">転送 —</output><output data-stat="draw">描画提出 —</output><output data-stat="lag">待ち —</output><output data-stat="images">画像 —</output></div></div>
 </section>
-<section id="sortie-initial" class="battle-screen" hidden aria-label="戦闘画面"><div class="battle-stage"><canvas data-battle-background aria-hidden="true"></canvas><canvas id="sortie-canvas" width="960" height="640" aria-label="戦闘盤面・キャラスロット・お財布・にゃんこ砲" tabindex="0"></canvas><div class="battle-menu" data-battle-menu hidden><h2>一時停止</h2><button data-battle-control="1">戦闘に戻る</button><button data-battle-rows data-battle-control="3">スロット：2段</button><button data-battle-page data-battle-control="4" hidden>スロットのページを切り替える</button><button data-battle-control="return">出撃準備に戻る</button></div><p class="battle-large-hint" data-battle-large-hint role="status" hidden>Escキーで通常表示に戻る</p></div><div class="battle-toolbar"><span data-battle-message role="status"></span></div></section>
+<section id="sortie-initial" class="battle-screen" hidden aria-label="戦闘画面"><div class="battle-stage"><canvas data-battle-background aria-hidden="true"></canvas><canvas id="sortie-canvas" width="960" height="640" aria-label="戦闘盤面・キャラスロット・お財布・にゃんこ砲" tabindex="0"></canvas><div class="battle-menu" data-battle-menu hidden><h2>一時停止</h2><button data-battle-control="1">戦闘に戻る</button><button data-battle-rows data-battle-control="3">スロット：2段</button><button data-battle-page data-battle-control="4" hidden>スロットのページを切り替える</button><button data-battle-control="return">出撃準備に戻る</button></div><p class="battle-large-hint" data-battle-large-hint role="status" hidden>Escキーで通常表示に戻る</p></div><div class="battle-toolbar"><span data-battle-message role="status"></span></div><aside id="battle-replay-panel" class="battle-replay-panel" aria-label="完全リプレイ" hidden>
+<output data-replay-panel-status role="status"></output>
+<button type="button" data-save-replay hidden>リプレイJSONを保存</button>
+<div data-replay-player-controls hidden><button type="button" data-replay-pause>再生停止</button>
+<button type="button" data-replay-step>次の操作</button><label>再生速度<select data-replay-speed><option value="0.5">0.5倍</option><option value="1">1倍</option><option value="2">2倍</option><option value="4">4倍</option></select></label>
+<button type="button" data-replay-exit>準備へ戻る</button></div>
+</aside></section>
 <output id="sortie-message" class="sortie-message" role="status"></output></div>
+
 <div id="sortie-blackout" class="sortie-blackout" hidden aria-hidden="true"></div>
 <section id="sortie-load-info" class="sortie-load-info" hidden aria-label="出撃準備の進捗"><output id="sortie-loading-status" role="status"></output><progress id="sortie-progress" value="0" max="1"></progress><button id="sortie-cancel" type="button">準備を取り消す</button></section>
 </main></div><script type="module" src="/battle-workbench.js"></script><script type="module" src="/stage-sortie.js"></script></body></html>

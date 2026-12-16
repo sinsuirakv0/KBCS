@@ -114,6 +114,8 @@ static uint32_t emitSecondaryAttacks(KbcsActor (*actors)[51],const KbcsActorEnvi
  return kbcs_core_actor_areas_append(&areas,&area);
 }
 
+#include "battle_replay_trace.h"
+
 struct KbcsBattle {
  BattleInspector inspector;
  KbcsBattleRewardRules reward_rules=[]{KbcsBattleRewardRules r{};r.music[0]=-1;r.music[1]=-1;r.start_sound=-1;return r;}();KbcsBattleRewards rewards{};KbcsBattleEnding ending{};bool popup_release=false,ending_clicked=false,map_pressed=false,map_clicked=false;
@@ -175,6 +177,15 @@ struct KbcsBattle {
  int32_t processed_orders=0,rejected_orders=0,used_cheats=0;
  bool orders_set=false,advanced=false;
  int32_t diagnostic[4]{};
+ // 30表示tick×（最大3論理F＋1表示tick）。通常戦闘では領域を確保しない。
+ static constexpr size_t replay_trace_limit=120;
+ std::vector<KbcsBattleReplayCheckpoint> replay_trace;
+ bool replay_trace_on=false;
+ uint64_t replay_assets() const;
+ KbcsBattleReplayCheckpoint replay_checkpoint(const KbcsBattleScreenState&,int32_t kind) const;
+ static void replay_observe(void *,int32_t,const KbcsBattleScreenState*);
+ uint64_t replay_asset_digest=0;
+ bool replay_assets_cached=false;
  explicit KbcsBattle(const KbcsBattleConfig &value):config(value),seed(value.seed){
   for(auto &side:profiles)std::fill_n(side,51,-1);
  }
@@ -958,6 +969,7 @@ extern "C" uint32_t kbcs_core_battle_cheats(KbcsBattle *battle,uint32_t flags){
 extern "C" uint32_t kbcs_core_battle_advance(KbcsBattle *battle,const KbcsBattleScreenInput *input,KbcsBattleScreenState *out,KbcsBattleScreenLayout *view){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
  if(!battle||battle->failed||!input||!out||!view)return 1;
+ battle->replay_trace.clear();
  InspectorScope inspector_scope(battle->inspector);
  battle->sounds.clear();battle->current_frame=battle->config.state.frame;BattleSoundScope sound_scope(battle->sounds,battle->current_frame);BattleRulesScope rules_scope(battle->config.rules,battle->result.mode);auto screen=battle->config.screen;
  auto resolved_input=*input;
@@ -967,7 +979,8 @@ extern "C" uint32_t kbcs_core_battle_advance(KbcsBattle *battle,const KbcsBattle
  try{battle->refill(battle->config.state);}catch(const AttackFailure &error){return error.code;}catch(...){return 3;}
  battle->advanced=true;
  const bool planned=size_t(battle->processed_orders)<battle->deploy_orders.size();
- const auto code=kbcs_core_battle_screen_advance_planned(&screen,&battle->config.state,input,out,view,KbcsBattle::hook,battle,(battle->cheats&KBCS_BATTLE_INSTANT)!=0,planned);
+ const auto code=kbcs_battle_screen_advance_observed(&screen,&battle->config.state,input,out,view,KbcsBattle::hook,battle,
+  (battle->cheats&KBCS_BATTLE_INSTANT)!=0,planned,battle->replay_trace_on?KbcsBattle::replay_observe:nullptr);
  if(code){battle->failed=true;return code;}
  const int wipe=battle->continue_frame>=0?battle->continue_frame:battle->return_frame;
  if(wipe>=0){const auto fade=kbcs_core_battle_screen_fade(screen.viewport_width,wipe,view);if(fade)return fade;}
@@ -1312,6 +1325,7 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
 extern "C" uint32_t kbcs_core_battle_sounds(const KbcsBattle *battle,const KbcsBattleSound **out,int32_t *count){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);if(!battle||!out||!count)return 1;*out=battle->sounds.data();*count=int32_t(battle->sounds.size());return 0;}
 
+#include "actor_replay.inc"
 #include "actor_top.inc"
 
 extern "C" uint32_t kbcs_core_battle_slots(const KbcsBattle *battle,int32_t *count){

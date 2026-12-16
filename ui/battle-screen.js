@@ -1,4 +1,6 @@
 import {mountPlanRecord} from './battle-plan.js';
+import {battleReplayStartUrl,createReplayDriver,mountReplayPanel,saveBattleReplay} from './battle-replay.js';
+import {assertReplayCheckpoint,createBattleReplayRecorder,replayBoot,replayEqual,replayWireValue} from './battle-replay-format.js';
 import {comboAvailable,partialCalculation,battlePrecisionReasons} from './effect-support.js';
 import {battleFont} from './native-font.js';
 import {prepareBattleText} from './native-text.js';
@@ -74,8 +76,21 @@ export async function prepareBattleScreen(database,snapshot,assets,signal,report
   mediaVersion,report,onFailure,dispose:()=>{signal.removeEventListener('abort',dispose);dispose();},...values};
 }
 
-export async function startBattleScreen(root,canvas,scene,snapshot,resources,onReturn,recording,signal,largeAtStart=false){
- const {phone}=resources;
+export async function startBattleScreen(root,canvas,scene,snapshot,resources,onReturn,recording,signal,largeAtStart=false,replay=null){
+ const {phone}=resources,playing=replay?.mode==='play';
+ const replayPanel=mountReplayPanel(root.querySelector('#battle-replay-panel'));
+ let replayRecorder, replayDriver, replayQueue=Promise.resolve(), replayTransportFailure, replayViewWidth, issuedReplayView, leavingReplay=false;
+ function orderedReplayCall(run,visible){
+  if(!replay)return run();
+  const result=replayQueue.then(async()=>{
+   requestController.signal.throwIfAborted();
+   if(replayTransportFailure)throw replayTransportFailure;
+   issuedReplayView=visible;
+   try{return await run();}finally{issuedReplayView=undefined;}
+  });
+  replayQueue=result.catch(error=>{replayTransportFailure??=error;});
+  return result;
+ }
  const {fastMotion}=readBattleSettings();
  let screenWidth=960,camera=scene.layout,cameraVersion=0,drawnVersion=-1,drawnRows=0;
  const backgroundCanvas=root.querySelector('[data-battle-background]'),controls=document.getElementById('battle-controls'),session=createSessionId();
@@ -96,10 +111,10 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  function changeSettings(event){
   if(event.target===fps){
    fps.value=presentation.set(fps.value);
-   try{localStorage.setItem('kbcs:battle-fps',fps.value);}catch{}
-   clearTimeout(presentationTimer);presentationTimer=0;++cameraVersion;return;
+   if(!replay)try{localStorage.setItem('kbcs:battle-fps',fps.value);}catch{}
+   clearTimeout(presentationTimer);presentationTimer=0;++cameraVersion;captureReplayView();return;
   }
-  if(event.target===speed||cheatPanel.contains(event.target))refreshSettings();
+  if(event.target===speed||cheatPanel.contains(event.target)){refreshSettings();captureReplayView();}
  }
  function refreshSettings(){cheats=readBattleCheats(cheatPanel);++settingsVersion;accumulator=0;lastTime=0;}
  controls.addEventListener('change',changeSettings);
@@ -125,6 +140,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  Object.assign(state,{rows:resources.options.rows,saved_rows:resources.options.rows,bgm_level:resources.options.bgmLevel,se_level:resources.options.seLevel});
  let savedOptions=JSON.stringify(resources.options),saveOptions=Promise.resolve();
  function persistOptions(){
+  if(replay)return;
   const body=JSON.stringify({bgmLevel:state.bgm_level,seLevel:state.se_level,rows:state.info_mode?state.saved_rows:state.rows});
   if(body===savedOptions)return;savedOptions=body;
   saveOptions=saveOptions.then(()=>readBattleJson('/api/battle-options',{method:'PUT',headers:{'Content-Type':'application/json'},body,keepalive:true})).catch(error=>{savedOptions='';if(!stopped)message.textContent='設定保存: '+error.message;});
@@ -141,7 +157,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(id!==audioId){if(audio){audio.pause();audio.removeAttribute('src');sounds.setMusic(null);}audio=null;audioStarted=false;audioId=id;}
   if(id>=0&&!audio&&resources.audioUrls.has(id)){audio=new Audio(resources.audioUrls.get(id));audio.loop=resources.atlas.sounds[id]?.loop??true;sounds.setMusic(audio);}
   if(!audio)return;audio.muted=!state.bgm_level;audio.volume=[0,.25,.5,1][state.bgm_level];
-  if(playbackPaused||runtime.result.mode)audio.pause();else if(audio.paused&&!audio.ended&&state.bgm_level){audioStarted=true;audio.play().catch(()=>{});}
+  if(playbackPaused||replayDriver?.paused||replayDriver?.done||runtime.result.mode)audio.pause();else if(audio.paused&&!audio.ended&&state.bgm_level){audioStarted=true;audio.play().catch(()=>{});}
  }
  const sounds=createBattleSounds(resources.audioErrors,resources.atlas.sounds,{preloadedOnly:phone,version:resources.mediaVersion}),tints=new Map();
  const pixel8TextPreview=!phone&&new URLSearchParams(globalThis.location?.search).get('text-preview')==='pixel8';
@@ -153,8 +169,9 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  }
  function resize(){
   const choice=large?'auto':aspect.value;
-  const box=canvas.parentElement.getBoundingClientRect(),width=battleViewportWidth(choice,box.width,box.height);
-  if(phone){
+  const box=canvas.parentElement.getBoundingClientRect(),width=replayViewWidth??battleViewportWidth(choice,box.width,box.height);
+  resources.config.viewport_width=width;
+  if(phone&&!playing){
    const safe=window.top.getComputedStyle(window.top.document.documentElement);
    const [left,right]=phoneHudInsets(width,box,parseFloat(safe.getPropertyValue('--phone-safe-left'))||0,parseFloat(safe.getPropertyValue('--phone-safe-right'))||0);
    if(left!==leftInset||right!==rightInset){leftInset=left;rightInset=right;++cameraVersion;}
@@ -171,8 +188,8 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  }
  function setLargeBattle(enabled){
   large=enabled;document.body.classList.toggle('battle-large',enabled);
-  if(sessionCreated)showLargeHint();
-  resize();canvas.focus({preventScroll:true});
+  if(sessionCreated&&!playing)showLargeHint();
+  resize();canvas.focus({preventScroll:true});captureReplayView();
  }
  function showLargeHint(){
   clearTimeout(largeHintTimer);largeHint.hidden=!large||phone;
@@ -212,6 +229,30 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   });
  }
  let phoneTextures,lastPhoneStats=-Infinity,localBattle;
+ function replayView(){
+  const tab=controls.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('aria-controls');
+  return {paused:playbackPaused,fps:Number(fps.value),tempo:Number(speed.value||0),aspect:aspect.value,
+   large,width:screenWidth,leftInset,rightInset,cheatsOpen:!cheatPanel.hidden,...(tab?{tab}:{})};
+ }
+ function captureReplayView(event){
+  replayRecorder?.watch('view',event,undefined,replayView());
+ }
+ function useReplayView(value){
+  playbackPaused=value.paused;fps.value=presentation.set(value.fps);speed.value=String(value.tempo);
+  aspect.value=value.aspect;large=value.large;leftInset=value.leftInset;rightInset=value.rightInset;
+  document.body.classList.toggle('battle-large',large);
+  replayViewWidth=value.width;cheatPanel.hidden=!value.cheatsOpen;
+  controls.querySelector('[data-debug=cheats]').setAttribute('aria-expanded',String(value.cheatsOpen));
+  if(value.tab)controls.dispatchEvent(new CustomEvent('kbcs:replay-tab',{detail:value.tab}));
+  resize();
+ }
+ function apiReplayFrame(payload){
+  return frames.load(payload,requestController.signal);
+ }
+ function apiReplayInput(payload){
+  return readBattleJson('/api/battle-session/input',{method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(payload),signal:requestController.signal});
+ }
  function phoneStats(){
   const now=performance.now();if(!phone||now-lastPhoneStats<250)return undefined;lastPhoneStats=now;
   return {...timing,...(localBattle||frames).stats(),clock:now,paints,firstPaint,lastPaint,activeMs,activePaints,fpsLimit:Number(fps.value),lag:accumulator,images:stageMediaStats(resources.sceneImages),playbackPaused};
@@ -224,12 +265,17 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   const version=cameraVersion,sentSettings=settingsVersion,sentKeys=keySerial;
   const sceneInput=stageSceneInput(snapshot.stage,{center:camera.center,zoom:camera.zoom,showEnemy:true,showPlayer:true,showEffects:true,session});
   const payload={session,input,cheats,skipCombos,compact:true,fastMotion:fastMotion?undefined:false,visibleOnly:fastMotion&&!phone||undefined,inspection:inspector?.query(performance.now(),stepping||immediate),focusActor:details?.focus(),phoneStats:localBattle?undefined:phoneStats(),scene:{...sceneInput,viewportWidth:screenWidth,safeLeft:leftInset}};
-  const loaded=await (localBattle||frames).load(payload,requestController.signal),{value:next,timing:measured}=loaded;
+  const visible=replay&&replayView();
+  const requested=orderedReplayCall(()=>localBattle?localBattle.load(payload,requestController.signal):apiReplayFrame(payload),visible);
+  if(replayRecorder&&!localBattle)replayRecorder.watch('frame',payload,requested.then(loaded=>loaded.value),visible);
+  return applyBattleFrame(await requested,{stepping,version,sentSettings,sentKeys});
+ }
+ function applyBattleFrame(loaded,{stepping=false,version=cameraVersion,sentSettings=settingsVersion,sentKeys=keySerial}={}){
+  const {value:next,timing:measured}=loaded;
   if(phone&&next.scene&&!next.scene.textures.length)next.scene.textures=phoneTextures;
   Object.assign(timing,measured);timing.coreMs=next.coreMs;
   if(stopped)return;appliedSettings=sentSettings;
-  localBattle?.publish(loaded,phoneStats());
-  accrueClock(performance.now());
+  if(!playing){localBattle?.publish(loaded,phoneStats());accrueClock(performance.now());}
   // 0tickキーの後に届いた同一Fの古い描画応答で、押下状態を巻き戻さない。
   if(sentKeys===keySerial||next.state.ui_frame>state.ui_frame||next.state.frame>state.frame){state=next.state;view=next.layout;}runtime=next.runtime;
   if(runtime.precision?.status==='partial'&&precisionWarning.hidden){
@@ -255,15 +301,15 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(state.request_cannon)message.textContent='にゃんこ砲を発射';
   menu.hidden=!state.paused;
   music();
-  if(state.request_action===301)window.open('https://kbc-rakv0.pages.dev/information/appli/battlecats/help/index.html','_blank','noopener');
-  if(state.request_action===302){if(runtime.result?.mode)returnPending=true;else{stop();onReturn();return;}}
+  if(!playing&&state.request_action===301)window.open('https://kbc-rakv0.pages.dev/information/appli/battlecats/help/index.html','_blank','noopener');
+  if(!playing&&state.request_action===302){if(runtime.result?.mode)returnPending=true;else{void returnBattle();return;}}
   for(const button of controls.querySelectorAll('button:not(#battle-plan-record *)'))button.disabled=false;
   controls.querySelector('[data-debug=toggle]').textContent=playbackPaused||state.paused?'再開':'一時停止';
   controls.querySelector('[data-debug=rows]').textContent=state.rows===2?'2段':'1段';
   controls.querySelector('[data-debug=page]').disabled=state.rows===2||finished;
   for(const key of ['menu','rows'])controls.querySelector('[data-debug='+key+']').disabled=finished;
   for(const button of controls.querySelectorAll('[data-debug=step],[data-debug=ten]'))button.disabled=state.intro<24;
-  if(playbackPaused&&!state.paused){state.pointer_down=0;state.holding=-1;state.hold_frames=0;pointer.phase=0;if(!stepping)accumulator=0;}
+  if(!playing&&playbackPaused&&!state.paused){state.pointer_down=0;state.holding=-1;state.hold_frames=0;pointer.phase=0;if(!stepping)accumulator=0;}
   pendingScene={scene:next.scene,version,actor:runtime.focusedActor,range:runtime.focusedDrawRange,frame:next.state.frame,received:performance.now()};
  }
  function sprite(name,index,x,y,width,height){
@@ -365,6 +411,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  const cameraMotion=createSceneMotion();
  function comboArea(event){const intro=runtime.comboIntro;if(!intro?.combo||intro.layout.age<6||skipCombos)return false;const {x,y}=coordinates(event),[left,top]=intro.layout.skip,[,,w,h]=resources.atlas.atlases.img004_ja.rects[8];return x>=left&&x<=left+w&&y>=top&&y<=top+h;}
  function cameraArea(event){
+  if(playing)return false;
   if(comboArea(event))return false;
   const {x,y}=coordinates(event);
   const inside=rect=>rect?.[2]>0&&x>=rect[0]&&x<=rect[0]+rect[2]&&y>=rect[1]&&y<=rect[1]+rect[3];
@@ -386,22 +433,23 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   point:inputPoint,combo:event=>!state.paused&&comboArea(event),
   skip:()=>{skipCombos=true;++settingsVersion;},
   emit(phase,point){
-   pointer={...point,phase:phase===4?4:0};if(phase===4)return;
+   pointer={...point,phase:phase===4?4:0};if(phase===4){captureReplayView({kind:'move',x:point.x,y:point.y});return;}
    const command={control:11,phase,...point};
    if(runtime.result?.mode&&phase===1){resultPress=sendInput(command);return;}
    if(resultPress){const pressed=resultPress;resultPress=undefined;pressed.then(()=>{if(!stopped&&!error)sendInput(command);});return;}
    sendInput(command);
   }
  });
- function wheel(event){if(runtime.result?.mode||state.paused||state.rows!==1||state.intro<24||!event.deltaY)return;const point=coordinates(event);if(point.y<543||point.x<159+(screenWidth-960)/2||point.x>801+(screenWidth-960)/2)return;event.preventDefault();control=event.deltaY>0?9:8;}
+ function wheel(event){if(playing||runtime.result?.mode||state.paused||state.rows!==1||state.intro<24||!event.deltaY)return;const point=coordinates(event);if(point.y<543||point.x<159+(screenWidth-960)/2||point.x>801+(screenWidth-960)/2)return;event.preventDefault();control=event.deltaY>0?9:8;}
  canvas.addEventListener('wheel',wheel,{passive:false});
- function changeAspect(){try{localStorage.setItem('kbcs:battle-aspect',aspect.value);}catch{}resize();}
+ function changeAspect(){if(!replay)try{localStorage.setItem('kbcs:battle-aspect',aspect.value);}catch{}resize();captureReplayView();}
  aspect.addEventListener('change',changeAspect);
  const observer=new ResizeObserver(resize);
  const enemyPanel=document.getElementById('battle-actor-list'),allyPanel=document.getElementById('battle-actor-detail');
  const display=createBattleDisplay({controls,details:detailsRoot,enemies:enemyPanel,allies:allyPanel,setLarge:setLargeBattle,key,keyup,blur,recording});
  const monitor=phone?null:createBattleMonitor(detailsRoot,()=>({...timing,...frames.stats(),frame:state.frame,paints,firstPaint,lastPaint,activeMs,activePaints,cheats,speed:Number(speed.value),fpsLimit:Number(fps.value),lag:accumulator*(state.speed_mode?state.speed_mode+1:1)+stepQueue,images:stageMediaStats(resources.sceneImages)}));
  function command(event){
+  if(playing)return;
   const button=event.target.closest('[data-debug],[data-battle-control]');if(!button)return;
   const action=button.dataset.debug;
   if(['toggle','step','ten','menu','rows','page'].includes(action))hudPointer.cancel();
@@ -415,13 +463,15 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   else if(action==='large')setLargeBattle(true);
   else if(action==='fullscreen')display.request();
   else if(action==='report'&&monitor){const blob=new Blob([JSON.stringify({gameVersion:snapshot.version,buildId:snapshot.buildId,abi:5,error:failure,textRendering:{...resources.textDiagnostics,notificationRenderer:pixel8TextPreview?'pixel8-canvas-preview':'browser-legacy'},...monitor.snapshot()},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='kbcs-diagnostics.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
-  else if(action==='return'||button.dataset.battleControl==='return'){stop();onReturn();return;}
+  else if(action==='return'||button.dataset.battleControl==='return'){void returnBattle();return;}
   else if(!action)control=Number(button.dataset.battleControl);
+  captureReplayView();
  }
  controls.addEventListener('click',command);
  detailsRoot.addEventListener('click',command);
  root.addEventListener('click',command);
  function remote(event){
+  if(playing)return;
   const value=event.detail;if(value.id&&value.id!==session)return;
   if(value.type==='observe'){localBattle?.observe(value.query);inspectionDirty=true;scheduleUpdate();return;}
   if(value.type==='action'){inspectionDirty=true;lastPhoneStats=-Infinity;}
@@ -440,16 +490,19 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  }
  if(phone)document.addEventListener('kbcs:phone-control',remote);
 function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message);failure={frame:state.frame,message:e.message};message.textContent='戦闘停止: '+e.message;message.title=message.textContent;message.setAttribute('role','alert');const shelf=detailsRoot.closest('details');if(shelf)shelf.open=true;if(audio)audio.pause();for(const button of controls.querySelectorAll('button'))button.disabled=!['report','return'].includes(button.dataset.debug);}}
+ function useBattleInput(next,serial=keySerial){
+  if(stopped||state.battle_mode&&!next.state.battle_mode)return;
+  sounds.update(next.sounds,state.se_level,state.speed_mode+1,playbackPaused,!!runtime.result?.mode);
+  if(serial===keySerial&&next.state.ui_frame>=state.ui_frame&&next.state.frame>=state.frame){
+   state=next.state;view=next.layout;++cameraVersion;inspector?.refresh();persistOptions();menu.hidden=!state.paused;
+  }
+ }
  function sendInput(input){
-  const serial=++keySerial;
-  const payload={session,cheats,...input};
-  const request=localBattle?localBattle.input(payload):readBattleJson('/api/battle-session/input',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:requestController.signal});
-  return request.then(next=>{
-   if(stopped)return;
-   if(state.battle_mode&&!next.state.battle_mode)return;
-   sounds.update(next.sounds,state.se_level,state.speed_mode+1,playbackPaused,!!runtime.result?.mode);
-   if(serial===keySerial&&next.state.ui_frame>=state.ui_frame&&next.state.frame>=state.frame){state=next.state;view=next.layout;++cameraVersion;inspector?.refresh();persistOptions();menu.hidden=!state.paused;}
-  }).catch(fail);
+  if(playing)return Promise.resolve();
+  const serial=++keySerial,payload={session,cheats,...input},visible=replay&&replayView();
+  const request=orderedReplayCall(()=>localBattle?localBattle.input(payload):apiReplayInput(payload),visible);
+  if(replayRecorder&&!localBattle)replayRecorder.watch('input',payload,request,visible);
+  return request.then(next=>useBattleInput(next,serial)).catch(fail);
  }
  function restoreBattleFocus(event){
   if(document.querySelector('dialog:modal')||editableKeyTarget(event.target))return;
@@ -459,6 +512,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  document.addEventListener('click',restoreBattleFocus);
  document.addEventListener('change',restoreBattleFocus);
  function key(event,remoteAction){
+  if(playing)return;
   if(event.isComposing||event.ctrlKey||event.altKey||event.metaKey||editableKeyTarget(event.target,remoteAction?undefined:event.code)||document.querySelector('dialog:modal'))return;
   if(large&&!phone&&event.code==='Escape'){event.preventDefault();event.stopPropagation();if(!event.repeat)display.leave();return;}
   // 2段で切替操作が無効でも、Spaceでフォーカス中の段数ボタンを押さない。
@@ -475,10 +529,10 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   hudPointer.cancel();sendInput({control:input});
  }
  window.addEventListener('keydown',key,true);
- function keyup(event,remoteAction){const action=battleKeyAction(event.code,remoteAction?{[remoteAction]:event.code}:keyBindings,state);if(action?.camera)cameraMotion.key(action.camera,false);}
- function blur(){cameraMotion.clear();gestures();hudPointer.cancel();}
+ function keyup(event,remoteAction){if(playing)return;const action=battleKeyAction(event.code,remoteAction?{[remoteAction]:event.code}:keyBindings,state);if(action?.camera)cameraMotion.key(action.camera,false);}
+ function blur(){if(playing)return;cameraMotion.clear();gestures();hudPointer.cancel();captureReplayView();}
  window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);
- function visibility(){lastTime=lastCameraTime=0;lastActivePaint=undefined;presentation.reset();if(document.hidden){blur();control=2;}}
+ function visibility(){if(playing)return;lastTime=lastCameraTime=0;lastActivePaint=undefined;presentation.reset();if(document.hidden){blur();control=2;}}
  document.addEventListener('visibilitychange',visibility);
  function clockRate(){return state.intro>=24&&!state.paused&&!state.battle_mode?battlePlaybackRate(Number(speed.value),state.speed_mode):1;}
  function accrueClock(now){
@@ -489,7 +543,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   lastTime=now;
  }
  function scheduleUpdate(){
-  if(stopped||error||document.hidden)return;
+  if(playing||leavingReplay||stopped||error||document.hidden)return;
   accrueClock(performance.now());
   if(returnAfterPaint||returnPending||busy||(!phone&&presenting)||pendingScene)return;
   if(Math.floor(accumulator)>0||control||stepQueue||inspectionDirty||drawnVersion!==cameraVersion||appliedSettings!==settingsVersion||playbackPaused&&(cheats&4)&&pointer.phase===2){
@@ -504,7 +558,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  function animate(now){
   if(stopped)return;
   // 暗転を提示した描画機会を1回通してから準備画面へ戻る。
-  if(returnAfterPaint&&!--returnAfterPaint){stop();onReturn();return;}
+  if(returnAfterPaint&&!--returnAfterPaint){void returnBattle();return;}
   if(lastCameraTime&&!document.hidden){
    const moved=cameraMotion.step(cameraView(),(now-lastCameraTime)/1000);if(moved){camera={...camera,...moved};++cameraVersion;}
   }lastCameraTime=now;
@@ -512,13 +566,35 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   if(!error&&!stopped)raf=requestAnimationFrame(animate);
  }
  window.addEventListener('pagehide',stop);
+ async function returnBattle(){
+  if(leavingReplay||stopped)return;
+  leavingReplay=true;
+  if(replayRecorder){
+   try{
+    captureReplayView({kind:'exit'});
+    replayRecorder.markFinished();
+    saveBattleReplay(await replayRecorder.file(),snapshot);
+   }catch(error){
+    replayPanel.notice('終了時にリプレイを保存できません：'+error.message,true);
+    // 直前までの記録を手動保存できるよう、画面は残す。
+    replayRecorder=null;leavingReplay=false;return;
+   }
+  }
+  stop();onReturn();
+ }
+ function closeBattleSession(){
+  if(!sessionCreated)return;
+  sessionCreated=false;
+  fetch('/api/battle-session?'+new URLSearchParams({session}),{method:'DELETE',keepalive:true}).catch(()=>{});
+ }
  function stop(){
   if(stopped)return;stopped=true;
   display.stop();
+  replayPanel.dispose();controls.inert=false;detailsRoot.inert=false;menu.inert=false;
   inspector?.stop();inspector=null;details?.stop();pendingScene=null;
   document.body.classList.remove('battle-large');largeHint.hidden=true;clearTimeout(largeHintTimer);
   detailsRoot.removeEventListener('click',command);results.stop();window.removeEventListener('pagehide',stop);
-  signal?.removeEventListener('abort',stop);planRecord?.dispose();recording?.detach();if(sessionCreated)fetch('/api/battle-session?'+new URLSearchParams({session}),{method:'DELETE',keepalive:true}).catch(()=>{});
+  signal?.removeEventListener('abort',stop);planRecord?.dispose();recording?.detach();closeBattleSession();
   stageStats.stop();notices.remove();message.removeAttribute('title');message.setAttribute('role','status');messageHome.append(message);
   cancelAnimationFrame(raf);clearTimeout(presentationTimer);clearTimeout(updateTimer);requestController.abort();localBattle?.stop();observer.disconnect();
   aspect.removeEventListener('change',changeAspect);controls.removeEventListener('change',changeSettings);painter.dispose();monitor?.stop();controls.removeEventListener('click',command);
@@ -526,23 +602,65 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   root.removeEventListener('click',command);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);cameraMotion.clear();
   document.removeEventListener('visibilitychange',visibility);document.removeEventListener('click',restoreBattleFocus);document.removeEventListener('change',restoreBattleFocus);
   document.removeEventListener('kbcs:phone-control',remote);
+  controls.removeEventListener('click',captureReplayTab);
+  controls.removeEventListener('keydown',captureReplayTab);
+  root.removeAttribute('data-replay-mode');
+ }
+ function captureReplayTab(event){
+  if(event.target.closest('[role="tab"]'))captureReplayView();
+ }
+ if(replay){
+  root.dataset.replayMode=replay.mode;
+  controls.addEventListener('click',captureReplayTab);
+  controls.addEventListener('keydown',captureReplayTab);
  }
  signal?.addEventListener('abort',stop,{once:true});
- try{signal?.throwIfAborted();if(largeAtStart)setLargeBattle(true);else resize();observer.observe(canvas.parentElement);
+ try{
+  signal?.throwIfAborted();
+  if(playing){
+   const boot=replay.file.boot;
+   for(const field of ['rows','saved_rows','bgm_level','se_level'])state[field]=boot.state[field];
+   useReplayView(boot.view);
+   controls.inert=true;detailsRoot.inert=true;menu.inert=true;
+   camera={...camera,center:boot.scene.center,zoom:boot.scene.zoom};
+   // 共有DBから組み直した構成と一致した場合だけ、初回の戦闘APIを呼ぶ。
+   if(!replayEqual({description_lines:Array(10).fill(0),...resources.config},boot.config)||
+      !replayEqual({battle_mode:0,hold_wait:0,...state},boot.state))
+    throw Error('記録時の初期戦闘条件が現在のデータから再構築できません。');
+  }else if(largeAtStart)setLargeBattle(true);else resize();
+  observer.observe(canvas.parentElement);
   const sceneInput={...stageSceneInput(snapshot.stage,{center:camera.center,zoom:camera.zoom,showEnemy:true,showPlayer:true,showEffects:true,session}),viewportWidth:screenWidth};
-  const startOptions={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({snapshot,config:resources.config,state,scene:sceneInput}),signal:requestController.signal};
+  if(playing){
+   const actual=replayBoot({snapshot,config:resources.config,state,scene:sceneInput},replay.file.boot.view).scene;
+   if(!replayEqual(actual,replay.file.boot.scene))throw Error('記録時の背景・城・画面初期値が一致しません。');
+  }
+  const startPayload={snapshot,config:resources.config,state,scene:sceneInput};
+  const initialReplayBoot=replay?.mode==='record'?replayBoot(startPayload,replayView()):null;
+  const startOptions={method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(startPayload),signal:replay?undefined:requestController.signal};
   let started;
   if(phone){
-   const response=await fetch('/api/battle-session?local=1',startOptions);
+   const response=await fetch(battleReplayStartUrl(replay,true),startOptions);
    if(!response.ok)throw Error((await response.json()).error||'スマホの戦闘を準備できません');
    sessionCreated=true;
+   if(stopped){closeBattleSession();requestController.signal.throwIfAborted();}
    if(response.headers.get('Content-Type')==='application/x-kbcs-battle-setup'){
-    localBattle=createPhoneRuntime(session,requestController.signal);
+    localBattle=createPhoneRuntime(session,requestController.signal,replay?{
+     replayMode:replay.mode,onReplayCall:(op,payload,promise)=>replayRecorder?.watch(op,payload,promise,issuedReplayView??replayView()),
+    }:undefined);
     started=await localBattle.start(await response.arrayBuffer());
    }else started=await response.json();
   }else{
-   started=await readBattleJson('/api/battle-session',startOptions);
+   started=await readBattleJson(battleReplayStartUrl(replay,false),startOptions);
    sessionCreated=true;
+   if(stopped){closeBattleSession();requestController.signal.throwIfAborted();}
+  }
+  if(replay&&((replay.identity.surface==='phone-wasm')!==!!localBattle))
+   throw Error('記録・再生に使う戦闘環境が変わりました。');
+  if(playing)assertReplayCheckpoint(started.replayCheckpoint,replay.file.initial);
+  if(replay?.mode==='record'){
+   replayRecorder=createBattleReplayRecorder(replay.identity,initialReplayBoot,started.replayCheckpoint,
+    error=>{if(error)replayPanel.notice(error.message+' それまでの記録は保存できます。',true);});
+   replayPanel.recording(replayRecorder,snapshot);
   }
   phoneTextures=started.textures;
   const hudAtlas=resources.atlas.atlases.img001_ja.image;
@@ -564,14 +682,44 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
    inspector=createBattleInspector(enemyPanel,allyPanel,prepared,resources.database,resources.enemies,requestInspection,id=>details.select(id));
   }
   // 記録取得は要求時のみ。描画ごとの通信やスマホのバイナリ形式は変えない。
-  planRecord=mountPlanRecord(document.getElementById('battle-plan-record'),{
+  if(!playing)planRecord=mountPlanRecord(document.getElementById('battle-plan-record'),{
    snapshot,isPhone:phone,
    getHistory:()=>readBattleJson('/api/battle-session/plan?'+new URLSearchParams({session}),{
     signal:requestController.signal,cache:'no-store',
    }),
   });
   recording?.attach({name:snapshot.map.key+'-'+(snapshot.stage.index+1),size:()=>[screenWidth,640],audio:()=>sounds.recordAudio(),redraw:requestInspection,button:controls.querySelector('[data-recording]')});
-  await update(0);await present();if(large)showLargeHint();raf=requestAnimationFrame(animate);}catch(error){stop();throw error;}
+  if(playing){
+   let loaded;
+   replayDriver=createReplayDriver({
+    file:replay.file,signal:requestController.signal,
+    async record(entry){
+     const payload=replayWireValue(entry.op,entry.value,session,replay.identity);
+     if(entry.op==='input')return localBattle?localBattle.replayInput(payload):apiReplayInput(payload);
+     if(entry.op==='settle')return localBattle.replaySettlement(payload);
+     loaded=await (localBattle?localBattle.replayFrame(payload):apiReplayFrame(payload));
+     return loaded.value;
+    },
+    async render(entry,response){
+     useReplayView(entry.view);
+     if(entry.op==='input'){useBattleInput(response);if(view)paint();}
+     if(entry.op==='frame'){
+      const focus=(entry.value.request??entry.value).focusActor;
+      if(focus!=null&&focus!==details?.focus())details?.select(focus);
+      applyBattleFrame(loaded);await present();
+     }
+    },
+    failed(error){replayPanel.stopped(error.message);audio?.pause();closeBattleSession();localBattle?.stop();},
+    finished:(current,total,check,done)=>{
+     replayPanel.progress(current,total,check,done);if(done)audio?.pause();
+    },
+    onPaused:()=>music(),
+   });
+   replayPanel.playing(replayDriver,()=>{stop();onReturn();});
+   // 先に初期画面を返して暗転を解いてからプレーヤーを開始する。
+   requestAnimationFrame(()=>{void replayDriver.run(started.replayCheckpoint);});
+  }else{await update(0);await present();if(large)showLargeHint();raf=requestAnimationFrame(animate);}
+ }catch(error){stop();throw error;}
  return {stop};
 }
 

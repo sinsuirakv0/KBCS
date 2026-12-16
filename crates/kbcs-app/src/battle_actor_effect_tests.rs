@@ -173,6 +173,7 @@ fn actor_local_session() -> Session {
         data,
         rules: config.rules,
         combo_skipped: true,
+        replay_observation: false,
         saved: None,
         receipt_error: None,
         continue_balance: None,
@@ -205,7 +206,12 @@ fn actor_local_effects_use_reference_anchor_in_live_draw() {
             continue;
         }
         let seed = session.core.production().unwrap().1;
-        for (view, zoom, center) in [(1280, 1., 800.), (1422, 0.75, 900.)] {
+        for (view, zoom, center) in [
+            (1280, 1., 800.),
+            (1422, 0.75, 900.),
+            (1281, 1., 800.7),
+            (1423, 0.75, 900.3),
+        ] {
             let input: crate::scene::Input = serde_json::from_value(json!({
                 "background": 0, "width": 4000, "castleSet": 0,
                 "showEnemy": false, "showPlayer": false, "showEffects": false, "battleRows": 2,
@@ -245,9 +251,12 @@ fn actor_local_effects_use_reference_anchor_in_live_draw() {
                         w[205],
                         mode == MotionDrawMode::VisibleBatched
                     );
-                    let origin = f64::from(w[3] / 10 + offset);
-                    let x = image.layout.viewport_width / 2.
-                        + (origin - image.layout.center) * image.layout.zoom;
+                    // 0070b3f4 / 0070b7b8 / 0070ba40。整数の相対X、左右余白、拡縮の順。
+                    let zoom = image.layout.zoom;
+                    let camera = ((image.layout.center - 480. / zoom) * 10.).round() as i32;
+                    let margin = (view - 960) as f64 / 2.;
+                    let local = (w[3] - camera) / 10 + offset;
+                    let x = (f64::from(local) + margin).trunc() * zoom + margin * (1. - zoom);
                     let y = image.layout.y_origin
                         + (f64::from(w[4] / 10 + w[5] * 4) - image.layout.y_origin
                             + image.layout.y_offset)
@@ -274,4 +283,132 @@ fn actor_local_effects_use_reference_anchor_in_live_draw() {
         differences == [0; 3],
         "一致しない登場/骨/復活の描画: {differences:?}, 初回: {first_difference:?}"
     );
+}
+
+#[test]
+fn replay_checkpoint_is_opt_in_and_serialized_in_json_and_both_wire_frames() {
+    let mut session = actor_local_session();
+    assert!(session.set_replay_observation(false, true).is_err());
+    let request = || {
+        serde_json::from_value::<runtime::KeyInput>(json!({
+            "session": "verify", "control": 1100, "cheats": 0,
+        }))
+        .unwrap()
+    };
+    let ordinary = session.input(request()).unwrap();
+    assert!(ordinary.get("replayCheckpoint").is_none());
+    let mut session = actor_local_session();
+    session.set_replay_observation(true, true).unwrap();
+    let initial = session.replay_checkpoint().unwrap();
+    assert_eq!(
+        (initial.frame, initial.display_tick, initial.version),
+        (0, 0, 1)
+    );
+    assert_eq!(initial.digest.len(), 16);
+    let response = session.input(request()).unwrap();
+    let key = session.replay_checkpoint().unwrap();
+    assert_eq!(
+        response["replayCheckpoint"],
+        serde_json::to_value(&key).unwrap()
+    );
+    assert_eq!(response["state"], ordinary["state"]);
+    assert_eq!(response["layout"], ordinary["layout"]);
+    assert_eq!(
+        (key.frame, key.display_tick, key.seed),
+        (0, 0, initial.seed)
+    );
+    assert_ne!(initial.digest, key.digest);
+
+    let scene = json!({
+        "background": 0, "width": 4000, "castleSet": 0, "session": "verify",
+        "showEnemy": false, "showPlayer": false, "showEffects": false,
+        "viewportWidth": 960,
+    });
+    session.data.top_cuts[0] = vec![
+        render::Cut {
+            x: 0,
+            y: 0,
+            width: 8,
+            height: 8
+        };
+        109
+    ];
+    session.data.key = serde_json::from_value::<crate::scene::Input>(scene.clone())
+        .unwrap()
+        .key();
+    let mut frame_request: Request = serde_json::from_value(json!({
+        "scene": scene, "session": "verify",
+        "input": {"ticks": 5, "control": 0, "phase": 0, "x": 0, "y": 0}
+    }))
+    .unwrap();
+    let time = std::time::Instant::now();
+    let frame = session
+        .frame(&mut frame_request, None, time, |_| Ok(()))
+        .unwrap();
+    let json = serde_json::to_value(&frame).unwrap();
+    assert_eq!(json["replayCheckpoint"]["frame"], 5);
+    assert_eq!(json["replayCheckpoint"]["displayTick"], 5);
+    assert_eq!(json["replayCheckpoint"]["seed"], json["runtime"]["seed"]);
+    assert_eq!(json["replayTrace"].as_array().unwrap().len(), 10);
+    for (magic, compact) in [(b"KBF1", false), (b"KBP1", true)] {
+        let bytes = if compact {
+            crate::battle_wire::encode_compact(
+                &frame,
+                &[],
+                time,
+                crate::battle_wire::FrameCompression::Raw,
+            )
+        } else {
+            crate::battle_wire::encode(&frame, &[], time, crate::battle_wire::FrameCompression::Raw)
+        }
+        .unwrap();
+        assert_eq!(&bytes[..4], magic);
+        let size = u32::from_le_bytes(bytes[4..8].try_into().unwrap()) as usize;
+        let header: Value = serde_json::from_slice(&bytes[32..32 + size]).unwrap();
+        assert_eq!(header["replayCheckpoint"], json["replayCheckpoint"]);
+        assert_eq!(header["replayTrace"], json["replayTrace"]);
+    }
+}
+
+#[test]
+fn actor_camera_rounds_after_the_pose_anchor_across_the_left_edge() {
+    let mut session = actor_local_session();
+    session
+        .core
+        .advance(&battle_screen::Input {
+            ticks: 4,
+            ..Default::default()
+        })
+        .unwrap();
+    let raw = session.core.actors().unwrap().0[1][1].words[3];
+    let seed = session.core.production().unwrap().1;
+    assert!(raw > 0);
+    for view in [960, 961] {
+        for dx in [-247, -7, 0, 7, 247, 517] {
+            let input: crate::scene::Input = serde_json::from_value(json!({
+                "background": 0, "width": 4000, "castleSet": 0, "battleRows": 2,
+                "showEnemy": false, "showPlayer": false, "showEffects": false,
+                "viewportWidth": view, "zoom": 1., "center": f64::from(raw + dx) / 10. + 480.
+            }))
+            .unwrap();
+            for mode in [MotionDrawMode::PerPart, MotionDrawMode::Batched] {
+                let image = session
+                    .draw(&input, 0, None, &mut ActorDrawRanges::default(), mode)
+                    .unwrap();
+                let camera =
+                    ((image.layout.center - 480. / image.layout.zoom) * 10.).round() as i32;
+                let margin = f64::from(view - 960) / 2.;
+                let expected = (f64::from((raw - camera) / 10 + 51) + margin).trunc()
+                    * image.layout.zoom
+                    + margin * (1. - image.layout.zoom);
+                let actor = image.commands.iter().find(|c| c.texture == 40).unwrap();
+                assert!(
+                    (actor.points[0] - expected).abs() < 1e-6,
+                    "raw={raw} camera={camera} view={view} x={} expected={expected}",
+                    actor.points[0]
+                );
+            }
+        }
+    }
+    assert_eq!(session.core.production().unwrap().1, seed);
 }

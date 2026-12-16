@@ -105,6 +105,7 @@ unsafe extern "C" {
         written: *mut i32,
     ) -> u32;
     fn kbcs_core_effect_destroy(handle: *mut c_void);
+    fn kbcs_core_effect_checkpoint(handle: *const c_void, digest: *mut u64) -> u32;
     fn kbcs_core_weather_draw(
         layout: *const Layout,
         particle: *const Particle,
@@ -154,6 +155,14 @@ impl Drop for Runtime {
     }
 }
 impl Runtime {
+    /// 通常の描画では使わず、操作記録と再生時に持続状態だけを照合する。
+    pub fn replay_checkpoint(&self) -> Result<u64, u32> {
+        let mut digest = 0;
+        let code = unsafe { kbcs_core_effect_checkpoint(self.handle.as_ptr(), &mut digest) };
+        if code == 0 { Ok(digest) } else { Err(code) }
+    }
+
+
     pub fn new(
         width: f64,
         classic: i32,
@@ -369,4 +378,37 @@ fn live_effects_follow_the_viewport_without_advancing_or_rerolling() {
     assert_eq!(run.frame_for_view(121, 1422).unwrap()[4].x, 20.);
     assert!(run.frame_for_view(121, -1).is_err());
     assert!(run.frame_for_view(121, 3841).is_err());
+}
+
+#[test]
+fn effect_replay_checkpoint_tracks_frame_viewport_and_rewind() {
+    let make = |classic, seed| Runtime::new(4000., classic, &[], &[], &[], seed).unwrap();
+    for classic in [0, 2, 33, 46, 58] {
+        let mut a = make(classic, 1572);
+        let mut b = make(classic, 1572);
+        let mut other_seed = make(classic, 17);
+        assert_eq!(a.replay_checkpoint(), b.replay_checkpoint());
+        assert_ne!(a.replay_checkpoint(), other_seed.replay_checkpoint());
+        let digests: Vec<_> = [0, 1, 2, 23, 40]
+            .map(|frame| {
+                let before = a.replay_checkpoint().unwrap();
+                a.frame_for_view(frame, 960).unwrap();
+                let after = a.replay_checkpoint().unwrap();
+                assert_ne!(before, after);
+                a.frame_for_view(frame, 960).unwrap();
+                assert_eq!(after, a.replay_checkpoint().unwrap());
+                after
+            })
+            .into();
+        b.frame_for_view(40, 960).unwrap();
+        assert_eq!(a.replay_checkpoint(), b.replay_checkpoint());
+        other_seed.frame_for_view(40, 960).unwrap();
+        assert_ne!(a.replay_checkpoint(), other_seed.replay_checkpoint());
+        b.frame_for_view(40, 1422).unwrap();
+        assert_ne!(a.replay_checkpoint(), b.replay_checkpoint());
+        b.frame_for_view(40, 960).unwrap();
+        assert_eq!(a.replay_checkpoint(), b.replay_checkpoint());
+        a.frame_for_view(23, 960).unwrap();
+        assert_eq!(a.replay_checkpoint().unwrap(), digests[3]);
+    }
 }

@@ -1,5 +1,7 @@
 import {mountPlanSetup} from './battle-plan.js';
-import {loadStageVariant} from './src/shared/game/stages.js';
+import {loadStageMapCatalog,loadStageVariant} from './src/shared/game/stages.js';
+import {battleReplayCapabilities,mountReplaySetup} from './battle-replay.js';
+import {replayEqual,verifyReplayIdentity} from './battle-replay-format.js';
 import {loadEnemyDatabase} from './src/shared/game/enemies.js';
 import {loadUnitDatabase} from './src/shared/game/units.js';
 import {escapeHtml as esc,formatNumber} from './src/shared/game/database-view.js';
@@ -200,16 +202,54 @@ const planSetup=mountPlanSetup(document.getElementById('battle-plan-setup'),{
 function phoneFailure(message){
  return readBattleJson('/api/phone/failure',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(message)}).catch(()=>{});
 }
-async function depart(assigned){
+const canOpenReplay=()=>!!(units&&enemies&&battleArtwork&&!controller&&!battle&&!phoneMirror);
+const replaySetup=mountReplaySetup(document.querySelector('#battle-replay-setup'),{
+ canOpen:canOpenReplay,verify:resolveBattleReplay,start:({file,snapshot})=>depart(snapshot,{mode:'play',identity:file.identity,file}),
+});
+async function resolveBattleReplay(file,signal){
+ const identity=await battleReplayCapabilities(signal);
+ verifyReplayIdentity(file.identity,identity);
+ const input=file.boot.snapshot,stageKey=input.stage;
+ const detail=await loadStageMapCatalog(input.map.key);
+ signal.throwIfAborted();
+ checkStageSnapshot(detail,database);
+ const targetMap=detail.maps.find(item=>item.key===input.map.key);
+ let target=detail.stages.find(item=>item.index===stageKey.index);
+ if(!targetMap||!target||input.crown>targetMap.stars.length)throw Error('記録時のステージ・冠がありません。');
+ const pattern=stageKey.patternSource;
+ if(pattern){
+  if(!target.variants?.some(value=>value.source===pattern))throw Error('記録時の出現パターンがありません。');
+  const variant=await loadStageVariant(targetMap.key,target.index,pattern);
+  target={...target,...variant};
+ }
+ if((target.source??null)!==stageKey.source||(target.patternSource??null)!==pattern)
+  throw Error('記録時のステージデータが一致しません。');
+ const selected=sortieItemSelection(targetMap,input.items,input.speed);
+ if(!replayEqual(selected.items,input.items)||selected.speed!==input.speed||
+     sortieFixedMoney(targetMap,input.fixedMoney)!==input.fixedMoney)
+  throw Error('記録時のアイテム・速度・所持金が使えません。');
+ const formation=battleFormation(units,input.formation);
+ if(!replayEqual(formation,input.formation))throw Error('記録時の編成と現在のデータが一致しません。');
+ const [castle,deployment]=await Promise.all([
+  castleHealth(units,formation),stageDeployment(units,targetMap,target,input.crown,formation),
+ ]);
+ signal.throwIfAborted();
+ const snapshot={...input,schemaVersion:1,map:targetMap,
+  stage:{...target,musicTracks:(target.musicTracks||[]).map(track=>({...track,loop:detail.musicCatalog?.tracks?.[track.id]?.loop!==false}))},
+  formation,castle,deployment,limits:applicableLimits(targetMap,target,input.crown),frame:0};
+ return {snapshot,display:target.name,identity};
+}
+async function depart(assigned,replay){
   if(controller||battle||phoneMirror||(!assigned&&(node('launch').disabled||!moneyInput.reportValidity())))return;
   if(phone&&!assigned)void enterPhoneFullscreen();
   const active=new AbortController();controller=active;ready();
   let entering=false;
   try{
     const checkSelection=assigned?null:watchSelection();
-    const paired=phoneLinked&&(await phoneConnection()).paired;
+    if(!assigned&&replaySetup.recording)replay={mode:'record',identity:await battleReplayCapabilities(active.signal)};
+    const paired=!replay&&phoneLinked&&(await phoneConnection()).paired;
     checkSelection?.();
-    if(assigned&&Object.hasOwn(assigned,'battleOrders'))throw Error('スマホ出撃ではプランを使えません。');
+    if(phone&&assigned&&Object.hasOwn(assigned,'battleOrders'))throw Error('スマホ出撃ではプランを使えません。');
     // PC/スマホで必要な側だけを、編成の再照合と並行して読み込む。
     const [current,modules]=await Promise.all([
       assigned??sortieSnapshot(active.signal,checkSelection),
@@ -231,7 +271,7 @@ async function depart(assigned){
     loadedAssets=phone?{images:new Map()}:await prepareBattleAssets(snapshot.stage,snapshot.formation,scene,report,active.signal);
     const screen=await prepareBattleScreen(units,snapshot,loadedAssets,active.signal,report,enemies,battleArtwork,{phone,onFailure:phone?phoneFailure:undefined});active.signal.throwIfAborted();
     prepared=snapshot;
-    battle=await startBattleScreen(node('initial'),node('canvas'),scene,snapshot,screen,returnToPreparation,recording,active.signal,phone||largeStart.checked);active.signal.throwIfAborted();status('');
+    battle=await startBattleScreen(node('initial'),node('canvas'),scene,snapshot,screen,returnToPreparation,replay?.mode==='play'?undefined:recording,active.signal,phone||largeStart.checked,replay);active.signal.throwIfAborted();status('');
   }catch(error){
     if(entering)returnToPreparation();
     if(phone&&!phonePolling.signal.aborted)void phoneFailure(error.name==='AbortError'?'スマホで出撃を取り消しました':error.message);

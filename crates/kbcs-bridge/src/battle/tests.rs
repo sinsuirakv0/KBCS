@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::Value;
 mod combat_extras;
+mod replay_checkpoints;
 mod rogue_damage;
 mod surge_reflection;
 

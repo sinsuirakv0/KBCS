@@ -1196,6 +1196,7 @@ dependencies = [
  "mach2",
  "serde",
  "serde_json",
+ "sha2",
  "tao",
  "tiny_http",
  "url",

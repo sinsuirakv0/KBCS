@@ -657,7 +657,50 @@ struct Atlases {
     counts: [i32; 2],
     textures: [i32; 2],
 }
+/// 所有戦闘の不一致を探すための値。digestは署名ではない。
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct ReplayCheckpoint {
+    pub digest: u64,
+    pub seed: u32,
+    pub frame: i32,
+    pub display_tick: i32,
+    pub kind: i32,
+}
+
 impl Battle {
+    pub fn replay_trace_mode(&mut self, enabled: bool) -> Result<(), u32> {
+        match unsafe { kbcs_core_battle_replay_trace_mode(self.0.as_ptr(), i32::from(enabled)) } {
+            0 => Ok(()),
+            error => Err(error),
+        }
+    }
+
+    pub fn replay_checkpoint(&self) -> Result<ReplayCheckpoint, u32> {
+        let mut out = ReplayCheckpoint::default();
+        match unsafe { kbcs_core_battle_replay_checkpoint(self.0.as_ptr(), &mut out) } {
+            0 => Ok(out),
+            error => Err(error),
+        }
+    }
+
+    /// 前回のadvance内の論理F/表示tick。次のadvanceまでの借用をRust側でも守る。
+    pub fn replay_trace(&self) -> Result<&[ReplayCheckpoint], u32> {
+        let mut values = std::ptr::null();
+        let mut count = 0;
+        let result = unsafe {
+            kbcs_core_battle_replay_trace(self.0.as_ptr(), &mut values, &mut count)
+        };
+        match (result, count) {
+            (0, 0) => Ok(&[]),
+            (0, 1..=120) if !values.is_null() => {
+                Ok(unsafe { std::slice::from_raw_parts(values, count as usize) })
+            }
+            (0, _) => Err(3),
+            (error, _) => Err(error),
+        }
+    }
+
     pub fn hints(&mut self, ids: &[i32], lines: &[i32], fallback_lines: i32) -> Result<(), u32> {
         if ids.len() != lines.len() || ids.len() > 4096 {
             return Err(1);
@@ -1279,6 +1322,16 @@ impl Drop for Battle {
     }
 }
 unsafe extern "C" {
+    fn kbcs_core_battle_replay_trace_mode(battle: *mut RawBattle, enabled: i32) -> u32;
+    fn kbcs_core_battle_replay_checkpoint(
+        battle: *const RawBattle,
+        out: *mut ReplayCheckpoint,
+    ) -> u32;
+    fn kbcs_core_battle_replay_trace(
+        battle: *const RawBattle,
+        out: *mut *const ReplayCheckpoint,
+        count: *mut i32,
+    ) -> u32;
     fn kbcs_core_battle_set_deploy_orders(
         battle: *mut RawBattle,
         orders: *const DeployOrder,

@@ -3,7 +3,9 @@ import {readBattleJson} from './battle-support.js';
 
 const post=(body,signal)=>({method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal});
 
-export function createPhoneRuntime(session, signal) {
+export function createPhoneRuntime(session, signal, {replayMode=null,onReplayCall}={}) {
+ if(![null,'record','play'].includes(replayMode)||replayMode==='record'&&typeof onReplayCall!=='function')throw Error('スマホの操作記録モードが不正です');
+ signal.throwIfAborted();
  const worker=new Worker('/phone-runtime-worker.js',{type:'module'});
  const requests=new Map(),samples=battleFrameSamples();
  let requestId=0,inFlight=false,stopped=false,queryDirty=false,lastSent=-Infinity,query,settlementMs=0,retryRewardAt=0;
@@ -23,38 +25,86 @@ export function createPhoneRuntime(session, signal) {
   if(stopped){reject(new DOMException('戦闘を終了しました','AbortError'));return;}
   const id=++requestId;requests.set(id,{resolve,reject});worker.postMessage({id,operation,payload},transfer);
  });
+ // Promiseの完了順ではなくWorkerへの投入順で記録する。決済待ちのキー割込みにも対応。
+ const record=(op,payload,result)=>{
+  if(replayMode==='record')onReplayCall(op,payload,result);
+  return result;
+ };
+ const forSession=payload=>({...payload,session,...payload.scene&&{scene:{...payload.scene,session}}});
+ const onlyPlay=()=>{
+  if(replayMode!=='play')throw Error('スマホの操作再生は開始されていません');
+ };
+ const live=()=>{
+  if(replayMode==='play')throw Error('操作再生中にライブ入力はできません');
+ };
  const path=name=>'/api/phone/'+name+'?'+new URLSearchParams({session});
+ function frame(payload,recording){
+  const started=performance.now();
+  let received,decoded;
+  const result=call(1,payload).then(buffer=>{
+   received=performance.now();
+   const value=decodeBattleFrame(buffer);
+   decoded=performance.now();
+   return value;
+  });
+  if(recording)record('frame',payload,result);
+  return result.then(value=>{
+   const apiMs=decoded-started;
+   samples.record(apiMs);
+   return {value,observation:payload.observation,timing:{
+    localWasm:true,apiMs,serverMs:value.serverMs,encodeMs:value.encodeMs,decodeMs:decoded-received,
+    computeMs:value.scene?.computeMs,workerWaitMs:Math.max(0,received-started-value.serverMs),settlementMs,
+   }};
+  });
+ }
  async function settle(request){
   const started=performance.now();
+  let reply;
   for(let attempt=0;attempt<3;++attempt){
    try{
     const deadline=AbortSignal.any([signal,AbortSignal.timeout(3000)]);
-    const result=await readBattleJson(path('settle'),post(request,deadline));
-    await call(3,result);
-    settlementMs=performance.now()-started;
-    if(request.kind==='reward'&&!result.receipt)retryRewardAt=performance.now()+2000;
-    return;
+    reply=await readBattleJson(path('settle'),post(request,deadline));
+    if(replayMode!=='record')await call(3,reply);
+    break;
    }catch(error){if(signal.aborted||attempt===2)throw error;}
   }
+  if(replayMode==='record'){
+   // 決済結果の適用は1回。Workerが拒否した操作を通信の再試行に巻き込まない。
+   const payload={request,reply};
+   await record('settle',payload,call(6,payload));
+  }
+  settlementMs=performance.now()-started;
+  if(request.kind==='reward'&&!reply.receipt)retryRewardAt=performance.now()+2000;
  }
  return {
-  start(buffer){return call(0,buffer,[buffer]);},
-  input(payload){return call(2,payload);},
+  async start(buffer){
+   const result=await call(0,buffer,[buffer]);
+   if((result.replayMode??null)!==replayMode||replayMode&&!result.replayCheckpoint)throw Error('スマホの戦闘エンジンと操作記録の形式が一致しません');
+   return result;
+  },
+  input(payload){live();return record('input',payload,call(2,payload));},
   popupLayouts(payload){return call(4,payload);},
-  observe(value){query={inspection:value?.inspection??query?.inspection,focusActor:value?.focusActor??null};queryDirty=true;},
+  observe(value){
+   if(replayMode==='play')return;
+   query={inspection:value?.inspection??query?.inspection,focusActor:value?.focusActor??null};queryDirty=true;
+  },
+  replayFrame(payload){
+   onlyPlay();
+   return frame({...payload,request:forSession(payload.request)},false).then(loaded=>({...loaded,sample:false}));
+  },
+  replayInput(payload){onlyPlay();return call(2,forSession(payload));},
+  replaySettlement(payload){onlyPlay();return call(6,payload);},
   async load(request){
-   const now=performance.now(),sample=!inFlight&&(queryDirty||now-lastSent>=200);
-   const observation=sample?query:undefined;const started=performance.now();
-   const buffer=await call(1,{request,observation}),received=performance.now(),value=decodeBattleFrame(buffer);
-   const decoded=performance.now(),apiMs=decoded-started;
-   samples.record(apiMs);
-   const settlement=value.runtime.settlement;
-   if(settlement&&(settlement.kind!=='reward'||decoded>=retryRewardAt))await settle(settlement);
-   return {value,sample,observation,timing:{localWasm:true,apiMs,serverMs:value.serverMs,encodeMs:value.encodeMs,decodeMs:decoded-received,
-    computeMs:value.scene?.computeMs,workerWaitMs:Math.max(0,received-started-value.serverMs),settlementMs}};
+   live();
+   const sample=!inFlight&&(queryDirty||performance.now()-lastSent>=200);
+   const loaded=await frame({request,observation:sample?query:undefined},true);
+   const settlement=loaded.value.runtime.settlement;
+   if(settlement&&(settlement.kind!=='reward'||performance.now()>=retryRewardAt))await settle(settlement);
+   loaded.timing.settlementMs=settlementMs;
+   return {...loaded,sample};
   },
   publish({value,sample,observation},stats) {
-   if(!sample||inFlight||stopped)return;
+   if(replayMode==='play'||!sample||inFlight||stopped)return;
    lastSent=performance.now();
    if(query===observation&&query){query={focusActor:query.focusActor};queryDirty=false;}
    const {state,runtime,scene,coreMs}=value;

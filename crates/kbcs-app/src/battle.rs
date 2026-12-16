@@ -238,6 +238,7 @@ pub struct Session {
     pub data: BattleData,
     rules: battle::Rules,
     pub combo_skipped: bool,
+    replay_observation: bool,
     pub saved: Option<Value>,
     pub receipt_error: Option<String>,
     continue_balance: Option<i64>,
@@ -273,6 +274,7 @@ impl Prepared {
             data: self.data,
             rules: self.config.rules,
             combo_skipped: false,
+            replay_observation: false,
             saved: None,
             receipt_error: None,
             continue_balance: None,
@@ -520,6 +522,7 @@ impl Session {
         region: &str,
         start: Start,
         persist_rewards: bool,
+        replay: bool,
     ) -> Result<(Prepared, crate::battle_rewards::Receipt)> {
         let database = Database::open(root, region)?;
         let metadata = database.metadata()?;
@@ -576,7 +579,7 @@ impl Session {
         }
         let map_key = snapshot["map"]["key"].as_str().context("マップIDなし")?;
         let data = if let Some(path) = snapshot["stage"]["patternSource"].as_str() {
-            kbcs_data::stages::variant(
+            kbcs_data::stages::variant_catalog(
                 &database,
                 region,
                 map_key,
@@ -1378,7 +1381,7 @@ impl Session {
             .collect();
         let continue_policy = if stage["noContinue"] == true {
             battle::ContinuePolicy::Forbidden
-        } else if persist_rewards && !matches!(rules.score_type, 1 | 3) {
+        } else if (persist_rewards || replay) && !matches!(rules.score_type, 1 | 3) {
             battle::ContinuePolicy::Offer
         } else {
             battle::ContinuePolicy::Hint
@@ -1528,6 +1531,7 @@ impl Session {
             .scene
             .draw_with_castle_state(input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics)
             .context("戦闘背景の描画")?;
+        let projection = BattleProjection::new(&frame.layout);
         let mut order = Vec::new();
         for side in [1, 0] {
             order.extend(
@@ -1564,7 +1568,8 @@ impl Session {
                 .iter()
                 .find(|v| v.kind == 12 && v.side == side as i32 && v.slot == slot as i32);
             let base_frame = if action == 7 { 0 } else { words[2] };
-            let origin = [f64::from(words[3] / 10), f64::from(words[4] / 10 + words[5] * 4)];
+            let actor_x = projection.world(words[3], 0.);
+            let actor_y = f64::from(words[4] / 10 + words[5] * 4);
             let asset = if let Some(bone) = bone {
                 Some(
                     self.data.effects
@@ -1589,7 +1594,8 @@ impl Session {
                         &frame.layout,
                         WarpPose {
                             frame: words[2],
-                            origin: [words[3] / 10, words[4] / 10 + words[5] * 4],
+                            origin: [projection.screen(words[3], 0.) as i32, words[4] / 10 + words[5] * 4],
+                            world_origin: projection.origin,
                             unit: side == 0,
                         },
                         body_mode,
@@ -1600,12 +1606,19 @@ impl Session {
                         input.frame,
                         side == 1 && (words[195] > 0 || (action == 17 && actors[1][0].words[1] != 0)),
                     );
-                    let mut position = if bone.is_some() {
-                        zombie_effect_origin(&mut metrics, model, clip, base_frame, origin)?
+                    // 0070b73c：本体は設定点Xまで引いた後に整数化する。
+                    // pose_config 済みの部品には、原点側で同じ量を戻す。
+                    let x = if bone.is_some() {
+                        let dx = zombie_effect_offset(&mut metrics, model, clip, base_frame)?;
+                        projection.world(words[3], dx)
                     } else {
-                        origin
+                        let anchor = if projection.shift.fract() != 0. {
+                            f64::from(self.poses.origin_x(&mut metrics, asset, base_frame)?)
+                        } else {
+                            0.
+                        };
+                        projection.world(words[3], f64::from(shake) - anchor) + anchor
                     };
-                    position[0] += f64::from(shake);
                     paint_clip(
                         &mut metrics,
                         &mut self.poses,
@@ -1613,7 +1626,7 @@ impl Session {
                         asset,
                         &frame.layout,
                         if bone.is_none() { base_frame } else { words[2] },
-                        position,
+                        [x, actor_y],
                         bone.is_none(),
                         body_mode,
                     )
@@ -1644,7 +1657,7 @@ impl Session {
                     entry,
                     &frame.layout,
                     words[2],
-                    origin,
+                    [actor_x, actor_y],
                     false,
                     body_mode,
                 )?;
@@ -1660,7 +1673,7 @@ impl Session {
                     &frame.layout,
                     words[2],
                     [
-                        f64::from(words[3] / 10),
+                        actor_x,
                         f64::from(words[4] / 10 + soul_layer(value, &actors[1]) * 4 - 97),
                     ],
                     false,
@@ -1716,11 +1729,17 @@ impl Session {
                 } else {
                     0
                 };
-                let position = [f64::from(value.x + offset), f64::from(value.y)];
-                let position = if value.kind == 13 {
-                    zombie_effect_origin(&mut metrics, model, clip, base_frame, position)?
-                } else {
-                    position
+                let y = f64::from(value.y);
+                let x = match value.kind {
+                    7 => projection.world(words[3], f64::from(value.x - words[3] / 10)),
+                    10 => actor_x,
+                    11 => actor_x + f64::from(offset),
+                    13 => {
+                        let dx = zombie_effect_offset(&mut metrics, model, clip, base_frame)?;
+                        projection.world(words[3], dx)
+                    }
+                    // 波動・烈波などは本体から離れた独自の座標を持つ。
+                    _ => f64::from(value.x),
                 };
                 paint_clip(
                     &mut metrics,
@@ -1729,7 +1748,7 @@ impl Session {
                     asset,
                     &frame.layout,
                     value.frame,
-                    position,
+                    [x, y],
                     false,
                     mode,
                 )?;
@@ -1750,6 +1769,12 @@ impl Session {
                 .effects
                 .get(&(6, 0, value.phase))
                 .context("共通演出モデルなし")?;
+            let x = if matches!(value.phase, 0x2638 | 0x2670) {
+                // 005e2a50：城ガードは敵城枠のカメラ相対位置。
+                projection.world(actors[1][0].words[3], 0.)
+            } else {
+                f64::from(value.x)
+            };
             paint_clip(
                 &mut metrics,
                 &mut self.poses,
@@ -1757,7 +1782,7 @@ impl Session {
                 asset,
                 &frame.layout,
                 value.frame,
-                [f64::from(value.x), f64::from(value.y)],
+                [x, f64::from(value.y)],
                 false,
                 mode,
             )?;
@@ -1779,13 +1804,21 @@ impl Session {
         for value in visuals.iter().filter(|v| v.kind == 5) {
             if let Some(asset) = self.data.cannon_clips.get(&value.phase) {
                 let packets = metrics.measure_pose(|| native(asset.model.pose_scaled(value.frame, value.root)))?;
+                let w = &actors[value.side as usize][0].words;
+                let x = if value.phase == 0 && matches!(w[9], 9 | 12) {
+                    // 005fe9f8：呪い砲の先端だけはビーム終点を整数化してから +150。
+                    let tail = if w[9] == 12 { 150. } else { 0. };
+                    projection.world(w[3], f64::from(value.x - w[3] / 10) - tail) + tail
+                } else {
+                    f64::from(value.x)
+                };
                 paint_packets(
                     &mut metrics,
                     &mut commands,
                     asset,
                     &frame.layout,
                     &packets,
-                    [f64::from(value.x), f64::from(value.y)],
+                    [x, f64::from(value.y)],
                     mode,
                 )?;
             }
@@ -2281,13 +2314,12 @@ fn draw_castle_health(
 }
 
 // JP16.1.0 0070b79c–b7ac / 0070ba2c–ba3c: 骨と復活は本体の設定点Xの半分を引く。
-fn zombie_effect_origin(
+fn zombie_effect_offset(
     metrics: &mut DrawMetrics,
     body: &MotionSet,
     body_clip: Option<i32>,
     frame: i32,
-    origin: [f64; 2],
-) -> Result<[f64; 2]> {
+) -> Result<f64> {
     let offset = metrics.measure_pose(|| {
         if let Some(clip) = body_clip.and_then(|index| body.clips.get(&index)) {
             native(clip.model.native_point(frame, 0))
@@ -2298,7 +2330,32 @@ fn zombie_effect_origin(
             Ok([0; 2])
         }
     })?[0];
-    Ok([origin[0] - f64::from(offset / 2), origin[1]])
+    Ok(-f64::from(offset / 2))
+}
+
+/// JP16.1.0 0070b3f4：座標は1/10単位のままカメラを引き、0方向へ整数除算。
+/// 原点補正と左右余白を加えて再び0方向へ丸め、共通描画側で一度だけ拡縮する。
+struct BattleProjection {
+    camera: f64,
+    shift: f64,
+    origin: f64,
+}
+
+impl BattleProjection {
+    fn new(layout: &render::Layout) -> Self {
+        let left = layout.center - 480. / layout.zoom;
+        let shift = (layout.viewport_width - 960.) / 2.;
+        Self { camera: (left * 10.).round(), shift, origin: left - shift }
+    }
+
+    fn screen(&self, raw_x: i32, offset: f64) -> f64 {
+        let relative = ((f64::from(raw_x) - self.camera) / 10.).trunc();
+        (relative + offset + self.shift).trunc()
+    }
+
+    fn world(&self, raw_x: i32, offset: f64) -> f64 {
+        self.origin + self.screen(raw_x, offset)
+    }
 }
 
 type PoseKey = (usize, i32, bool);
@@ -2308,6 +2365,23 @@ struct PoseCache {
     packets: HashMap<PoseKey, Vec<render::Packet>>,
     order: VecDeque<PoseKey>,
     bytes: usize,
+    origins: HashMap<(usize, i32), i32>,
+}
+
+impl PoseCache {
+    // 奇数幅のみ必要。カメラ移動や同一キャラの大量出撃で姿勢を解き直さない。
+    fn origin_x(&mut self, metrics: &mut DrawMetrics, asset: &Clip, frame: i32) -> Result<i32> {
+        let key = (std::ptr::from_ref(asset) as usize, frame);
+        if let Some(&x) = self.origins.get(&key) {
+            return Ok(x);
+        }
+        let x = metrics.measure_pose(|| native(asset.model.origin_x(frame)))?;
+        if self.origins.len() >= 1024 {
+            self.origins.clear();
+        }
+        self.origins.insert(key, x);
+        Ok(x)
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2354,6 +2428,7 @@ fn paint_clip(
 struct WarpPose {
     frame: i32,
     origin: [i32; 2],
+    world_origin: f64,
     unit: bool,
 }
 
@@ -2363,7 +2438,7 @@ fn paint_warp(
     asset: &Clip,
     warp: &Clip,
     layout: &render::Layout,
-    WarpPose { frame, origin, unit }: WarpPose,
+    WarpPose { frame, origin, world_origin, unit }: WarpPose,
     mode: MotionDrawMode,
 ) -> Result<()> {
     let packets = metrics.measure_pose(|| -> Result<_> {
@@ -2377,7 +2452,7 @@ fn paint_warp(
         native(render::warp_packets(&shape, [base[0], base[1], pivot[0], pivot[1]], origin, &raw)).map(Some)
     })?;
     if let Some(packets) = packets {
-        paint_packets(metrics, commands, asset, layout, &packets, [0., 0.], mode)?;
+        paint_packets(metrics, commands, asset, layout, &packets, [world_origin, 0.], mode)?;
     }
     Ok(())
 }

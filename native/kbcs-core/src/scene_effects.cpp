@@ -1,6 +1,8 @@
 #include "kbcs_core.h"
 #include <algorithm>
+#include <bit>
 #include <cmath>
+#include <initializer_list>
 #include <memory>
 #include <unordered_map>
 #include <vector>
@@ -15,11 +17,42 @@ struct Particle {
   double x(double margin) const {return out.x+(margin-initial_margin)*anchor;}
 };
 struct Classic {int kind,index,variant,color;bool front;double x,y,phase,size,age,speed,angle,velocity,alpha,slope=0,fall_speed=0,amplitude=0,rotation=0;};
+// 本体の共有乱数とは別。描画先の端末やポインタ、構造体のパディングは記録しない。
+struct EffectDigest {
+  uint64_t value=14695981039346656037ULL;
+  void word(uint64_t v){
+    for(int i=0;i<8;++i){value^=v&255;value*=1099511628211ULL;v>>=8;}
+  }
+  void number(double v){word(v==0?0:std::isnan(v)?0x7ff8000000000000ULL:std::bit_cast<uint64_t>(v));}
+  void integers(std::initializer_list<int> vs){for(int v:vs)word(static_cast<uint32_t>(v));}
+  void numbers(std::initializer_list<double> vs){for(double v:vs)number(v);}
+};
 struct Runtime {
   std::vector<KbcsEffectSegment> segments;std::vector<double> values;std::vector<int> assets,lengths;
   std::vector<Particle> particles;std::vector<Classic> weather;
   double width,minimum,margin,top,bottom,weather_top,weather_bottom,span;int classic,frame=0;uint32_t seed,state;
   int viewport=0;
+  uint64_t checkpoint() const {
+    EffectDigest d;
+    d.word(1);
+    d.integers({classic,frame,viewport});
+    d.word(seed);d.word(state);
+    d.numbers({width,minimum,margin,top,bottom,weather_top,weather_bottom,span});
+    d.word(particles.size());
+    for(const auto &p:particles){
+      const auto &o=p.out;
+      d.integers({p.segment,o.asset,o.front,o.kind,o.variant,o.spacing_min,o.spacing_max});
+      for(auto c:o.color)d.word(static_cast<uint32_t>(c));
+      d.numbers({o.x,o.y,o.frame,o.scale,o.sx,o.sy,o.angle,o.alpha,o.spacing,p.wait,p.life,p.angular,p.speed,p.vx,p.vy,p.direction,p.initial_margin,p.anchor,p.edge[0],p.edge[1]});
+      for(int i=0;i<4;++i){d.word(p.bounded[i]);if(p.bounded[i])d.number(p.bounds[i]);}
+    }
+    d.word(weather.size());
+    for(const auto &p:weather){
+      d.integers({p.kind,p.index,p.variant,p.color,p.front});
+      d.numbers({p.x,p.y,p.phase,p.size,p.age,p.speed,p.angle,p.velocity,p.alpha,p.slope,p.fall_speed,p.amplitude,p.rotation});
+    }
+    return d.value;
+  }
   // JP16.1.0 00a4c458 / 005eb6ec。最小ズーム時の左右余白をワールド座標へ戻す。
   // カメラの移動制限は従来の960幅。画面幅の拡張を現在のズームで割らない。
   double horizontal_margin(int view) const {
@@ -143,6 +176,11 @@ extern "C" uint32_t kbcs_core_effect_create(double width,int32_t classic,const K
   }catch(int code){return uint32_t(code);}catch(...){return 3;}
 }
 extern "C" void kbcs_core_effect_destroy(void *handle){delete static_cast<Runtime*>(handle);}
+extern "C" uint32_t kbcs_core_effect_checkpoint(const void *handle,uint64_t *digest){
+  if(!handle||!digest)return 1;
+  *digest=static_cast<const Runtime*>(handle)->checkpoint();
+  return 0;
+}
 extern "C" uint32_t kbcs_core_effect_frame(void *handle,int32_t frame,KbcsEffectParticle *output,int32_t capacity,int32_t *written){
   return kbcs_core_effect_view_frame(handle,frame,0,output,capacity,written);
 }

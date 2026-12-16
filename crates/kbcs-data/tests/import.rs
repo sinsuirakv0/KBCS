@@ -598,6 +598,19 @@ fn import_is_offline_repeatable_region_safe_and_preserves_old_db_on_failure() ->
     assert_eq!(variant["width"], 4500);
     assert_eq!(variant["energy"], 20);
     assert!(kbcs_data::stages::variant(&old, "jp", "L000", 0, "Data/stageRN000_00.csv").is_err());
+    for (map, path, width) in [
+        ("L000", "Data/stageL000_100.csv", 4500),
+        ("D000", "Data/stageRN000_00.csv", 5800),
+    ] {
+        let battle = kbcs_data::stages::variant_catalog(&old, "jp", map, 0, path)?;
+        let flat = kbcs_data::stages::variant(&old, "jp", map, 0, path)?;
+        assert_eq!(battle["maps"][0]["key"], map);
+        assert_eq!(battle["stages"], json!([flat]));
+        assert_eq!(flat["index"], 0);
+        assert_eq!(flat["width"], width);
+        assert_eq!(flat["patternSource"], path);
+        assert!(kbcs_data::stages::variant_catalog(&old, "jp", map, 1, path).is_err());
+    }
     let index = kbcs_data::stages::search_catalog(&old, "jp")?;
     assert!(index["stages"][0].get("spawns").is_none());
     let selected = kbcs_data::stages::catalog_map(&old, "jp", Some("L000"))?;

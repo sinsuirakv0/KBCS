@@ -1,10 +1,32 @@
-#[cfg(target_os = "emscripten")]
 use super::native;
 use super::{ActorDrawRanges, Request, Session};
 use anyhow::{Result, ensure};
 use kbcs_bridge::battle::{Outcome, Rewards};
 use serde_json::{Value, json};
 use std::time::Instant;
+
+/// パケット末尾の照合値。64bit値をJSON数値にせず、固定長の16進文字列で返す。
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayCheckpoint {
+    pub version: u8,
+    pub frame: i32,
+    pub display_tick: i32,
+    pub seed: u32,
+    pub digest: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub scene_digest: Option<String>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReplayTracePoint {
+    kind: &'static str,
+    frame: i32,
+    display_tick: i32,
+    seed: u32,
+    digest: String,
+}
 
 #[derive(serde::Serialize)]
 pub struct BattleFrame<'a> {
@@ -15,6 +37,10 @@ pub struct BattleFrame<'a> {
     pub core_ms: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub runtime: Option<Value>,
+    #[serde(rename = "replayCheckpoint", skip_serializing_if = "Option::is_none")]
+    pub replay_checkpoint: Option<ReplayCheckpoint>,
+    #[serde(rename = "replayTrace", skip_serializing_if = "Option::is_none")]
+    pub replay_trace: Option<Vec<ReplayTracePoint>>,
     #[serde(skip)]
     pub preview: Option<[usize; 2]>,
 }
@@ -138,6 +164,41 @@ pub fn encode_mobile(mut frame: BattleFrame<'_>, started: Instant) -> Result<Vec
     )
 }
 impl Session {
+    /// 通常プレイには観測の計算や転送を追加しない。granularは診断用で既定で無効。
+    pub fn set_replay_observation(&mut self, enabled: bool, granular: bool) -> Result<()> {
+        ensure!(enabled || !granular, "リプレイ観測設定が不正です");
+        native(self.core.replay_trace_mode(enabled && granular))?;
+        self.replay_observation = enabled;
+        self.scene.set_replay_observation(enabled);
+        Ok(())
+    }
+
+    pub fn replay_checkpoint(&self) -> Result<ReplayCheckpoint> {
+        let mut checkpoint = self.replay_core_checkpoint()?;
+        checkpoint.scene_digest = self.scene.replay_checkpoint()?.map(|value| format!("{value:016x}"));
+        Ok(checkpoint)
+    }
+
+    fn replay_core_checkpoint(&self) -> Result<ReplayCheckpoint> {
+        let raw = native(self.core.replay_checkpoint())?;
+        // 画面側の次パケットに影響する状態。アカウント名や時間計測値を含めない。
+        let mut digest = raw.digest;
+        for byte in [u8::from(self.combo_skipped), u8::from(self.ending_camera_applied)]
+            .into_iter()
+            .chain(self.continues_on_camera.to_le_bytes())
+        {
+            digest = (digest ^ u64::from(byte)).wrapping_mul(1099511628211);
+        }
+        Ok(ReplayCheckpoint {
+            version: 1,
+            frame: raw.frame,
+            display_tick: raw.display_tick,
+            seed: raw.seed,
+            digest: format!("{digest:016x}"),
+            scene_digest: None,
+        })
+    }
+
     pub fn input(&mut self, request: KeyInput) -> Result<Value> {
         let session = self;
         ensure!(
@@ -166,7 +227,11 @@ impl Session {
             .core
             .sounds()
             .map_err(|code| anyhow::anyhow!("戦闘音源: {code}"))?;
-        Ok(json!({"state":frame.state,"layout":frame.layout,"sounds":sounds}))
+        let mut reply = json!({"state":frame.state,"layout":frame.layout,"sounds":sounds});
+        if session.replay_observation {
+            reply["replayCheckpoint"] = serde_json::to_value(session.replay_checkpoint()?)?;
+        }
+        Ok(reply)
     }
 
     pub fn frame<'a>(
@@ -262,6 +327,21 @@ impl Session {
             runtime["focusedActor"] = value;
         }
         let show_health = runtime["result"]["mode"] == 0 || runtime["ending"]["phase"] == 0;
+        let mut replay_checkpoint = session.replay_observation
+            .then(|| session.replay_core_checkpoint())
+            .transpose()?;
+        let replay_trace = if session.replay_observation {
+            let trace = native(session.core.replay_trace())?;
+            (!trace.is_empty()).then(|| trace.iter().map(|point| ReplayTracePoint {
+                kind: if point.kind == 1 { "logical" } else { "display" },
+                frame: point.frame,
+                display_tick: point.display_tick,
+                seed: point.seed,
+                digest: format!("{:016x}", point.digest),
+            }).collect())
+        } else {
+            None
+        };
         let frame = session.draw(
             &request.scene,
             combo_frame,
@@ -269,10 +349,15 @@ impl Session {
             &mut ranges,
             request.motion_draw_mode(),
         )?;
+        if let Some(checkpoint) = &mut replay_checkpoint {
+            checkpoint.scene_digest = frame.replay_scene_digest.map(|value| format!("{value:016x}"));
+        }
         Ok(BattleFrame {
             battle,
             scene: Some(frame),
             runtime: Some(runtime),
+            replay_checkpoint,
+            replay_trace,
             core_ms,
             preview: ranges.preview,
         })

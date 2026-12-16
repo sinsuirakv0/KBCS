@@ -633,6 +633,19 @@ pub fn variant(
     index: i64,
     path: &str,
 ) -> Result<Value> {
+    let mut value = variant_catalog(database, region, map, index, path)?;
+    // /api/stage-variant は従来どおり、指定した面だけを返す。
+    Ok(value["stages"][0].take())
+}
+
+/// 戦闘開始用。指定した一面と、同じDBから取得した親マップを対で返す。
+pub fn variant_catalog(
+    database: &Database,
+    region: &str,
+    map: &str,
+    index: i64,
+    path: &str,
+) -> Result<Value> {
     let mut value = catalog_selection(database, region, Some(map), Some(index), false)?;
     let map_id = value["maps"]
         .as_array()
@@ -706,7 +719,7 @@ pub fn variant(
     stage["patternSource"] = json!(path);
     stage["patternName"] = json!(name);
     crate::stage_media::annotate(stage, &series);
-    Ok(stage.clone())
+    Ok(value)
 }
 
 pub fn labyrinth_catalog(database: &Database, region: &str, map: i64) -> Result<Value> {
