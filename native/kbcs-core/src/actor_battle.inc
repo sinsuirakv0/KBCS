@@ -1,4 +1,5 @@
 #include "battle_controls.h"
+#include "battle_camera.h"
 // 006d6d04のボス走査。出現Fの通常行動/攻撃が済んだ後に行動7へ移す。
 extern "C" uint32_t kbcs_core_actor_boss(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t frames,int32_t *sounds,int32_t *shakes){
  if(!actors||!environment||!sounds||!shakes||frames<0)return 1;*sounds=0;*shakes=0;if(environment->unit_modes[1]&1)return 0;
@@ -197,7 +198,13 @@ struct KbcsBattle {
  void sound(int frame,int id){if(id>=0)sounds.push_back({frame,id});}
  void battleSound(int id){if(!result.mode)sound(current_frame,id);}
  int effectLength(int phase,bool plain=false) const {for(const auto &clock:config.effect_clocks)if(clock[0]==phase)return clock[plain?2:1];throw std::out_of_range("effect clock");}
- static KbcsBattleVisual effect(int phase,int x,int y){return {6,0,-1,phase,0,x,y,0,{}};}
+ // JP16.1.0 005f417c..005f4ed4：演出は発生位置を固定し、描画時のカメラを引いてから10で割る。
+ static void placeEffect(KbcsBattleVisual &v,int raw_x,int y,int offset){
+  v.root[0]=raw_x;v.root[1]=offset;v.x=raw_x/10+offset;v.y=y;
+ }
+ static KbcsBattleVisual effect(int phase,int raw_x,int y,int offset=0){
+  KbcsBattleVisual v{6,0,-1,phase,0,0,0,0,{}};placeEffect(v,raw_x,y,offset);return v;
+ }
  template<size_t N> static KbcsBattleVisual *freeEffect(std::array<KbcsBattleVisual,N> &pool){auto it=std::find_if(pool.begin(),pool.end(),[](const auto &v){return !v.phase;});return it==pool.end()?nullptr:&*it;}
  // JP16.1.0 005e294c。攻撃側が書いたnoticeを論理更新の末尾で一度だけ進める。
  // 1=防御の発光、2=保護中（描画なし）、3=解除。単なるボス在場ではSE71を鳴らさない。
@@ -720,7 +727,7 @@ struct KbcsBattle {
    if(words[0]!=1&&words[162]&&config.hit.effects.notifications&&result.mode!=4){
     result.score=int32_t(uint32_t(result.score)+uint32_t(words[232]));words[232]=0;
    }
-   for(int i=0;i<protection.visual_count;++i){const auto &v=protection.visuals[i];auto *free=freeEffect(v[0]?shield_visuals:barrier_visuals);if(free)*free=effect(v[0]?(v[3]?0x2558:0x2520):(v[3]?0x2398:0x2360),v[1]/10,v[2]/10);}
+   for(int i=0;i<protection.visual_count;++i){const auto &v=protection.visuals[i];auto *free=freeEffect(v[0]?shield_visuals:barrier_visuals);if(free)*free=effect(v[0]?(v[3]?0x2558:0x2520):(v[3]?0x2398:0x2360),v[1],v[2]/10);}
 
   }
   confirmReflections();
@@ -746,18 +753,18 @@ struct KbcsBattle {
    const auto hitPoint=[&](){const int dx=n_0044a8d8(context,46),dy=n_0044a8d8(context,slot?31:25);return std::array<int,2>{slot?words[3]-dx*10-437:words[3]+dx*10-937,slot?words[4]+dy*10-1325:words[4]-dy*10-1175};};
    // 006da2b0: 渾身→毒撃→メタルキラーの演出抽選を通常被弾より先に行う。
    // 00a9cbb8/00a9ce0c/00a9d2e4のフラグはword166/173/219。
-   for(const auto &[active,phase]:{std::pair{bool(words[166]),0x35b8},std::pair{bool(words[173]),0x3628},std::pair{bool(words[219]),0x16480}})if(active){const auto point=hitPoint();transient.push_back(effect(phase,point[0]/10+68,point[1]/10+77));}
-   if(critical){const auto point=hitPoint();auto &v=critical_entry?*critical_entry:critical_visuals[0];v.x=point[0]/10+68;v.y=point[1]/10+77;}
+   for(const auto &[active,phase]:{std::pair{bool(words[166]),0x35b8},std::pair{bool(words[173]),0x3628},std::pair{bool(words[219]),0x16480}})if(active){const auto point=hitPoint();transient.push_back(effect(phase,point[0],point[1]/10+77,68));}
+   if(critical){const auto point=hitPoint();auto &v=critical_entry?*critical_entry:critical_visuals[0];placeEffect(v,point[0],point[1]/10+77,68);}
    const auto impact=hitPoint();auto &visual=impactAt(side,slot);visual[0]=12;visual[1]=impact[0];visual[2]=impact[1];visual[3]=slot?words[96]:int(words[96]==1);
    int deployment= -1,cooldown=0;if(!side&&slot){deployment=profile(side,slot).deployment_slot;if(deployment>=0&&deployment<10)cooldown=production.wait[deployment];}
    const int reserved=words[19];
    diagnostic[1]=14;diagnostic[2]=side;diagnostic[3]=slot;KbcsActorHealth health{deployment,cooldown,preserve_castle};KbcsActorHealthResult result{};check(kbcs_core_actor_health(actors,side,slot,&health,&seed,&result));
-   if(result.delay_slot>=0&&result.delay_slot<10){auto &rate=delay_rates[result.delay_slot];rate=int32_t(uint32_t(rate)+uint32_t(result.delay_frames));transient.push_back(effect(0x16560,result.delay_x/10+68,result.delay_y/10+77));}
+   if(result.delay_slot>=0&&result.delay_slot<10){auto &rate=delay_rates[result.delay_slot];rate=int32_t(uint32_t(rate)+uint32_t(result.delay_frames));transient.push_back(effect(0x16560,result.delay_x,result.delay_y/10+77,68));}
    const int previous=result.previous_hp;if(words[8]<1){words[8]=0;if(!side)++kills;}
    diagnostic[1]=15;auto *free=freeEffect(killer_visuals);
    KbcsActorReaction reaction{previous,free!=nullptr};KbcsActorReactionResult output{};check(kbcs_core_actor_react(actors,&config.environment,side,slot,&reaction,&seed,&output));
    inspector.death(side,slot,previous,words[8],reserved,screen.frame);
-   if(output.death_visual&&free)*free=effect(0x2248,output.death_x/10,output.death_y/10-40);
+   if(output.death_visual&&free)*free=effect(0x2248,output.death_x,output.death_y/10-40);
    // 006db1c0..006db340: 敵城HPが閾値を跨いだFで停止し、45論理F後に後半曲へ。
    if(side&&slot==std::max(0,config.environment.castle_slot))check(kbcs_core_battle_music_cross(&reward_rules,previous,words[8],words[7],&music));
   }
@@ -1237,23 +1244,28 @@ extern "C" uint32_t kbcs_core_battle_hud(const KbcsBattle *battle,const KbcsScen
 
 static void appendSecondaryVisuals(std::vector<KbcsBattleVisual> &list,const KbcsActor (*actors)[51],
  const KbcsActorWaves &waves,const KbcsActorWaveSegments &segments,const KbcsActorAreas &areas,
- const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules){
+ const KbcsActorWaveRules &waveRules,const KbcsActorAreaRules &areaRules,bool stage=false){
+  // JP16.1.0 005fac94/005fb2e4/005fbb9c/005fcb38。戦闘ではカメラ座標を引くまで
+  // root[0]で生のXを渡す。図鑑プレビューは従来どおり整数座標・補助値ゼロを保持する。
+  const auto append=[&](int kind,int side,int slot,int phase,int frame,int rawX,int layer){
+   list.push_back({kind,side,slot,phase,frame,rawX/10,460+layer*4,layer,{stage?rawX:0,0}});
+  };
   // 005d3910/005d3f6c/005d57d0。描画時計を戦闘時計から作り、RNGを消費しない。
   for(int i=0;i<200;++i){const auto &wave=waves.records[i];if(wave.state<1||wave.state>2)continue;
    const int side=wave.state-1,layer=actorAt(actors,side,wave.slot).words[5];
    for(const auto &part:segments.records[i])if(part.frame){
     const int offset=wave.side==2?160*5-540:0;
-    list.push_back({wave.mini?1:0,side,wave.slot,0,waveRules.motion_frames[wave.mini!=0]-1-part.frame,(part.x+offset)/10,460+layer*4,layer,{}});
+    append(wave.mini?1:0,side,wave.slot,0,waveRules.motion_frames[wave.mini!=0]-1-part.frame,part.x+offset,layer);
    }
   }
   for(const auto &entry:areas.surges){const auto &value=entry.record;const int start=15,period=value.level*20;int phase=0,frame=value.frame;
    if(frame>=start){frame-=start;phase=frame<period?1:2;if(phase==2)frame-=period;}
-   const int layer=actorAt(actors,value.side,value.slot).words[5];list.push_back({value.mini?3:2,value.side,value.slot,phase,frame,value.x/10,460+layer*4,layer,{}});
+   const int layer=actorAt(actors,value.side,value.slot).words[5];append(value.mini?3:2,value.side,value.slot,phase,frame,value.x,layer);
   }
-  for(const auto &value:areas.reflections){const int layer=actorAt(actors,value.side,value.slot).words[5];list.push_back({9,value.side,value.slot,0x29d8+value.side*0x38,value.frame,value.x/10,460+layer*4,layer,{}});}
+  for(const auto &value:areas.reflections){const int layer=actorAt(actors,value.side,value.slot).words[5];append(9,value.side,value.slot,0x29d8+value.side*0x38,value.frame,value.x,layer);}
   for(const auto &entry:areas.explosions){const auto &value=entry.record;if(value.frame<0)continue;
    const int phase=value.frame<areaRules.explosion_frames[0]?0:1,layer=actorAt(actors,value.side,value.slot).words[5];
-   list.push_back({4,value.side,value.slot,phase,value.frame-phase*areaRules.explosion_frames[0],value.x/10,460+layer*4,layer,{}});
+   append(4,value.side,value.slot,phase,value.frame-phase*areaRules.explosion_frames[0],value.x,layer);
   }
 }
 
@@ -1262,7 +1274,7 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
  if(!battle||!out||!count)return 1;
  try{
   auto &list=battle->visuals;list.clear();
-  appendSecondaryVisuals(list,battle->actors,battle->waves,battle->segments,battle->areas,battle->config.waves,battle->config.areas);
+  appendSecondaryVisuals(list,battle->actors,battle->waves,battle->segments,battle->areas,battle->config.waves,battle->config.areas,true);
   for(int side=0;side<2;++side){const auto &w=actorAt(battle->actors,side,0).words;const int action=w[9],frame=w[10],x=w[3]/10+(side?-27:27),y=w[4]/10-160;
    const auto model=[&](int phase,int at,int px,int py,int sx=1000,int sy=1000){list.push_back({5,side,0,phase,at,px,py,0,{sx,sy}});};
    if(action==4||action==7)model(1,frame,w[3]/10+85,130);
@@ -1317,7 +1329,16 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
    if(n_00a9c81c(context,side,slot))draw(0x2328,w[134],x,y-42);
    const int shield=n_00a9cfb8(context,side,slot);if(shield>0)draw(0x2440+shield*0x38,w[193],x,y-42);
   }
-  if(!(battle->config.environment.unit_modes[1]&1)){const auto &e=battle->config.environment;int anchor[2];battle->check(kbcs_core_boss_effect_anchor(e.castle_x,actorAt(battle->actors,1,0).words[4],e.castle_scale,e.castle_offset,battle->config.castle_y_offset,anchor));for(int slot=0;slot<actorEnd();++slot){const auto &w=actorAt(battle->actors,1,slot).words;if(w[64]&&w[65]<=battle->config.boss_frames)list.push_back({8,0,-1,0x1040,w[65],anchor[0],anchor[1],0,{}});}}
+  if(!(battle->config.environment.unit_modes[1]&1)){
+   const auto &e=battle->config.environment;const auto &castle=actorAt(battle->actors,1,0).words;
+   int anchor[2];battle->check(kbcs_core_boss_effect_anchor(castle[3],castle[4],e.castle_scale,e.castle_offset,battle->config.castle_y_offset,anchor));
+   const int raw_x=battle_boss_raw_x(castle[3],e.castle_scale);
+   for(int slot=0;slot<actorEnd();++slot){
+    const auto &w=actorAt(battle->actors,1,slot).words;
+    if(w[64]&&w[65]<=battle->config.boss_frames)
+     list.push_back({8,0,-1,0x1040,w[65],anchor[0],anchor[1],0,{raw_x,anchor[0]-raw_x/10}});
+   }
+  }
   *out=list.data();*count=int32_t(list.size());return 0;
  }catch(...){return 3;}
 }

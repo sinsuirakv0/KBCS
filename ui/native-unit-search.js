@@ -15,9 +15,9 @@ export const loadUnitSearchIndex=()=>loadSearchIndex('/api/catalog',data=>data.s
 
 function searchForm(unit,form,settings){
   const actual=improve(unit,form,settings).form;
-  if(!settings.includeTalents)return actual;
+  // 数値反映を有効にしていても、検索対象は「本能で追加される属性・特性も検索」で決める。
+  if(!settings.includeTalents)return actual===form?form:{...actual,targets:form.targets,abilities:form.abilities};
   const {targets,abilities}=applyUnitTalents(unit,form,maxTalents(unit),60).form;
-  // 属性・特性の検索条件は、表示する数値への本能反映と分ける。
   return {...actual,targets,abilities};
 }
 

@@ -10,7 +10,7 @@
 
 extern "C" uint32_t kbcs_core_boss_effect_anchor(int32_t x,int32_t y,int32_t scale,int32_t offset_x,int32_t offset_y,int32_t out[2]){
  if(!out)return 1;
- out[0]=(x-scale*1180/100)/10+offset_x*scale/100+64;
+ out[0]=battle_boss_raw_x(x,scale)/10+offset_x*scale/100+64;
  out[1]=y/10-scale*255/100+offset_y*scale/100+224;
  return 0;
 }

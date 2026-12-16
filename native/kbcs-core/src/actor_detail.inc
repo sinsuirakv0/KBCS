@@ -228,6 +228,9 @@ static uint32_t detailDamage(const KbcsBattleProfile *profile,const KbcsActorEnv
    auto &formula=trace->outgoing[i];formula.base=n_00a95a68(ctx,0,slot,i);
    detailStep(&formula,Miss,Set,0,1,0);
   }
+  // JP16.1.0 00a55b28 / 00719134 / 00af8474：登場中の行動10は被弾対象外。
+  // 詳細の一撃は登場後を仮定する。実戦や動作プレビューの登場時計は進めない。
+  if(unit[1]==10)n_00a94274(ctx,0,slot,0);
   if(in.incoming_type==4)n_00a987ac(ctx,1,enemy,in.poison);
   n_00a95ac4(ctx,1,enemy,0,in.incoming_type==4?0:in.incoming);
   KbcsActorSecondaryHit call{};call.hit.side=1;call.hit.slot=enemy;call.hit.target=slot;call.hit.rate=100;

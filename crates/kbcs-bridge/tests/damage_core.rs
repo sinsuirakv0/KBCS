@@ -30,6 +30,8 @@ impl HitCase {
                 w[119] = 313;
                 w[120] = 419;
                 w[126] = -1;
+                // 00a5382c → 00afd0e8: 非負だと対象不一致でも属性軽減が通る。
+                w[214] = -1;
                 w[240] = 42 + slot as i32;
             }
         }
@@ -302,6 +304,131 @@ fn survive_roll_is_inclusive_and_also_consumed_on_nonlethal_or_spent_hits() {
             assert_eq!(
                 c.random.state(),
                 if rate == 0 { 1572 } else { 1_139_246_662 }
+            );
+        }
+    }
+}
+
+// 誘発フラグを確定した後の命中処理を検査する。反射・死亡の範囲選択は発生側の担当。
+const SECONDARY: [(i32, i32, i32); 10] = [
+    (1, 0, 100),
+    (1, 1, 100),
+    (2, 0, 100),
+    (2, 2, 100),
+    (2, 0, 30),
+    (2, 2, 15),
+    (2, 2, 70),
+    (3, 0, 100),
+    (3, 0, 70),
+    (3, 0, 40),
+];
+
+#[test]
+fn ally_secondary_scales_before_trait_then_adds_unscaled_attack_orb() {
+    // 00710fe8: 本能玉の攻撃加算は率や属性で拡大・縮小しない。同じ段の素の攻撃を使う。
+    for (kind, small, rate) in SECONDARY {
+        for (lane, raw) in [43, 7, 16].into_iter().enumerate() {
+            let mut c = HitCase::new(0, 1);
+            c.call.attack_type = kind;
+            c.call.hit.kind = small;
+            c.call.hit.rate = rate;
+            c.call.hit.hit = lane as i32;
+            let u = &mut c.pool.records_mut()[0][1].words;
+            u[48] = 1;
+            c.context.raw_attack = [43, 7, 16];
+            c.context.targeted_orbs[0][0] = 300;
+            let attack = [1000, 313, 419][lane];
+            let scaled = attack * rate / if small == 0 { 100 } else { 500 };
+            let expected = scaled * 1500 / 1000 + 3 * raw;
+            assert_eq!(
+                c.apply(),
+                expected,
+                "type={kind} small={small} rate={rate} lane={lane}"
+            );
+        }
+    }
+}
+
+#[test]
+fn enemy_secondary_stacks_defenses_before_poison_and_nullifies_both() {
+    // 00713fec: 対象軽減、耐性、防御玉、土台、波動・烈波装飾は別々に丸める。
+    // 呪い中のめっぽう強いは無効。毒は属性倍率と波動・烈波装飾を経由しない。
+    for (kind, small, rate) in SECONDARY {
+        if kind == 2 && rate != 100 {
+            continue;
+        }
+        for cursed in [false, true] {
+            for immune in [false, true] {
+                let mut c = HitCase::new(1, 1);
+                c.call.attack_type = kind;
+                c.call.hit.kind = small;
+                c.call.hit.rate = rate;
+                c.call.hit.flags[9] = 1;
+                let e = &mut c.pool.records_mut()[1][1].words;
+                e[11] = 10003;
+                e[172] = 13;
+                let u = &mut c.pool.records_mut()[0][1].words;
+                u[48] = 1;
+                u[150] = if cursed { 30 } else { 0 };
+                u[151] = u[150];
+                u[157] = 37;
+                u[181] = 23;
+                u[245] = 51;
+                u[180] = 37;
+                if immune {
+                    u[[0, 86, 179, 227][kind as usize]] = 1;
+                }
+                c.context.targeted_orbs[1][0] = 12;
+                c.context.base_reductions[0] = 1463;
+                c.context.decoration_reductions = [1265, 421, 1368];
+                let mut expected = 10003 * rate / if small == 0 { 100 } else { 500 };
+                if !cursed {
+                    expected = expected * 1500 / 3000;
+                }
+                let (resistance, deco) = match kind {
+                    1 => (37, 1265),
+                    2 => (23, 421),
+                    _ => (51, 0),
+                };
+                expected = expected * (100 - resistance) / 100 * 88 / 100 * 8537 / 10000
+                    * (10000 - deco)
+                    / 10000;
+                expected += 10001 * 13 / 100 * 63 / 100 * 8632 / 10000;
+                if immune {
+                    expected = 0;
+                }
+                assert_eq!(
+                    c.apply(),
+                    expected,
+                    "type={kind} small={small} rate={rate} curse={cursed} immune={immune}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn secondary_immunity_keeps_both_piercing_requests_but_no_hp_loss() {
+    // 00710fe8 / 00713fec / 00afff08: 両貫通の印は付くが、無効化された本体ダメージは残さない。
+    // 敵の貫通、味方の両防壁は命中入口の合成条件で、実在の編成とは限らない。
+    for side in 0..=1 {
+        for (kind, immune) in [(1, 86), (2, 179), (3, 227)] {
+            let mut c = HitCase::new(side, 1);
+            c.call.attack_type = kind;
+            c.call.hit.flags[7] = 1;
+            c.call.hit.flags[10] = 1;
+            let other = 1 - side as usize;
+            let w = &mut c.pool.records_mut()[other][1].words;
+            w[immune] = 1;
+            w[130] = 900;
+            w[184] = 950;
+            w[190] = 950;
+            assert_eq!(c.apply(), 0);
+            c.pool.protect(other as i32, 1).unwrap();
+            let w = &c.pool.records()[other][1].words;
+            assert_eq!(
+                (w[19], w[112], w[130], w[131], w[190], w[191]),
+                (0, 0, 0, 2, 0, 2)
             );
         }
     }

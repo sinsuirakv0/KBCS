@@ -139,3 +139,37 @@ test('ステージ検索の並び替えは表示単位に応じた値を使う',
   assert.deepEqual(grouped('energy','desc').map(row=>row.map.key),['S010','S002','S020']);
   assert.deepEqual(grouped('difficulty').map(row=>row.map.key),['S010','S002','S020']);
 });
+
+test('数値への本能反映だけでは検索対象の属性・特性・発動率を変えない', async () => {
+  // 第3形態。通常本能で移動速度と発動率が上がり、属性と生き残るが追加される。
+  const talent = (index, effect, value) => ({
+    index, effect, targets: [], values: [[value]], maxLevel: 1, limit: 0,
+  });
+  const unit = {
+    id: 99, maxLevel: 60, plusLevel: 0, aliases: [],
+    forms: [{
+      code: 's', index: 2, name: 'テスト', speed: 12, targets: ['red'],
+      abilities: [{key: 'stop', probability: 60}],
+    }],
+    talents: [
+      talent(0, {kind: 'stat', key: 'speed'}, 10),
+      talent(1, {kind: 'target', key: 'angel'}, 0),
+      talent(2, {kind: 'ability', key: 'survive', fields: ['probability']}, 100),
+      talent(3, {kind: 'ability', key: 'stop', fields: ['probability']}, 40),
+    ],
+  };
+  const state = createUnitSearchState();
+  const db = {units: [unit]};
+  for (const applyTalents of [false, true]) for (const includeTalents of [false, true]) {
+    const find = async extras => (await searchUnitPage(
+      db, {...state, applyTalents, includeTalents, ...extras}, 1, 10, false,
+    )).rows;
+    assert.equal((await find({}))[0].form.speed, applyTalents ? 22 : 12);
+    for (const filters of [
+      {targets: ['angel']}, {abilities: ['survive']},
+      {abilities: ['stop'], guaranteed: true},
+    ]) assert.equal((await find(filters)).length, Number(includeTalents));
+    assert.equal((await find({targets: ['red'], exactTargets: true})).length, Number(!includeTalents));
+    assert.equal((await find({abilities: ['survive'], negateAbilities: true})).length, Number(!includeTalents));
+  }
+});

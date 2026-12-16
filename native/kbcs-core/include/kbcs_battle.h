@@ -89,7 +89,8 @@ typedef struct {
  KbcsActor castle;KbcsCannonRules cannon;
  uint32_t seed;
 } KbcsBattleConfig;
-/* kind: 0..4=二次攻撃、5=砲、6=独立演出、7=状態、8=衝撃波、9=反射待ち、10=死亡時烈波の魂。 */
+/* kind: 0..4=二次攻撃、5=砲、6=独立演出、7=状態、8=衝撃波、9=反射待ち、10=死亡時烈波の魂。
+ * kind=6 の被弾演出のみ root[0]=1/10単位のX、root[1]=除算後の補正X。xは従来の整数値。 */
 typedef struct {int32_t kind,side,slot,phase,frame,x,y,layer,root[2];} KbcsBattleVisual;
 typedef struct {int32_t range,castle_range,hit_count,ranges[3][2],move_per_frame;} KbcsUnitActionGeometry;
 typedef struct {int32_t kind,left,right,hit,pulse,rate;} KbcsUnitActionBand;

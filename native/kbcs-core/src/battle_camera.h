@@ -23,3 +23,8 @@ inline int battle_camera_limit(int rows,int slide){
  if(rows!=2)return 10000;
  return ((20-505)*10000+0x11da50)/(battle_camera_offset(rows,10000,slide)-505+138);
 }
+
+// JP16.1.0 0070c900..0070c944：城の基点とカメラを1/10単位で扱う。
+inline int battle_boss_raw_x(int castle_x,int scale){
+ return castle_x-scale*1180/100;
+}

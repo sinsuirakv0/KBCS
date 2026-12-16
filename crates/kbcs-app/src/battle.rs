@@ -403,6 +403,39 @@ fn cells(raw: &[String]) -> Result<Vec<i32>> {
         })
         .collect()
 }
+
+#[cfg(not(target_os = "emscripten"))]
+fn secondary_sources<'a>(
+    catalog: &'a Value,
+    name: &str,
+    side: i32,
+) -> Result<(&'a Value, &'a [Value])> {
+    let entries = catalog["entries"].as_array().context("効果一覧なし")?;
+    let find = |id: &str| {
+        entries
+            .iter()
+            .find(|entry| entry["id"] == id)
+            .with_context(|| format!("戦闘効果モデルなし: {id}"))
+    };
+    let id = format!("{name}{}", if side == 1 { "_e" } else { "" });
+    let entry = find(&id)?;
+    // JP16.1.0 00a57298 / 005fb2e4 / 005fcb38。烈波・小烈波・爆波は画像とモデルが
+    // 陣営別でも動作は共通。敵小烈波の _e02 を選ぶと終了時の破片のYがずれる。
+    let motion = if side == 1
+        && matches!(
+            name,
+            "skill_volcano" | "skill_smallvolcano" | "skill_explosion"
+        ) {
+        find(name)?
+    } else {
+        entry
+    };
+    let animations = motion["animations"]
+        .as_array()
+        .context("効果モーションなし")?;
+    Ok((entry, animations))
+}
+
 #[cfg(not(target_os = "emscripten"))]
 fn load_model(
     db: &Database,
@@ -1236,22 +1269,11 @@ impl Session {
             (4, "skill_explosion"),
         ] {
             for side in 0..2 {
-                let id = format!("{name}{}", if side == 1 { "_e" } else { "" });
-                let entry = effect_catalog["entries"]
-                    .as_array()
-                    .context("効果一覧なし")?
-                    .iter()
-                    .find(|e| e["id"] == id)
-                    .context("戦闘効果モデルなし")?;
+                let (entry, animations) = secondary_sources(&effect_catalog, name, side)?;
                 let cut = entry["cut"].as_str().context("効果分割なし")?;
                 let model = entry["model"].as_str().context("効果モデルなし")?;
                 let texture = scene.texture(entry["image"].as_str().context("効果画像なし")?);
-                for (phase, animation) in entry["animations"]
-                    .as_array()
-                    .context("効果モーションなし")?
-                    .iter()
-                    .enumerate()
-                {
+                for (phase, animation) in animations.iter().enumerate() {
                     let model = load_model(&database, cut, model, animation["path"].as_str())?;
                     effects.insert((kind, side, phase as i32), Clip { model, texture });
                 }
@@ -1738,7 +1760,10 @@ impl Session {
                         let dx = zombie_effect_offset(&mut metrics, model, clip, base_frame)?;
                         projection.world(words[3], dx)
                     }
-                    // 波動・烈波などは本体から離れた独自の座標を持つ。
+                    // 005fac94：波動は左右余白を足してから丸める。
+                    0 | 1 => projection.world(value.root[0], 0.),
+                    // 005fb2e4 / 005fcb38 / 005fbb9c：烈波・爆波・反射待ちは余白も先に整数化。
+                    2..=4 | 9 => projection.effect_world(value.root[0], 0),
                     _ => f64::from(value.x),
                 };
                 paint_clip(
@@ -1773,7 +1798,8 @@ impl Session {
                 // 005e2a50：城ガードは敵城枠のカメラ相対位置。
                 projection.world(actors[1][0].words[3], 0.)
             } else {
-                f64::from(value.x)
+                // JP16.1.0 005f417c..005f4ed4：カメラ相対の整数座標に独立演出の補正を足す。
+                projection.effect_world(value.root[0], value.root[1])
             };
             paint_clip(
                 &mut metrics,
@@ -1836,7 +1862,8 @@ impl Session {
                 asset,
                 &frame.layout,
                 value.frame,
-                [f64::from(value.x), f64::from(value.y)],
+                // JP16.1.0 0070c8dc..0070cad0：カメラを引いて整数除算し、城補正と余白を加算後に再丸め。
+                [projection.world(value.root[0], f64::from(value.root[1])), f64::from(value.y)],
                 false,
                 mode,
             )?;
@@ -2355,6 +2382,13 @@ impl BattleProjection {
 
     fn world(&self, raw_x: i32, offset: f64) -> f64 {
         self.origin + self.screen(raw_x, offset)
+    }
+
+    // JP16.1.0 005fb2e4 / 005fbb9c / 005fcb38：一部の演出は左右余白も独立して整数除算。
+    // 奇数幅・負の相対座標では、本体や波動のように加算後に丸めると1px異なる。
+    fn effect_world(&self, raw_x: i32, offset: i32) -> f64 {
+        let relative = ((f64::from(raw_x) - self.camera) / 10.).trunc();
+        self.origin + relative + self.shift.trunc() + f64::from(offset)
     }
 }
 

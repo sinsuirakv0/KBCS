@@ -1814,6 +1814,179 @@ fn battle_uses_side_specific_same_frame_hit_selection() {
 }
 
 #[test]
+fn unit_detail_uses_post_entry_defense_without_removing_live_entry_immunity() {
+    let mut cfg = config();
+    cfg.hit.effects.scenario_level = 1;
+    cfg.hit.effects.target_count = 1;
+    let conditions = detail::Conditions {
+        produced: 0,
+        production_kind: -1,
+        production_period: 1,
+        kill_threshold: 15,
+    };
+    // JP16.1.0 00a55b28: 共通の登場演出（列66）と個別演出（列68）は別条件。
+    for (common, individual) in [(-1, 0), (0, 0), (-1, 1), (0, 1)] {
+        let mut raw = [0; 119];
+        for (i, value) in [
+            (0, 1250),
+            (1, 3),
+            (
+                2,
+                if individual == 1 && common == -1 {
+                    0
+                } else {
+                    8
+                },
+            ),
+            (3, 660),
+            (5, 220),
+            (13, 70),
+            (20, 1),
+            (29, 1),
+            (46, 1),
+            (55, -1),
+            (57, -1),
+            (63, 1),
+            (66, common),
+            (68, individual),
+            (110, -1),
+        ] {
+            raw[i] = value;
+        }
+        let mut p = profile(&raw, 0, 2);
+        p.motion.soul_frames = 3;
+        p.motion.encoded[7] = 5;
+        let mut actors = actor::Pool::default();
+        let mut random = crate::random::Random::new(1572).unwrap();
+        let slot = actors
+            .initialize(
+                &p.definition,
+                &mut cfg.environment.clone(),
+                &p.spawn,
+                &mut random,
+            )
+            .unwrap();
+        let intro = if individual != 0 {
+            5
+        } else if common >= 0 {
+            3
+        } else {
+            0
+        };
+        // 実戦は登場中だけ被弾を拒否し、通常行動に移った後は同じ攻撃を受ける。
+        let mut enemy = [0; 113];
+        for (i, value) in [
+            (0, 2000),
+            (1, 1),
+            (2, 8),
+            (3, 120),
+            (12, 6),
+            (50, -1),
+            (53, -1),
+            (59, 1),
+        ] {
+            enemy[i] = value;
+        }
+        let attacker = profile(&enemy, 1, 2);
+        let enemy_slot = actors
+            .initialize(
+                &attacker.definition,
+                &mut cfg.environment.clone(),
+                &attacker.spawn,
+                &mut random,
+            )
+            .unwrap();
+        let mut hits = actor::Hits::new().unwrap();
+        for tick in 0..=intro {
+            let entering = tick < intro;
+            let expected_action = if entering { 10 } else { i32::from(raw[2] == 0) };
+            assert_eq!(actors.records()[0][slot as usize].words[1], expected_action);
+            let (applied, _) = hits
+                .apply(
+                    actor::HitState {
+                        actors: actors.records_mut(),
+                        environment: &cfg.environment,
+                        clock: &cfg.clock,
+                        rows: &[],
+                        states: &[],
+                        guard_enabled: false,
+                        notice: &mut [0; 2],
+                        random: &mut random,
+                    },
+                    &cfg.hit,
+                    &actor::SecondaryHit {
+                        hit: actor::DirectHit {
+                            side: 1,
+                            slot: enemy_slot,
+                            target: slot,
+                            hit: 0,
+                            kind: 0,
+                            parameter: 0,
+                            rate: 100,
+                            flags: [0; 12],
+                        },
+                        attack_type: 0,
+                    },
+                )
+                .unwrap();
+            assert_eq!(applied, !entering);
+            assert_eq!(
+                actors.records()[0][slot as usize].words[19],
+                if entering { 0 } else { 120 }
+            );
+            if entering {
+                actors
+                    .transition(&cfg.environment, 0, slot, &p.motion, 0)
+                    .unwrap();
+            }
+        }
+        for (traits, ty, expected) in [
+            (0, 0, 100000),
+            (16, 0, 25000),
+            (16, 1, 0),
+            (16, 2, 25000),
+            (16, 3, 25000),
+            (16, 4, 250),
+        ] {
+            let (out, _) = detail::estimate(
+                &p,
+                &cfg.environment,
+                &conditions,
+                &cfg.hit,
+                [traits, 0],
+                [0, 100],
+                ty,
+            )
+            .unwrap();
+            assert_eq!(
+                out.received, expected,
+                "{common}/{individual}: {traits}/{ty}"
+            );
+            let input = detail::Hit {
+                traits,
+                special: 0,
+                castle: 0,
+                cursed: 0,
+                strengthen: 0,
+                critical: 0,
+                savage: 0,
+                weaken: 100,
+                kills: 0,
+                enemy_hp: 100000,
+                incoming: 100000,
+                incoming_type: ty,
+                incoming_critical: 0,
+                poison: 20,
+            };
+            let (result, _) =
+                detail::explain(&p, &cfg.environment, &conditions, &cfg.hit, &input).unwrap();
+            assert_eq!(result.received, expected);
+            assert_eq!(result.selected[0], 660);
+        }
+    }
+}
+
+#[test]
 fn attribute_estimate_preserves_normal_and_weights_all_proc_states() {
     let mut c = config();
     c.hit.effects.scenario_level = 1;
