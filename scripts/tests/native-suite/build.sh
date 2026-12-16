@@ -2,12 +2,12 @@
 # GUIとCargoキャッシュを経由せず、現行の純粋C ABIと標準Rustだけをビルドする。
 set -eu
 if [ "$#" -ne 1 ]; then
-    printf '%s\n' '使い方: sh native/kbcs-core/tests/native-suite/build.sh <出力ディレクトリ>' >&2
+    printf '%s\n' '使い方: sh scripts/tests/native-suite/build.sh <出力ディレクトリ>' >&2
     exit 2
 fi
 
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
-native=$(CDPATH='' cd -- "$here/../.." && pwd)
+native=$(CDPATH='' cd -- "$here/../../../native/kbcs-core" && pwd)
 mkdir -p -- "$1"
 dest=$(CDPATH='' cd -- "$1" && pwd)
 temp=$(mktemp -d "$dest/.native-test-build-XXXXXX")

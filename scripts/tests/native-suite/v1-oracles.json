@@ -15,9 +15,9 @@
     "binarySha256": "6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea",
     "date": "2026-10-21 / 保存原本の局所検証",
     "paths": [
-      "../native-vectors.json",
-      "../random-vectors.json",
-      "../../docs/native-calculation.md"
+      "../../../native/kbcs-core/tests/native-vectors.json",
+      "../../../native/kbcs-core/tests/random-vectors.json",
+      "../../../native/kbcs-core/docs/native-calculation.md"
     ]
   },
   "newerReference": {
@@ -26,7 +26,7 @@
     "binarySha256": "ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd",
     "date": "2026-12-15 / 実命令列の既存監査",
     "paths": [
-      "../../docs/damage-core-20261215.md"
+      "../../../native/kbcs-core/docs/damage-core-20261215.md"
     ]
   },
   "cases": {
