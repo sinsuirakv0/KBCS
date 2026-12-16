@@ -1,6 +1,8 @@
 use super::*;
 use serde_json::Value;
+mod combat_extras;
 mod rogue_damage;
+mod surge_reflection;
 
 fn fixture() -> Value {
     serde_json::from_str(
@@ -84,6 +86,8 @@ fn config() -> Config {
     c.cannon.encoded = [-1; 4];
     c
 }
+mod death_surge_rng;
+
 fn profile(raw: &[i32], side: i32, id: i32) -> Profile {
     let mut p: Profile = unsafe { std::mem::zeroed() };
     p.definition = actor::Definition::from_raw(raw, side == 0).unwrap();
@@ -112,6 +116,8 @@ fn edit(battle: &mut Battle, side: usize, slot: usize, f: impl FnOnce(&mut [i32;
     );
     unsafe { f(&mut (*actors.cast_mut().add(side * 51 + slot)).words) };
 }
+mod death_boundaries;
+
 fn tick(battle: &mut Battle, ticks: i32) {
     battle
         .advance(&battle_screen::Input {
@@ -325,6 +331,43 @@ fn native_frame_marks_and_enemy_castle_are_connected() {
             .count(),
         1
     );
+}
+
+#[test]
+fn special_castle_health_anchor_uses_visible_camera_and_its_own_layer() {
+    let data = fixture();
+    let raw: Vec<i32> = serde_json::from_value(data["castleEnemy"].clone()).unwrap();
+    let row: [i32; 14] = serde_json::from_value(data["castleRow"].clone()).unwrap();
+    let mut c = config();
+    c.environment.special_castle = 787;
+    c.environment.castle_slot = 1;
+    c.castle_offsets = [3, 4, 5, 6, 7, 8];
+    let mut battle = Battle::new(&c, &[profile(&raw, 1, 787)], &[stage::Row(row)]).unwrap();
+    for unknown in [0, 1] {
+        edit(&mut battle, 1, 1, |w| {
+            w[3] = 3202;
+            w[4] = 4619;
+            w[5] = 3;
+            w[7] = 100_000_000;
+            w[8] = 137;
+            w[111] = unknown;
+        });
+        for (width, camera) in [(960., 9), (1139., 9), (1139., 5009)] {
+            let layout = render::Layout {
+                viewport_width: width,
+                zoom: 1.25,
+                center: 384. + f64::from(camera) / 10.,
+                y_origin: 505.,
+                y_offset: 2.,
+                ..Default::default()
+            };
+            let hud = battle.hud(&layout, [-24, -64]).unwrap();
+            let shift = (width - 960.) / 2.;
+            let left = (f64::from((3202 - camera) / 10 - 24 + 7) + shift).trunc();
+            assert_eq!(hud.anchors[1], [shift + (left - shift) * 1.25, 397.5]);
+            assert_eq!(hud.health[1], [137, 99_999_999, unknown]);
+        }
+    }
 }
 
 #[test]
@@ -557,6 +600,8 @@ fn deployment_checks_the_cooldown_before_the_ready_frame() {
     assert_eq!(battle.production().unwrap().0.produced[0], 2);
 }
 
+mod hud_input;
+
 #[test]
 fn manual_deployment_clears_a_disabled_computers_pending_choice() {
     let mut c = config();
@@ -598,6 +643,82 @@ fn manual_deployment_clears_a_disabled_computers_pending_choice() {
             .iter()
             .any(|actor| actor.words[0] == 3)
     );
+}
+
+// JP16.1.0 005fe9f8：座標・切出し・表示時計の照合。画像本体は不要。
+#[test]
+fn cannon_light_and_curse_fire_into_the_correct_visual_branches() {
+    for (kind, action, end_frame) in [(5, 9, 16), (7, 12, 32)] {
+        let mut c = config();
+        c.castle.words[6] = 7;
+        c.castle.words[17] = kind;
+        c.castle.words[29] = 1;
+        c.cannon.encoded = [30; 4];
+        let mut battle = Battle::new(&c, &[], &[]).unwrap();
+        battle.cheats(16).unwrap();
+        battle.advance(&battle_screen::Input::default()).unwrap();
+        battle
+            .advance(&battle_screen::Input {
+                control: 1101,
+                ticks: 6,
+                ..Default::default()
+            })
+            .unwrap();
+        assert_eq!(battle.actors().unwrap().0[0][0].words[9], action);
+        let layout = render::Layout {
+            viewport_width: 1139.,
+            zoom: 1.,
+            center: 480.,
+            ..Default::default()
+        };
+        battle.camera(&layout).unwrap();
+        let cuts: [render::Cut; 7] = std::array::from_fn(|i| render::Cut {
+            x: i as i32 * 256,
+            y: 0,
+            width: if kind == 5 { 1 } else { 126 },
+            height: if kind == 5 { 8 } else { 36 },
+        });
+        for frame in 0..=end_frame {
+            edit(&mut battle, 0, 0, |w| {
+                w[3] = 11080;
+                w[4] = 4600;
+                w[10] = frame;
+            });
+            let commands = battle.cannon_draw(&layout, &cuts, 10).unwrap();
+            let mut models = battle.visuals().unwrap().iter().filter(|v| v.kind == 5);
+            if kind == 7 && frame < 2 {
+                assert!(commands.is_empty() && models.next().is_none());
+                continue;
+            }
+            let model = models.next().unwrap();
+            assert!(models.next().is_none());
+            assert_eq!((model.phase, model.frame), (0, frame));
+            let distance = 1120 * frame / end_frame;
+            let alpha = match frame {
+                0 | 1 => 64,
+                31 => 170,
+                32 => 85,
+                _ => 255,
+            };
+            assert!(commands.iter().all(|cmd| cmd.opacity == alpha as f64 / 255.));
+            if kind == 5 {
+                assert_eq!((model.x, model.y), (1135, 300));
+                assert_eq!(commands.len(), 2);
+                assert_eq!(commands[0].cut[0], 4 * 256);
+                let impact = if frame % 5 < 3 { 2 } else { 3 };
+                assert_eq!(commands[1].cut[0], impact * 256);
+                assert_eq!(commands[1].points[0], f64::from(1224 - distance - 30));
+            } else {
+                assert_eq!((model.x, model.y), (1285 - distance, 480));
+                let (flash, segments) = commands.split_last().unwrap();
+                assert_eq!((flash.cut[0], flash.blend), (256, 1));
+                assert_eq!(segments[0].cut[0], (3 + frame / 2 % 4) * 256);
+                let length = (distance * distance + 190 * 190).isqrt();
+                assert_eq!(segments.len() as i32, (length + 125) / 126);
+                assert_eq!(segments.iter().map(|s| s.cut[2]).sum::<i32>(), length);
+            }
+        }
+    }
 }
 
 #[test]
@@ -971,6 +1092,28 @@ fn warp_visuals_follow_actor_phase_and_layer() {
 }
 
 #[test]
+fn devil_soul_follows_the_enemy_layer_without_moving_the_body() {
+    let mut battle = Battle::new(&config(), &[], &[]).unwrap();
+    for side in 0..=1 {
+        for layer in [0, 2, 9, 16] {
+            edit(&mut battle, side, 1, |w| {
+                w[0] = 7;
+                w[1] = 21;
+                w[2] = 6;
+                w[3] = 13240;
+                w[4] = 4610;
+                w[5] = 9;
+            });
+            edit(&mut battle, 1, 1, |w| w[5] = layer);
+            let soul = battle.visuals().unwrap().iter()
+                .find(|v| v.kind == 10 && v.side == side as i32).unwrap();
+            assert_eq!((soul.x, soul.y), (1324, 461 + layer * 4 - 97));
+            assert_eq!(battle.actors().unwrap().0[0][1].words[5], 9);
+        }
+    }
+}
+
+#[test]
 fn inspector_tracks_revival_retirement_and_reused_slots_without_rng() {
     let raw: Vec<i32> = serde_json::from_value(fixture()["breakerEnemy"].clone()).unwrap();
     let mut c = config();
@@ -1160,6 +1303,8 @@ fn inspector_keeps_both_damage_sources_and_discards_barrier_absorption() {
             }));
     }
 }
+
+mod slot_effects;
 
 #[test]
 fn production_orb_is_visible_only_for_the_ready_eligible_deployment() {
@@ -1475,6 +1620,37 @@ fn deploy_orders_reject_invalid_or_unsupported_commands_before_registration() {
 }
 
 #[test]
+fn guarded_castle_breaks_once_when_the_last_boss_leaves() {
+    let mut c = config();
+    c.guard_enabled = 1;
+    c.boss_frames = 33;
+    // 時計はguard用の表示素材ではなく、通常バリア解除の長さを使う。
+    c.effect_clocks[0] = [0x2360, 4, 3];
+    let mut enemy = [0; 113];
+    enemy[0] = 1000;
+    enemy[1] = 1;
+    enemy[53] = -1;
+    let mut battle = Battle::new(
+        &c,
+        &[profile(&enemy, 1, 3)],
+        &[stage::Row([3, 1, 0, 10, 10, 100, 0, 0, 1, 100, 0, 100, 0, 0])],
+    )
+    .unwrap();
+    tick(&mut battle, 3);
+    assert_ne!(battle.actors().unwrap().0[1][1].words[64], 0);
+    assert!(battle.visuals().unwrap().iter().all(|v| !matches!(v.phase, 0x2638 | 0x2670)));
+    // ボス印のみを外し、消滅条件の成立後を1F刻みで確認。
+    edit(&mut battle, 1, 1, |w| w[64] = 0);
+    for frame in 1..=5 {
+        tick(&mut battle, 1);
+        let sounds = battle.sounds().unwrap().iter().filter(|s| s.id == 70).count();
+        assert_eq!(sounds, usize::from(frame == 1));
+        let guard = battle.visuals().unwrap().iter().find(|v| v.phase == 0x2670);
+        assert_eq!(guard.map(|v| v.frame), (frame < 4).then_some(frame));
+    }
+}
+
+#[test]
 fn guarded_castle_limits_lethal_damage_before_protection() {
     let simulate = |special: bool,
                     guard: i32,
@@ -1535,6 +1711,15 @@ fn guarded_castle_limits_lethal_damage_before_protection() {
             .unwrap();
         // 通常の出撃・命中・HP反映を通し、生成後の個体値は書き換えない。
         tick(&mut battle, 5);
+        if guard == 1 && boss == Some((1, 1)) && threshold == 100 {
+            // 攻撃を防いだ論理フレームに1回だけSE71。再描画しても進めない。
+            assert_eq!(battle.sounds().unwrap().iter().filter(|s| s.id == 71).count(), 1);
+            let x = battle.actors().unwrap().0[1][0].words[3] / 10;
+            for _ in 0..2 {
+                let guard = battle.visuals().unwrap().iter().find(|v| v.phase == 0x2638).unwrap();
+                assert_eq!((guard.kind, guard.frame, guard.x, guard.y), (6, 1, x, 400));
+            }
+        }
         let (actors, _) = battle.actors().unwrap();
         let unit = &actors[0][1].words;
         assert_eq!((unit[1], unit[2], unit[21]), (2, 1, 1));
@@ -1689,5 +1874,80 @@ fn attribute_estimate_preserves_normal_and_weights_all_proc_states() {
                 );
             }
         }
+    }
+}
+
+// JP16.1.0 0070b24c/0070bef8: 味方は右、敵は左。非表示の枠も間隔に含む。
+#[test]
+fn status_icons_follow_side_and_preserve_queue_position() {
+    let mut battle = interference_battle(1572, 25, false);
+    let seed = battle.production().unwrap().1;
+    for (side, phase, positions) in [
+        (0, 0x1528, [600, 660, 720, 780, 840]),
+        (1, 0x1b48, [600, 540, 480, 420, 360]),
+    ] {
+        for (word, x) in [81, 82, 83, 152, 170].into_iter().zip(positions) {
+            for hp in [714_001, 714_000, 713_999] {
+                edit(&mut battle, side, 1, |w| {
+                    w[0] = if side == 0 { 2 } else { 664 };
+                    w[1] = 0;
+                    w[3] = 6000;
+                    w[4] = 3200;
+                    w[5] = 2;
+                    w[7] = 2_100_000;
+                    w[8] = hp;
+                    w[71] = 34;
+                    w[80] = 9;
+                    for i in [81, 82, 83, 152, 170] {
+                        w[i] = if i == word { 2 } else { 0 };
+                    }
+                });
+                let actual: Vec<_> = battle
+                    .visuals()
+                    .unwrap()
+                    .iter()
+                    .filter(|v| {
+                        v.kind == 7 && v.side == side as i32 && v.slot == 1 && v.phase == phase
+                    })
+                    .map(|v| (v.x, v.y, v.frame))
+                    .collect();
+                let expected = (hp <= 714_000).then_some((x, 328, 9));
+                assert_eq!(
+                    actual,
+                    expected.into_iter().collect::<Vec<_>>(),
+                    "{side} {word} {hp}"
+                );
+            }
+        }
+    }
+    assert_eq!(battle.production().unwrap().1, seed);
+}
+
+#[test]
+fn status_icons_survive_in_fifth_slot_without_interference_boost() {
+    let mut battle = interference_battle(1572, 25, false);
+    edit(&mut battle, 0, 1, |w| {
+        w[1] = 0;
+        w[3] = 12660;
+        w[77] = 1;
+        w[78] = 12;
+        // 回避が終了しても枠は詰めない。5枠目に生き残る。
+        w[81] = 5;
+        w[82] = 1;
+        w[83] = 2;
+        w[152] = 4;
+        w[170] = 3;
+    });
+    for action in [0, 4, 14, 15, 18, 19, 20, 21] {
+        edit(&mut battle, 0, 1, |w| w[1] = action);
+        let actual: Vec<_> = battle
+            .visuals()
+            .unwrap()
+            .iter()
+            .filter(|v| v.kind == 7 && v.side == 0 && v.slot == 1 && v.phase == 0x17c8)
+            .map(|v| (v.x, v.frame))
+            .collect();
+        let expected = (action == 0).then_some((1506, 12));
+        assert_eq!(actual, expected.into_iter().collect::<Vec<_>>(), "{action}");
     }
 }

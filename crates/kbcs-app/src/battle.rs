@@ -49,12 +49,29 @@ pub struct Start {
 }
 
 #[cfg(not(target_os = "emscripten"))]
-fn set_sortie_speed(
+fn set_sortie_items(
+    native_kind: i32,
+    worker_combo: i32,
     snapshot: &Value,
     screen: &mut battle_screen::Config,
     state: &mut battle_screen::State,
 ) {
-    // ボタンは常設し、持ち込みの有無で開始倍率と切替上限を決める。
+    // JP16.1.0 005e6ec4 / 005e6f48。受信したmapではなくDBの種別を使う。
+    if native_kind == -6 {
+        screen.items = 0;
+        screen.speed = 2; // ABIの切替上限。速度ボタンがなく、実際は等速。
+        state.items_on = 0;
+        state.speed_mode = 0;
+        state.worker = worker_combo.clamp(0, 7);
+        state.description_item = -1;
+        state.description_wait = 0;
+        if (200..=205).contains(&state.pending_control) {
+            state.pending_control = -1;
+            state.guard = 0;
+        }
+        return;
+    }
+    // 通常面では速度ボタンは常設し、持ち込みの有無で開始倍率と切替上限を決める。
     let equipped = snapshot["items"]["speedup"].as_bool() == Some(true);
     screen.items |= 1;
     screen.speed = if equipped && snapshot["speed"] == 3 {
@@ -132,6 +149,21 @@ pub struct MotionSet {
     pub name: String,
     pub character: Value,
 }
+fn actor_clip(action: i32) -> Option<i32> {
+    match action {
+        0 | 7 => Some(0),
+        1 | 16 | 18 | 20 => Some(1),
+        2 => Some(2),
+        3 | 5 | 6 | 17 => Some(3),
+        10 => Some(7),
+        11 => Some(4),
+        12 => Some(5),
+        13 => Some(6),
+        4 => Some(8),
+        _ => None,
+    }
+}
+
 #[derive(Serialize, Deserialize)]
 pub struct Prepared {
     pub scene: crate::scene::Scene,
@@ -656,6 +688,18 @@ impl Session {
             clock.encoded[i] = clock_length(address, 0)?;
             clock.plain[i] = clock_length(address, 1)?;
         }
+        let native_kind = integer(&map["nativeKind"])?;
+        if native_kind == -6 && snapshot.get("battleOrders").is_some() {
+            ensure!(
+                !snapshot["items"]
+                    .as_object()
+                    .is_some_and(|items| items.values().any(|v| v == true)),
+                "チャレンジバトルではアイテムを使えません。アイテムなしの戦闘JSONを指定してください"
+            );
+        }
+        let mut screen = start.config;
+        let mut state = start.state;
+        set_sortie_items(native_kind, global[4], snapshot, &mut screen, &mut state);
         let mut scene = crate::scene::Scene::new(&database, &start.scene)?;
         let mut sniper_cuts = [Vec::new(), Vec::new()];
         let mut sniper_textures = [-1; 2];
@@ -664,7 +708,7 @@ impl Session {
                 (0, "Image/img043.png", "ImageData/img043.imgcut"),
                 (1, "Number/000_a.png", "ImageData/000_a.imgcut"),
             ] {
-                if i == 0 && start.config.items & (1 << 5) == 0 {
+                if i == 0 && screen.items & (1 << 5) == 0 {
                     continue;
                 }
                 sniper_textures[i] = scene.texture(image);
@@ -695,7 +739,6 @@ impl Session {
                 .and_then(|rules| rules.iter().find(|r| r["id"] == id))
                 .map(|r| &r["parameters"])
         };
-        let native_kind = integer(&map["nativeKind"])?;
         let mut rules = battle::Rules {
             native_kind,
             score_type: if matches!(native_kind, 3 | 4) {
@@ -1024,7 +1067,7 @@ impl Session {
                 motion,
                 deployment_slot: if slot < 10 { slot as i32 } else { -1 },
                 cost: if slot < 10 {
-                    start.config.costs[slot] * 100
+                    screen.costs[slot] * 100
                 } else {
                     0
                 },
@@ -1107,9 +1150,6 @@ impl Session {
             models.push(model);
         }
         apply_speed_rule(&mut profiles, rule(10), &mut precision)?;
-        let mut screen = start.config;
-        let mut state = start.state;
-        set_sortie_speed(snapshot, &mut screen, &mut state);
         let config = battle::Config {
             environment,
             screen,
@@ -1249,6 +1289,11 @@ impl Session {
         };
         for (offset, clock) in constants["clocks"].as_object().context("演出時計なし")? {
             add_clock(offset, clock["path"].as_str().context("演出ファイルなし")?)?;
+        }
+        if config.guard_enabled != 0 {
+            // 防御の時計は既存の0x2328/0x2360。描画だけは城専用モデルを使う。
+            add_clock("0x2638", "ImageData/skill_guard_e.maanim")?;
+            add_clock("0x2670", "ImageData/skill_guard_e_breaker.maanim")?;
         }
         if !interference.is_empty() {
             // JP16.1.0 009e0500。生成個体の時計を使うため旧46件の固定ABIに追加しない。
@@ -1481,7 +1526,7 @@ impl Session {
         let references = native(self.core.active_actors())?;
         let mut frame = self
             .scene
-            .draw_with_castle_state(input, actors[0][0].words[1], &mut metrics)
+            .draw_with_castle_state(input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics)
             .context("戦闘背景の描画")?;
         let mut order = Vec::new();
         for side in [1, 0] {
@@ -1491,16 +1536,7 @@ impl Session {
                     .filter(|value| value.side == side && value.slot > 0),
             );
         }
-        // 原本の選択ソートを維持し、同じレイヤーの順序を変えない。
-        for i in 0..order.len() {
-            let mut first = i;
-            for j in i + 1..order.len() {
-                if order[j].actor.words[5] < order[first].actor.words[5] {
-                    first = j;
-                }
-            }
-            order.swap(i, first);
-        }
+        sort_actor_layers(&mut order);
         let mut commands = Vec::new();
         commands.extend(native(self.core.cannon_range_draw(
             &frame.layout,
@@ -1523,21 +1559,12 @@ impl Session {
                 .get(value.profile as usize)
                 .context("個体モデルなし")?;
             let action = words[1];
-            let clip = match action {
-                0 | 7 => Some(0),
-                1 | 16 | 18 | 20 => Some(1),
-                2 => Some(2),
-                3 | 5 | 6 | 17 => Some(3),
-                10 => Some(7),
-                11 => Some(4),
-                12 => Some(5),
-                13 => Some(6),
-                4 => Some(8),
-                _ => None,
-            };
+            let clip = actor_clip(action);
             let bone = visuals
                 .iter()
                 .find(|v| v.kind == 12 && v.side == side as i32 && v.slot == slot as i32);
+            let base_frame = if action == 7 { 0 } else { words[2] };
+            let origin = [f64::from(words[3] / 10), f64::from(words[4] / 10 + words[5] * 4)];
             let asset = if let Some(bone) = bone {
                 Some(
                     self.data.effects
@@ -1568,18 +1595,25 @@ impl Session {
                         body_mode,
                     )?;
                 } else {
+                    // 0070b420: 城型の敵は個体時計。行動17では城本体の破壊状態も見る。
+                    let shake = crate::scene::castle_shift(
+                        input.frame,
+                        side == 1 && (words[195] > 0 || (action == 17 && actors[1][0].words[1] != 0)),
+                    );
+                    let mut position = if bone.is_some() {
+                        zombie_effect_origin(&mut metrics, model, clip, base_frame, origin)?
+                    } else {
+                        origin
+                    };
+                    position[0] += f64::from(shake);
                     paint_clip(
                         &mut metrics,
                         &mut self.poses,
                         &mut commands,
                         asset,
                         &frame.layout,
-                        if action == 7 && bone.is_none() {
-                            0
-                        } else {
-                            words[2]
-                        },
-                        [f64::from(words[3] / 10), f64::from(words[4] / 10 + words[5] * 4)],
+                        if bone.is_none() { base_frame } else { words[2] },
+                        position,
                         bone.is_none(),
                         body_mode,
                     )
@@ -1602,12 +1636,7 @@ impl Session {
             if action == 10
                 && let Some(entry) = model.clips.get(&10)
             {
-                let point = model
-                    .clips
-                    .get(&7)
-                    .map(|clip| metrics.measure_pose(|| native(clip.model.native_point(words[2], 0))))
-                    .transpose()?
-                    .unwrap_or([0; 2]);
+                // JP16.1.0 0070b9bc–c4: 本体の設定点Xを引いて戻す。共通の登場演出には足さない。
                 paint_clip(
                     &mut metrics,
                     &mut self.poses,
@@ -1615,7 +1644,7 @@ impl Session {
                     entry,
                     &frame.layout,
                     words[2],
-                    [f64::from(words[3] / 10 + point[0]), f64::from(words[4] / 10 + words[5] * 4)],
+                    origin,
                     false,
                     body_mode,
                 )?;
@@ -1630,7 +1659,10 @@ impl Session {
                     soul,
                     &frame.layout,
                     words[2],
-                    [f64::from(words[3] / 10), f64::from(words[4] / 10 + words[5] * 4 - 97)],
+                    [
+                        f64::from(words[3] / 10),
+                        f64::from(words[4] / 10 + soul_layer(value, &actors[1]) * 4 - 97),
+                    ],
                     false,
                     body_mode,
                 )?;
@@ -1684,6 +1716,12 @@ impl Session {
                 } else {
                     0
                 };
+                let position = [f64::from(value.x + offset), f64::from(value.y)];
+                let position = if value.kind == 13 {
+                    zombie_effect_origin(&mut metrics, model, clip, base_frame, position)?
+                } else {
+                    position
+                };
                 paint_clip(
                     &mut metrics,
                     &mut self.poses,
@@ -1691,7 +1729,7 @@ impl Session {
                     asset,
                     &frame.layout,
                     value.frame,
-                    [f64::from(value.x + offset), f64::from(value.y)],
+                    position,
                     false,
                     mode,
                 )?;
@@ -1724,12 +1762,19 @@ impl Session {
                 mode,
             )?;
         }
-        if [1, 3, 9, 12].contains(&actors[0][0].words[9]) {
-            commands.extend(native(self.core.cannon_draw(
+        let action = actors[0][0].words[9];
+        let mut muzzle_flash = None;
+        if [1, 3, 9, 12].contains(&action) {
+            let mut beam = native(self.core.cannon_draw(
                 &frame.layout,
                 &self.data.cannon_cuts,
                 self.data.cannon_texture,
-            ))?);
+            ))?;
+            // JP16.1.0 005fe9f8：呪い砲だけは分割線→先端モデル→砲口の加算光。
+            if action == 12 && beam.last().is_some_and(|cmd| cmd.blend == 1) {
+                muzzle_flash = beam.pop();
+            }
+            commands.extend(beam);
         }
         for value in visuals.iter().filter(|v| v.kind == 5) {
             if let Some(asset) = self.data.cannon_clips.get(&value.phase) {
@@ -1745,6 +1790,7 @@ impl Session {
                 )?;
             }
         }
+        commands.extend(muzzle_flash);
         for value in visuals.iter().filter(|v| v.kind == 8) {
             let asset = self.data
                 .effects
@@ -1789,6 +1835,7 @@ impl Session {
                 &mut frame.commands,
                 hud,
                 self.data.castle_slot > 0,
+                frame.layout.viewport_width,
                 &self.data.top_cuts[0],
                 self.data.top_textures[0],
             )?;
@@ -2044,13 +2091,14 @@ impl Session {
             .and_then(|slot| {
                 self.data.models
                     .get(profiles[1][slot] as usize)
-                    .map(|model| (model, actors[1][slot].words[2]))
+                    .map(|model| (model, &actors[1][slot].words))
             })
-            .map(|(model, frame)| {
-                model
-                    .clips
-                    .get(&1)
-                    .map(|clip| native(clip.model.native_point(frame, 1)))
+            .map(|(model, words)| {
+                let frame = if words[1] == 7 { 0 } else { words[2] };
+                actor_clip(words[1])
+                    .and_then(|index| model.clips.get(&index))
+                    .or_else(|| model.clips.get(&1))
+                    .map(|clip| native(clip.model.castle_health_point(frame)))
                     .transpose()
             })
             .transpose()?
@@ -2062,6 +2110,10 @@ impl Session {
             value["specialEnemyCastle"] = json!(true);
         }
         value["warning"] = json!(native(self.core.warning())?);
+        let effects = native(self.core.slot_effects())?;
+        if effects.iter().any(|pair| *pair != [-1, -1]) {
+            value["slotEffects"] = json!(effects);
+        }
         if self.data.orb_icons.iter().any(|icons| !icons.is_empty()) {
             let masks = native(self.core.orb_visibility())?;
             let visible = self.data.orb_icons.iter().zip(masks).map(|(icons, mask)| {
@@ -2073,6 +2125,36 @@ impl Session {
         }
         Ok((hud, value))
     }
+}
+
+// JP16.1.0 0070a408：層で選択ソートした後、同層内を枠番号で再度選択ソート。
+// 同層・同枠の前後関係は途中の交換で変わるため、安定ソートとは一致しない。
+fn sort_actor_layers(order: &mut [&battle::ActorRef<'_>]) {
+    for i in 0..order.len() {
+        let mut first = i;
+        for j in i + 1..order.len() {
+            if order[j].actor.words[5] < order[first].actor.words[5] {
+                first = j;
+            }
+        }
+        order.swap(i, first);
+    }
+    for group in order.chunk_by_mut(|a, b| a.actor.words[5] == b.actor.words[5]) {
+        for i in 0..group.len() {
+            let mut first = i;
+            for j in i + 1..group.len() {
+                if group[j].slot < group[first].slot {
+                    first = j;
+                }
+            }
+            group.swap(i, first);
+        }
+    }
+}
+
+// 0070a408：通常魂の高さだけは敵側の同じ枠。原本にない拡張枠は従来の層を保つ。
+fn soul_layer(actor: &battle::ActorRef<'_>, enemies: &[kbcs_bridge::actor::Actor]) -> i32 {
+    enemies.get(actor.slot).unwrap_or(actor.actor).words[5]
 }
 
 // JP16.1.0 0070cae0..0070cba8: 前景の後、城体力・ステージ名・Ptの前。
@@ -2122,6 +2204,7 @@ fn draw_castle_health(
     commands: &mut Vec<render::Command>,
     hud: &battle::Hud,
     special_enemy: bool,
+    viewport_width: f64,
     cuts: &[render::Cut],
     texture: i32,
 ) -> Result<()> {
@@ -2135,9 +2218,11 @@ fn draw_castle_health(
             .collect::<Vec<_>>()
     };
     let scale = hud.scale;
-    for (side, (&[anchor, y], &[hp, maximum, unknown])) in
-        hud.anchors.iter().zip(&hud.health).enumerate()
-    {
+    let shift = (viewport_width - 960.) / 2.;
+    // 0070a408：敵城→自城。1つずつ現在値、斜線、最大値の順で重ねる。
+    for side in [1, 0] {
+        let [anchor, y] = hud.anchors[side];
+        let [hp, maximum, unknown] = hud.health[side];
         let (numerator, denominator) = if unknown != 0 {
             (vec![108; 7], vec![108; 7])
         } else {
@@ -2168,12 +2253,22 @@ fn draw_castle_health(
             Ok(())
         };
         let mut x = slash;
-        for &id in numerator.iter().rev() {
+        for &id in &numerator {
+            x -= f64::from(cut(id)?.width) * scale;
+        }
+        for id in numerator {
             let part = cut(id)?;
             let width = f64::from(part.width) * scale;
-            x -= width;
             glyph(id, x, width, f64::from(part.height) * scale)?;
+            x += width;
         }
+        // 通常城では数字のXはfloatのまま、斜線だけ整数。特殊城の基点は既に整数化済み。
+        let slash_x = if shift.fract() != 0. && !(side == 1 && special_enemy) && scale > 0. {
+            shift + (((slash - shift) / scale + shift).trunc() - shift) * scale
+        } else {
+            slash
+        };
+        glyph(67, slash_x, 18. * scale, 18. * scale)?;
         x = slash + 18. * scale;
         for id in denominator {
             let part = cut(id)?;
@@ -2181,9 +2276,29 @@ fn draw_castle_health(
             glyph(id, x, width, f64::from(part.height) * scale)?;
             x += width;
         }
-        glyph(67, slash, 18. * scale, 18. * scale)?;
     }
     Ok(())
+}
+
+// JP16.1.0 0070b79c–b7ac / 0070ba2c–ba3c: 骨と復活は本体の設定点Xの半分を引く。
+fn zombie_effect_origin(
+    metrics: &mut DrawMetrics,
+    body: &MotionSet,
+    body_clip: Option<i32>,
+    frame: i32,
+    origin: [f64; 2],
+) -> Result<[f64; 2]> {
+    let offset = metrics.measure_pose(|| {
+        if let Some(clip) = body_clip.and_then(|index| body.clips.get(&index)) {
+            native(clip.model.native_point(frame, 0))
+        } else if let Some(clip) = body.clips.get(&1).or_else(|| body.clips.get(&0)) {
+            // 蘇生14/15は本体を更新しない。JP16.1.0の蘇生敵の設定点0は静止している。
+            native(clip.model.contact(0))
+        } else {
+            Ok([0; 2])
+        }
+    })?[0];
+    Ok([origin[0] - f64::from(offset / 2), origin[1]])
 }
 
 type PoseKey = (usize, i32, bool);
@@ -2317,6 +2432,44 @@ fn paint_packets(
 #[cfg(test)]
 mod tests {
     #[test]
+    fn castle_health_glyphs_keep_digit_order_and_unknown_width() {
+        use super::{battle, draw_castle_health, render};
+        let cuts: [render::Cut; 109] = std::array::from_fn(|i| render::Cut {
+            x: i as i32,
+            y: 0,
+            width: if i == 67 { 18 } else { 14 },
+            height: 18,
+        });
+        for unknown in [0, 1] {
+            let hud = battle::Hud {
+                scale: 1.25,
+                anchors: [[514.5, 110.], [90.125, 230.]],
+                health: [[1, 2, 0], [123, 4567, unknown]],
+                ..Default::default()
+            };
+            let mut commands = Vec::new();
+            draw_castle_health(&mut commands, &hud, true, 1139., &cuts, 39).unwrap();
+            let ids = commands.iter().map(|v| v.cut[0]).collect::<Vec<_>>();
+            let digits = if unknown == 1 { 7 } else { 3 };
+            if unknown == 1 {
+                assert_eq!(&ids[..7], &[108; 7]);
+                assert_eq!(&ids[8..15], &[108; 7]);
+            } else {
+                assert_eq!(&ids[..8], &[58, 59, 60, 67, 61, 62, 63, 64]);
+            }
+            let slash = 90.125 + if unknown == 1 { 7. } else { 4. } * 17.5;
+            assert_eq!(commands[digits].cut[0], 67);
+            assert_eq!(commands[digits].points[0], slash);
+            assert_eq!(commands[digits + 1].points[0], slash + 22.5);
+            let start = commands.len() - 3;
+            assert_eq!(&ids[start..], &[58, 67, 59]);
+            assert_eq!(commands[start].points[0], 497.);
+            assert_eq!(commands[start + 1].points[0], 513.875);
+            assert_eq!(commands[start + 2].points[0], 537.);
+        }
+    }
+
+    #[test]
     fn fever_uses_display_clock_screen_center_and_root_fade() {
         use super::{Clip, DrawMetrics, MotionDrawMode, battle, paint_fever, render};
         let clip = Clip {
@@ -2383,8 +2536,63 @@ mod tests {
     }
 
     #[test]
+    fn challenge_battle_disables_items_even_when_the_snapshot_claims_a_normal_stage() {
+        use super::{battle_screen, json, set_sortie_items};
+        for combo in [0, 2, 8] {
+            let snapshot = json!({
+                "map": {"nativeKind":1}, "speed":3,
+                "items": {"speedup":true,"rich":true,"radar":true,"computer":true,"okame":true,"sniper":true}
+            });
+            let mut config = battle_screen::Config {
+                items: 63,
+                speed: 3,
+                fixed_money: -1,
+                ..Default::default()
+            };
+            let mut state = battle_screen::State {
+                rows: 2,
+                intro: 24,
+                worker: 7,
+                items_on: 63,
+                speed_mode: 2,
+                guard: 5,
+                pending_control: 203,
+                description_wait: 4,
+                description_item: 5,
+                ..Default::default()
+            };
+            set_sortie_items(-6, combo, &snapshot, &mut config, &mut state);
+            assert_eq!(
+                (config.items, state.items_on, state.speed_mode, state.worker),
+                (0, 0, 0, combo.min(7))
+            );
+            assert_eq!(
+                (state.guard, state.pending_control, state.description_wait),
+                (0, -1, 0)
+            );
+            for control in [0, 5, 6, 7, 1200, 1203, 1205] {
+                let frame = battle_screen::frame(&battle_screen::Request {
+                    config: config.clone(),
+                    state: state.clone(),
+                    input: battle_screen::Input {
+                        ticks: 1,
+                        control,
+                        ..Default::default()
+                    },
+                })
+                .unwrap();
+                assert_eq!(
+                    (frame.state.items_on, frame.state.frame, frame.state.guard),
+                    (0, 1, 0)
+                );
+                assert!(frame.layout.item_icons.iter().all(|icon| icon[3] == 0));
+            }
+        }
+    }
+
+    #[test]
     fn sortie_speed_overrides_stale_battle_inputs() {
-        use super::{battle_screen, json, set_sortie_speed};
+        use super::{battle_screen, json, set_sortie_items};
 
         for (equipped, speed, expected) in [
             (None, 3, (8, 2, 0)),
@@ -2403,7 +2611,9 @@ mod tests {
                 ..Default::default()
             };
             let items = equipped.map_or_else(|| json!({}), |value| json!({"speedup":value}));
-            set_sortie_speed(
+            set_sortie_items(
+                1,
+                0,
                 &json!({"items":items,"speed":speed}),
                 &mut screen,
                 &mut state,
@@ -2411,6 +2621,38 @@ mod tests {
             assert_eq!(screen.items, 9);
             assert_eq!((state.items_on, screen.speed, state.speed_mode), expected);
         }
+    }
+
+    #[test]
+    fn battle_layers_break_ties_by_slot_after_the_first_selection_pass() {
+        use super::{battle, sort_actor_layers};
+        let actors = [1, 1, 0, 0, 1, 0].map(|layer| {
+            let mut actor = kbcs_bridge::actor::Actor::default();
+            actor.words[5] = layer;
+            actor
+        });
+        let refs: Vec<_> = actors.iter().enumerate().map(|(index, actor)| battle::ActorRef {
+            actor, side: 1 - index / 3, slot: index % 3 + 1, profile: 0,
+        }).collect();
+        let mut order: Vec<_> = refs.iter().collect();
+        sort_actor_layers(&mut order);
+        assert_eq!(
+            order.iter().map(|a| (a.side, a.slot)).collect::<Vec<_>>(),
+            [(0, 1), (1, 3), (0, 3), (1, 1), (0, 2), (1, 2)]
+        );
+    }
+
+    #[test]
+    fn battle_soul_uses_the_enemy_slot_even_when_it_is_empty() {
+        use super::{battle, soul_layer};
+        let mut actor = kbcs_bridge::actor::Actor::default();
+        actor.words[5] = 9;
+        let mut enemies: [kbcs_bridge::actor::Actor; 3] = Default::default();
+        enemies[1].words[5] = 16;
+        let ally = |slot| battle::ActorRef { actor: &actor, side: 0, slot, profile: 0 };
+        assert_eq!(soul_layer(&ally(1), &enemies), 16);
+        assert_eq!(soul_layer(&ally(2), &enemies), 0);
+        assert_eq!(soul_layer(&ally(51), &enemies), 9);
     }
 
     #[test]
@@ -2426,3 +2668,7 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "battle_actor_effect_tests.rs"]
+mod actor_effect_tests;

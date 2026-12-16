@@ -189,6 +189,8 @@ uint32_t kbcs_core_battle_result(const KbcsBattle*,KbcsBattleResult*);
 uint32_t kbcs_core_battle_deployment(const KbcsBattle*,KbcsBattleDeployment*);
 uint32_t kbcs_core_battle_visuals(KbcsBattle*,const KbcsBattleVisual**,int32_t*);
 uint32_t kbcs_core_battle_warning(const KbcsBattle*,int32_t out[3]);
+/* [枠][召喚表示の経過、条件付き効果の発動光]。非表示は -1。従来の HUD ABI は固定。 */
+uint32_t kbcs_core_battle_slot_effects(const KbcsBattle*,int32_t out[10][2]);
 uint32_t kbcs_core_battle_orb_visibility(const KbcsBattle*,int32_t out[10]);
 uint32_t kbcs_core_battle_hud(const KbcsBattle*,const KbcsSceneLayout*,const int32_t point[2],KbcsBattleHud*);
 uint32_t kbcs_core_battle_create(const KbcsBattleConfig*,const KbcsBattleProfile*,int32_t,

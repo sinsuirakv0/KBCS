@@ -428,3 +428,21 @@ fn action_graph_uses_the_same_target_as_the_damage_table() {
     assert!(action_target(&["unknown".into()]).is_err());
     assert!(action_target(&["angel".into(), "angel".into()]).is_err());
 }
+
+#[test]
+fn combat_extras_sage_rates_keep_native_pair_order() {
+    // 現行の同値11項目では順序の取り違えが見えないので、項目ごとに異なる値を入れる。
+    let constants = json!({"parameters":{
+        "battle_wave_s_st":1,"battle_super_beast_hunter":2,"battle_super_sage_hunter_damage1":3,
+        "battle_super_beast_hunter_df":4,"battle_super_sage_hunter_damage2":5,
+        "battle_super_sage_weaken":11,"battle_super_sage_freeze":12,
+        "battle_super_sage_slow":13,"battle_super_sage_curse":14,"battle_super_sage_knockback":15,
+        "battle_super_sage_hunter_weaken":16,"battle_super_sage_hunter_freeze":17,
+        "battle_super_sage_hunter_slow":18,"battle_super_sage_hunter_curse":19,
+        "battle_super_sage_hunter_knockback":20,"battle_super_sage_hunter_warp":21
+    }});
+    let profile = json!({"cannon":{"base":{"id":0,"level":0},"decoration":{"id":0,"level":0}}});
+    let mut hit = actor::HitContext::default();
+    unit_hit_settings(&Value::Null, &constants, &profile, &mut hit).unwrap();
+    assert_eq!(hit.effects.sage, [20,15,17,12,18,13,16,11,21,19,14]);
+}

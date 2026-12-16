@@ -52,10 +52,11 @@ extern "C" uint32_t kbcs_core_actor_cannon_draw(const KbcsActor *castle,int32_t 
    blend=1;const auto &r=rect(7);sprite(7,x-r.width/2,y-r.height/2,r.width,r.height);sprite(7,x-r.width,y-r.height,r.width*2,r.height*2);return 0;
   }
   opacity=frame<2?64./255.:frame>30?double(255-(frame-30)*255/3)/255.:1.;
-  if(action==12){
+  // JP16.1.0 005fe9f8：エンジェル砲は16Fの線、呪い砲は2F以降の分割線。
+  if(action==9){
    beam(4,x-length,x,rect(4).height/2);constexpr int cuts[]={2,2,2,3,3};const int cut=cuts[frame%5];sprite(cut,end-30,450,rect(cut).width,rect(cut).height);return 0;
   }
-  if(action==9){
+  if(action==12){
    if(frame>1){int at=0;uint32_t random=uint32_t(frame/2);do{const int width=std::min(rect(5).width,length-at);const int before=at;at+=width;
      const int cut=int(random&3)+3;random^=random<<13;random^=random>>17;random^=random<<15;beam(cut,x-before,x-at,rect(5).height/2,0,width);
      if(width<1)break;

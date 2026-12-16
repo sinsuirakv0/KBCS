@@ -352,7 +352,8 @@ void deathSurge(int motion){
  }
  KbcsProductionState production{};uint32_t seed=0;
  CHECK(!kbcs_core_battle_production(b,&production,&seed));
- CHECK(seed==3623672120u);
+ // 死亡時烈波は確率100%でも戦闘乱数を1回消費する（旧727回 → 728回）。
+ CHECK(seed==after(728));
  kbcs_core_battle_destroy(b);
 }
 } // namespace

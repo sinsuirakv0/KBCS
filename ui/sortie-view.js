@@ -1,4 +1,4 @@
-import {battleItems} from './battle-support.js';
+import {battleItems,battleItemsAllowed} from './battle-support.js';
 import {escapeHtml as esc} from './src/shared/game/database-view.js';
 import {enemyImageHtml} from './src/shared/game/enemy-view.js';
 import {effectiveSpawn} from './src/features/stages/model.js';
@@ -39,7 +39,8 @@ export function sortieEnemyLinksHtml(stage,map,crown,database){
  }).join('')||'<span class="db-meta">出現情報なし</span>';
 }
 // 007acf88のmapicon: ON=0..5、OFF=6..11、3倍=16。通常58px、3倍80pxの原本倍率で中央を揃える。
-export function sortieItemsHtml(manifest,items,speed){
+export function sortieItemsHtml(manifest,items,speed,map){
+ if(!battleItemsAllowed(map))return '<span class="db-meta">このステージでは使えません</span>';
  return battleItems.map((item,index)=>{
   const enabled=!!items[item.key],boosted=index===0&&enabled&&speed===3;
   const atlas=manifest.atlases.mapicon,rect=atlas.rects[boosted?16:index+(enabled?0:6)];

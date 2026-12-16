@@ -9,7 +9,7 @@ import {createFormationView,fitFormationName,prepareFormationPanels} from './for
 import {createFormationReorder} from './formation-reorder.js';
 import {readSortiePreferences,sortieItemsHtml,toggleSortieItem,sortieLaunchHtml,sortieFixedMoney,sortieEnemyLinksHtml} from './sortie-view.js';
 import {battleCheatNames,readBattleCheats,setBattleCheats} from './battle-cheats.js';
-import {readBattleJson,loadBattleArtwork,battleFormation,castleHealth,prepareBattleAssets,effectiveStageLimit,stageDeployment} from './battle-support.js';
+import {battleItemsAllowed,sortieItemSelection,readBattleJson,loadBattleArtwork,battleFormation,castleHealth,prepareBattleAssets,effectiveStageLimit,stageDeployment} from './battle-support.js';
 import {enterPhoneFullscreen,phoneConnection} from './phone-connection.js';
 import {loadStageSearchIndex} from './search-index.js';
 import {checkStageSnapshot,loadStageRouteCatalog,needsStageIndex,stageDisplayDatabase} from './stage-detail-data.js';
@@ -185,7 +185,7 @@ async function sortieSnapshot(signal,checkSelection=watchSelection()){
   const formation=battleFormation(units,entry.document),currentHealth=await castleHealth(units,formation);
   checkSelection();
   const seed=new Uint32Array(1);while(!seed[0])crypto.getRandomValues(seed);
-  const snapshot={schemaVersion:1,version:database.gameVersion,buildId:database.buildId,stage:structuredClone(stage),map:structuredClone(map),crown,formationId:entry.id,formationRevision:entry.revision,formation,fixedMoney:sortieFixedMoney(map,saved.fixedMoney?.[map.key]),items:structuredClone(items),cheats:readBattleCheats(cheatOptions),speed:items.speedup?speed:1,seed:seed[0],limits:applicableLimits(map,stage,crown),castle:currentHealth,deployment:structuredClone(deployment),frame:0};
+  const snapshot={schemaVersion:1,version:database.gameVersion,buildId:database.buildId,stage:structuredClone(stage),map:structuredClone(map),crown,formationId:entry.id,formationRevision:entry.revision,formation,fixedMoney:sortieFixedMoney(map,saved.fixedMoney?.[map.key]),...sortieItemSelection(map,items,speed),cheats:readBattleCheats(cheatOptions),seed:seed[0],limits:applicableLimits(map,stage,crown),castle:currentHealth,deployment:structuredClone(deployment),frame:0};
   snapshot.stage.musicTracks=(stage.musicTracks||[]).map(track=>({...track,loop:database.musicCatalog?.tracks?.[track.id]?.loop!==false}));
   return snapshot;
 }
@@ -279,7 +279,7 @@ node('formation-preview').addEventListener('click',event=>{
  }else if(target.dataset.slot!=null){formationSelected=Number(target.dataset.slot);drawFormation();}
 });
 node('formation-preview').addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){const button=event.target.closest('[role=button]');if(button){event.preventDefault();button.dispatchEvent(new MouseEvent('click',{bubbles:true}));}}});
-node('items').addEventListener('click',event=>{const button=event.target.closest('[data-item]'),key=button?.dataset.item;if(key){const focused=document.activeElement===button;speed=toggleSortieItem(items,speed,key);node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed);if(focused)node('items').querySelector('[data-item="'+key+'"]').focus({preventScroll:true});store();}});
+node('items').addEventListener('click',event=>{const button=event.target.closest('[data-item]'),key=button?.dataset.item;if(key&&battleItemsAllowed(map)){const focused=document.activeElement===button;speed=toggleSortieItem(items,speed,key);node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed,map);if(focused)node('items').querySelector('[data-item="'+key+'"]').focus({preventScroll:true});store();}});
 async function load(){
   try{
     if(!phone&&!recording)recording=createBattleRecording();
@@ -306,7 +306,7 @@ async function load(){
       canStart:()=>!!(entry&&health&&deployment&&!controller&&!formationSaving),
       onSelect:slot=>{formationSelected=slot;},onDraw:drawFormation,onCommit:saveFormationOrder
     });
-    node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed);node('launch').innerHTML=sortieLaunchHtml(battleArtwork.atlas);
+    node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed,map);node('launch').innerHTML=sortieLaunchHtml(battleArtwork.atlas);
     node('options').inert=false;refreshStageDetails();
     await chooseFormation(saved.formation,0,formation);
   }catch(error){if(stage)status(error.message,true);else node('status').textContent=error.message;}

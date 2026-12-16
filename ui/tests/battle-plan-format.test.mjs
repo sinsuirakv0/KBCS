@@ -190,3 +190,21 @@ test('戦闘JSON：編成全体の識別値はオブジェクトの順序に依�
     assert.throws(()=>makeBattlePlan(other,history()));
   }
 });
+
+test('チャレンジバトルの旧JSONで禁止アイテムを復活させず、未装備の通常命令は維持する',()=>{
+  const old=plan();
+  old.stage.mapKey='M000';
+  const current=snapshot();
+  current.map.key=current.stage.map='M000';
+  current.items={};
+  current.speed=1;
+  assert.throws(()=>parse(old),/チャレンジバトル/);
+  assert.throws(()=>applyBattlePlan(current,old),/チャレンジバトル/);
+  old.items=Object.fromEntries(Object.keys(old.items).map(key=>[key,false]));
+  old.speed=1;
+  const accepted=applyBattlePlan(current,parse(old));
+  assert.deepEqual(accepted.battleOrders,old.commands);
+  old.schemaVersion=2;
+  old.commands=[{frame:7,action:'sniper'}];
+  assert.throws(()=>parse(old),/スニャイパー/);
+});

@@ -177,26 +177,25 @@ pub(super) fn unit_hit_settings(
         parameter("battle_super_beast_hunter_df")?,
         parameter("battle_super_sage_hunter_damage2")?,
     ];
+    // JP16.1.0 00712870。ネイティブの effectParameter(0..=10) は
+    // 特効側→通常側の組。ワープは特効側だけで、再生産遅延も先頭の値を参照する。
     for (i, key) in [
-        "weaken",
-        "freeze",
-        "slow",
-        "curse",
+        "hunter_knockback",
         "knockback",
-        "weaken",
+        "hunter_freeze",
         "freeze",
+        "hunter_slow",
         "slow",
+        "hunter_weaken",
+        "weaken",
+        "hunter_warp",
+        "hunter_curse",
         "curse",
-        "knockback",
-        "warp",
     ]
     .iter()
     .enumerate()
     {
-        hit.effects.sage[i] = parameter(&format!(
-            "battle_super_sage_{}{key}",
-            if i >= 5 { "hunter_" } else { "" }
-        ))?;
+        hit.effects.sage[i] = parameter(&format!("battle_super_sage_{key}"))?;
     }
     // 土台・装飾は選択Lvの率へ解決済み。内部getterの代用キーは1へ統一する。
     hit.effects.scenario_level = 1;

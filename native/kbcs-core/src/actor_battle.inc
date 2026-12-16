@@ -43,6 +43,17 @@ extern "C" uint32_t kbcs_core_actor_summon(const KbcsSummonInput *input,KbcsSumm
  }catch(...){return 3;}
 }
 namespace {
+constexpr uint32_t conditionalOrbs=(1u<<5)|(1u<<7)|(1u<<10)|(1u<<11)|(1u<<13)|(1u<<17)|(1u<<19)|(1u<<22)|(1u<<24);
+bool hasProductionOrb(const KbcsBattleProfile &p,bool fixed){
+ // 005ea554: 固定再生産の面では短縮の玉だけを候補から外す。
+ if(p.spawn.form<2)return false;
+ const auto mask=conditionalOrbs&~(fixed?(1u<<19):0u);
+ for(int i=0;i<p.orb_count;++i){
+  const int id=p.orbs[i].effect;
+  if(id>=0&&id<32&&(mask&(1u<<id)))return true;
+ }
+ return false;
+}
 bool productionOrb(int produced,int kind,int period){
  int32_t enabled=0;const auto code=kbcs_core_production_condition(produced,kind,period,&enabled);
  if(code)throw AttackFailure{code};return enabled!=0;
@@ -133,6 +144,10 @@ struct KbcsBattle {
  std::vector<KbcsProductionExtra> extras;
  int32_t rogue_extra[10][3]{};
  KbcsSummonState summons{};
+ // 表示用のみ。発動光は 0=停止、1..10=モデルの0..9F。
+ int32_t summon_age[10]{},invoke_age[10]{};
+ uint32_t invoke_seen[10]{};
+ bool invoke_builtin[10]{};
  KbcsActorCannon cannon{};
  KbcsActorSniper sniper{};float sniper_phase=0;int32_t camera=0;double camera_zoom=1;
  KbcsComputerState computer{};
@@ -173,6 +188,27 @@ struct KbcsBattle {
  int effectLength(int phase,bool plain=false) const {for(const auto &clock:config.effect_clocks)if(clock[0]==phase)return clock[plain?2:1];throw std::out_of_range("effect clock");}
  static KbcsBattleVisual effect(int phase,int x,int y){return {6,0,-1,phase,0,x,y,0,{}};}
  template<size_t N> static KbcsBattleVisual *freeEffect(std::array<KbcsBattleVisual,N> &pool){auto it=std::find_if(pool.begin(),pool.end(),[](const auto &v){return !v.phase;});return it==pool.end()?nullptr:&*it;}
+ // JP16.1.0 005e294c。攻撃側が書いたnoticeを論理更新の末尾で一度だけ進める。
+ // 1=防御の発光、2=保護中（描画なし）、3=解除。単なるボス在場ではSE71を鳴らさない。
+ void castleGuardClock(){
+  if(!config.guard_enabled)return;
+  const KbcsActorDefinition definition{};const KbcsSpawnRequest request{};
+  Context context{definition,config.environment,actors,request,seed};
+  KbcsActorDamageContext damage{config.guard_enabled,{notice[0],notice[1]},rows.data(),states.data(),int32_t(rows.size())};
+  context.damage=&damage;
+  const bool protecting=n_005bbc90(context);
+  auto &phase=notice[0];auto &frame=notice[1];
+  if(protecting&&phase==0){phase=2;frame=1;return;}
+  if(!protecting&&(phase==1||phase==2)&&frame>0){phase=3;frame=1;battleSound(70);return;}
+  if(phase!=1&&phase!=3)return;
+  if(++frame==1){battleSound(phase==1?71:70);return;}
+  // 画面上はguardの素材だが、終了判定は通常バリアのencoded長を参照する。
+  // 時計を省いた制御入力では JP16.1.0 の長さを使う。
+  const int key=phase==1?0x2328:0x2360;
+  int duration=phase==1?26:48;
+  for(const auto &clock:config.effect_clocks)if(clock[0]==key){duration=clock[1];break;}
+  if(frame>=duration)phase=phase==1?2:0;
+ }
  void effectClock(){
   const auto advance=[&](auto &pool){for(auto &v:pool)if(v.phase){if(v.phase==0x10e8&&!v.frame)battleSound(44);if(++v.frame>=effectLength(v.phase,true)){if(v.phase==0x10e8)v={};else v.phase=0;}}};
   for(auto &side:impacts)for(auto &v:side)if(v[0]>0)--v[0];for(auto &record:pool.extra)for(auto &v:record.impacts)if(v[0]>0)--v[0];
@@ -217,6 +253,25 @@ struct KbcsBattle {
   }
   return out;
  }
+ // JP 16.1.0 00707a9c..00707b3c: 再生産可能になった生産回だけ判定。
+ // 再生産0の枠も対象。待機終了後のフレームごとに光をリセットしない。
+ void slotReady(){
+  for(const auto &p:definitions){
+   const int slot=p.deployment_slot;
+   if(p.spawn.side||slot<0||slot>=10||production.wait[slot]||production.produced[slot]<0)continue;
+   const auto count=uint32_t(production.produced[slot]);
+   if(invoke_seen[slot]>count)continue;
+   invoke_seen[slot]=count+1;
+   if(!productionCondition(slot))continue;
+   // 00b0a788: 元から持つ列118と本能72。玉を装着していない個体も発動する。
+   Context ctx{p.definition,config.environment,actors,p.spawn,seed};
+   const bool builtin=!config.rules.recharge_fixed&&p.spawn.raw>=2&&n_00aa5f84(ctx,0,p.spawn.raw-2,p.spawn.form)>0;
+   if(builtin||hasProductionOrb(p,config.rules.recharge_fixed)){
+    invoke_age[slot]=1;
+    invoke_builtin[slot]=builtin;
+   }
+  }
+ }
  void display(KbcsBattleScreenState &screen){
   // 006d7208。倍速の論理ループでは消さず、表示更新の先頭だけで初期化する。
   preserve_castle=0;
@@ -233,6 +288,11 @@ struct KbcsBattle {
   }
   if(config.rules.score_type==3)check(kbcs_core_battle_point_display(&config.rules.point,&points));
   if(result.mode)return;
+  // 005f75f8 / 00703c00: 論理更新ループの外。召喚準備中は経過0のまま。
+  for(int i=0;i<10;++i){
+   if(summons.active[i]&&!summons.wait[i])++summon_age[i];
+   if(invoke_age[i]&&++invoke_age[i]>10)invoke_age[i]=0;
+  }
   // 006db884: 射程矢印の時計は論理速度でなく、停止していない表示更新ごとに進む。
   marker_frame=int32_t(uint32_t(marker_frame)+1);
   // 006d6d04の表示更新。全体数/総生産数の上限は警告30Fを(0,1)へ上書きする。
@@ -490,7 +550,8 @@ struct KbcsBattle {
   KbcsActorRetirement retirement{0,0,0,std::max(0,p.deployment_slot),actorAt(actors,0,0).words[11],screen.cannon};KbcsActorRetirementResult result{};
   const int action=words[1];words[1]=4;words[2]=std::max(words[2],1);
   check(kbcs_core_actor_retire(actors,&config.environment,side,slot,&retirement,&result));
-  if(words[0])words[1]=action;
+  // 00718cf4 / 0071a03c。空き枠にしても行動21自体は上書きしない。
+  words[1]=action;
   if(result.reset_production&&result.production_slot>=0&&result.production_slot<10)summons.active[result.production_slot]=0;
   screen.cannon=result.cannon_remaining;
  }
@@ -503,15 +564,24 @@ struct KbcsBattle {
   auto &words=actorAt(actors,side,slot).words;check(kbcs_core_actor_begin(actors,&config.environment,side,slot));
   if(!words[0])return;
   if(!slot){
-   if(!side||(config.environment.unit_modes[side]&1))check(kbcs_core_actor_cannon_action(&cannon,actors,&config.cannon,side));
-   // 006eb464: 自城HPが尽きた後も、論理Fごとに煙の5枠を巡回する。
-   if(!side&&words[8]<=0){
+   const bool unit_castle=!side||(config.environment.unit_modes[side]&1);
+   if(unit_castle)check(kbcs_core_actor_cannon_action(&cannon,actors,&config.cannon,side));
+   // JP16.1.0 00717ac8 / 00719344。城の被弾時計を進める。破壊後は各論理Fに煙を1個。
+   if(words[8]<=0){
     words[1]=2;
     int32_t dx=0,dy=0;
     check(kbcs_core_random_bounded(&seed,241,&dx));
     check(kbcs_core_random_bounded(&seed,323,&dy));
-    auto &smoke=impacts[0][50+screen.frame%5];
-    smoke[0]=12;smoke[1]=words[3]+dx*10-1087;smoke[2]=words[4]-dy*10-587;smoke[3]=0;
+    // 00719860..0071991c: 敵側は逆順。城倍率の2つの整数除算をまとめない。
+    const auto &e=config.environment;
+    const int64_t size=e.castle_scale;
+    const auto center=(size*1180/100+size*e.castle_offset/100)/2;
+    auto &smoke=unit_castle?impacts[0][50+screen.frame%5]:impacts[1][50-screen.frame%5];
+    smoke[0]=12;smoke[1]=int32_t(words[3]+dx*10-(unit_castle?1087:1887+center));
+    smoke[2]=words[4]-dy*10-587;smoke[3]=0;
+   }else if(words[1]==1){
+    if(words[2]>1)--words[2];
+    else words[1]=words[2]=0;
    }
    return;
   }
@@ -526,17 +596,18 @@ struct KbcsBattle {
   if(state==3||state==5||state==6||(unit_route&&state==7)){
    if(unit_route){
     KbcsActorKnockback input{p.boundary,cost(p),config.rules.score_type==1,result.mode};KbcsActorKnockbackResult output{};
-    check(kbcs_core_actor_unit_knockback(actors,&config.environment,side,slot,&input,&output));addMoney(screen,output.refund);
+    check(unitKnockback(actors,&config.environment,side,slot,&input,&output,seed));addMoney(screen,output.refund);
    }else if(state==3){
     const auto credit=hits.credits.find(words[240]);KbcsActorEnemyDeath input{};input.boundary=p.boundary;input.money_base=p.money_base;input.accounting_level=config.accounting_level;
     input.game_mode=result.mode;input.quiet=input.score_enabled=config.rules.score_type==1;input.notifications=config.hit.effects.notifications;input.money_disabled=config.screen.fixed_money>=0;input.timer=result.timer;input.limit=config.rules.time_limit;input.score=result.score;input.recording=config.rules.score_type==3;
     input.cohort_present=credit!=hits.credits.end();if(input.cohort_present){input.cohort=credit->second.data();input.cohort_count=int32_t(credit->second.size());}
-    KbcsActorEnemyDeathResult output{};check(kbcs_core_actor_enemy_knockback(actors,&config.environment,side,slot,&input,&output));addMoney(screen,output.money);
+    KbcsActorEnemyDeathResult output{};check(enemyKnockback(actors,&config.environment,side,slot,&input,&output,seed));addMoney(screen,output.money);
     if(output.score_updated){result.score=output.score;score_display.phase=int32_t(output.score_display);score_display.frame=int32_t(output.score_display>>32);}
     if(output.record_requested){const KbcsPointInput point{1,2,{output.record_values[0],output.record_values[1]},result.timer,config.rules.time_limit};check(kbcs_core_battle_point_add(&config.rules.point,&points,&point));}
     if(output.erase_cohort)hits.credits.erase(output.cohort_serial);
-    if(output.selected_bonus_slot>=0&&output.selected_bonus_slot<actorEnd())bonusSlot(output.selected_bonus_slot)=true;
-   }else check(kbcs_core_actor_enemy_displacement(actors,&config.environment,side,slot,p.boundary,&handled));
+    // 0071a454: 候補選出だけでは消費しない。報酬経路に入った枠だけ敵全体の走査後に解除。
+    if(output.bonus_visual_slot>=0&&output.bonus_visual_slot<actorEnd())bonusSlot(output.bonus_visual_slot)=true;
+   }else check(enemyDisplacement(actors,&config.environment,side,slot,p.boundary,&handled,seed));
    return;
   }
   if(state==4){
@@ -571,6 +642,15 @@ struct KbcsBattle {
   context.damage=&damage;
   if(pending||n_005bbc90(context))n_00a9bb38(context,1,slot,w[8]-1);
  }
+ // JP16.1.0 007061d0..00706234。命中時に作った予約だけを保護後に確定する。
+ // 判定対象は同一Fの保留ダメージ合計（00affe5c）、盾の残量や累積被害ではない。
+ void confirmReflections(){
+  for(auto &value:areas.reflections){
+   if(value.state!=0)continue;
+   const int32_t damage=actorAt(actors,value.side,value.slot).words[19];
+   value.state=damage>0?2:1;
+  }
+ }
  void beginFrame(){
   // 006d6d04: 追加生産後、個体時計/新しい命中より前。死亡結果印114は保持する。
   check(kbcs_core_actor_frame_marks(actors,&config.environment));
@@ -598,7 +678,7 @@ struct KbcsBattle {
    for(int slot=0;slot<actorEnd();++slot){diagnostic[1]=4;diagnostic[2]=side;diagnostic[3]=slot;action(side,slot,screen);}
   }
   for(int slot=1;slot<actorEnd();++slot)if(bonusSlot(slot)){actorAt(actors,0,slot).words[243]=0;bonusSlot(slot)=false;}
-  diagnostic[1]=5;int32_t burrow=0;check(kbcs_core_actor_intent(actors,&config.environment,&burrow));
+  diagnostic[1]=5;int32_t burrow=0;check(battleIntent(actors,&config.environment,&burrow,seed));
   for(int side=0;side<2;++side)for(int slot=1;slot<actorEnd();++slot){
    if(!actorAt(actors,side,slot).words[0])continue;const auto &p=profile(side,slot);int32_t handled=0;
    diagnostic[1]=6;diagnostic[2]=side;diagnostic[3]=slot;check(kbcs_core_actor_attack_wait(actors,&config.environment,side,slot,&p.motion,burrow,&handled));
@@ -625,10 +705,14 @@ struct KbcsBattle {
     if(slot==(config.environment.special_castle>0?config.environment.castle_slot:0))limitCastleDamage(slot);
    }
    KbcsActorProtection protection{};check(kbcs_core_actor_protect(actors,side,slot,&protection));shieldHit(side,slot)=protection.shield_hit;
-   if(config.hit.effects.notifications&&result.mode!=4){auto &w=actorAt(actors,side,slot).words;result.score=int32_t(uint32_t(result.score)+uint32_t(w[232]));w[232]=0;}
+   // 00705bfc: 通常城以外で被弾印のある個体だけが、保護処理後のボーナスを確定する。
+   if(words[0]!=1&&words[162]&&config.hit.effects.notifications&&result.mode!=4){
+    result.score=int32_t(uint32_t(result.score)+uint32_t(words[232]));words[232]=0;
+   }
    for(int i=0;i<protection.visual_count;++i){const auto &v=protection.visuals[i];auto *free=freeEffect(v[0]?shield_visuals:barrier_visuals);if(free)*free=effect(v[0]?(v[3]?0x2558:0x2520):(v[3]?0x2398:0x2360),v[1]/10,v[2]/10);}
 
   }
+  confirmReflections();
   // 保護処理後・特殊城HPの複写前。006d9e44は今回の保留ダメージで条件を判定する。
   auto guard=stage;guard.castle_hp=actorAt(actors,1,0).words[8];guard.castle_max_hp=actorAt(actors,1,0).words[7];
   if(guard.damage_condition)guard.castle_damage=actorAt(actors,1,config.environment.castle_slot).words[112];
@@ -638,7 +722,12 @@ struct KbcsBattle {
   for(int side=0;side<2;++side){int32_t delay_rates[10]{};for(int slot=0;slot<actorEnd();++slot){
    auto &words=actorAt(actors,side,slot).words;if(!words[0]||(!words[19]&&!shieldHit(side,slot)))continue;
    if(side&&!slot&&config.environment.special_castle>0)continue;
-   impact_sound=std::max(impact_sound,!slot||(side&&slot==config.environment.castle_slot)?2:1);
+   // 00706b6c / 00706d44。特殊城の行動は上書きせず、専用の時計を使う。
+   const bool special_body=side&&slot==config.environment.castle_slot;
+   if(!slot){
+    if(uint32_t(words[1])<2){words[1]=1;words[2]=4;}
+   }else if(special_body)words[195]=4;
+   impact_sound=std::max(impact_sound,!slot||special_body?2:1);
    const KbcsActorDefinition definition{};const KbcsSpawnRequest request{};Context context{definition,config.environment,actors,request,seed};
    const bool critical=n_00a9be18(context,side,slot)!=0;
    auto *critical_entry=critical?freeEffect(critical_visuals):nullptr;
@@ -675,6 +764,7 @@ struct KbcsBattle {
   if(!result.mode&&impact_sound){int32_t choice=0;if(impact_sound==1)check(kbcs_core_random_bounded(&seed,2,&choice));sound(screen.frame,impact_sound==2?22:20+choice);}
   if(!result.mode){uint32_t ready=0;int32_t recharges[10]{};for(const auto &p:definitions)if(p.deployment_slot>=0&&p.deployment_slot<10)recharges[p.deployment_slot]=recharge(p);
    check(kbcs_core_production_clock(&production,recharges,&ready));for(int i=0;i<10;++i)if(ready&(1U<<i))sound(screen.frame,27);
+   slotReady();
   }
   // 006db7a0: 遅延を適用した同じ論理更新の末尾から減算する。
   for(auto &remaining:red_gauge)if(remaining>0)--remaining;
@@ -682,6 +772,7 @@ struct KbcsBattle {
   if(previous_cannon>0&&!screen.cannon)sound(screen.frame,28);
   hits.metal.clear();production.money=screen.money;actorAt(actors,0,0).words[12]=screen.cannon;
   effectClock();
+  castleGuardClock();
   for(auto &impact:sniper.impacts)for(int i:{0,3})if(impact[i]>0)--impact[i];
   for(int i=0;i<10;++i)if(summons.active[i]&&summons.wait[i]>0)--summons.wait[i];
  }
@@ -730,7 +821,7 @@ struct KbcsBattle {
    const auto begin=extras.size();extras.resize(begin+count);int32_t scheduled=0;check(kbcs_core_production_extra_plan(rule,config.rules.slot_rarity[slot],slot,count?extras.data()+begin:nullptr,count,&scheduled));
    if(config.rules.score_type==3){const int value=(config.rules.cost_chapter+2)*(found->definition.cells[6]/100)/2;const KbcsPointInput point{0,1,{value,0},this->result.timer,config.rules.time_limit};check(kbcs_core_battle_point_add(&config.rules.point,&points,&point));this->result.score=points.score;}
   }
-  if(result.slot>0&&found->definition.cells[110]>=0){summons.active[slot]=1;summons.wait[slot]=15;summons.used[slot]=0;}
+  if(result.slot>0&&found->definition.cells[110]>=0){summons.active[slot]=1;summons.wait[slot]=15;summons.used[slot]=0;summon_age[slot]=0;}
   if(cheats&KBCS_BATTLE_INSTANT)production.wait[slot]=production.maximum[slot]=0;
   refill(screen);
   if(result.slot>0)recordDeploy(screen.frame,slot,source,0,1);
@@ -782,7 +873,7 @@ struct KbcsBattle {
    const int i=p.deployment_slot;input.raw[i]=p.spawn.raw;input.cost[i]=cost(p);input.eligible[i]=!limits.blocked[i];input.wait[i]=production.wait[i];input.summoned[i]=summonActive(i);
   }
   KbcsComputerOutput result{};check(kbcs_core_battle_computer(&input,&computer,actors[1],&seed,&result));
-  if(result.page_start){screen.page_frame=1;screen.page_direction=1;screen.holding=-1;screen.hold_frames=0;screen.gesture=1;}
+  if(result.page_start){screen.page_frame=1;screen.page_direction=1;if(screen.pointer_down)screen.gesture=1;}
   screen.page_step=result.page_step;
   if(result.upgrade){screen.money-=layout.upgrade_cost;++screen.worker;screen.wallet_flash=14;sound(screen.frame,19);}
   if(result.fire)fire(screen,false);
@@ -1068,6 +1159,15 @@ extern "C" uint32_t kbcs_core_battle_warning(const KbcsBattle *battle,int32_t ou
  std::copy_n(value,3,out);return 0;
 }
 
+extern "C" uint32_t kbcs_core_battle_slot_effects(const KbcsBattle *battle,int32_t out[10][2]){
+ if(!battle||!out)return 1;
+ for(int i=0;i<10;++i){
+  out[i][0]=battle->summonActive(i)&&!battle->summons.used[i]?battle->summon_age[i]:-1;
+  out[i][1]=!battle->production.wait[i]||battle->invoke_builtin[i]?battle->invoke_age[i]-1:-1;
+ }
+ return 0;
+}
+
 // 005d0a68 / 005c3330: 次の通常生産が有効な、待機中でない枠の玉だけを返す。
 extern "C" uint32_t kbcs_core_battle_orb_visibility(const KbcsBattle *battle,int32_t out[10]){
  if(!battle||!out)return 1;
@@ -1075,18 +1175,13 @@ extern "C" uint32_t kbcs_core_battle_orb_visibility(const KbcsBattle *battle,int
  try{
   for(const auto &p:battle->definitions){
    const int slot=p.deployment_slot;
-   if(p.spawn.side||slot<0||slot>=10||p.spawn.form<2||!p.orb_count||battle->production.wait[slot])continue;
-   constexpr uint32_t conditional=(1u<<5)|(1u<<7)|(1u<<10)|(1u<<11)|(1u<<13)|(1u<<17)|(1u<<19)|(1u<<22)|(1u<<24);
-   uint32_t equipped=0;
-   for(int i=0;i<p.orb_count;++i){const int effect=p.orbs[i].effect;if(effect>=0&&effect<32)equipped|=1u<<effect;}
-   // 005c322c: 固定再生産がある場合、短縮の玉だけでは表示経路に入らない。
-   const uint32_t candidates=conditional&~(battle->config.rules.recharge_fixed?(1u<<19):0u);
-   if(!(equipped&candidates)||!battle->productionCondition(slot))continue;
+   if(p.spawn.side||slot<0||slot>=10||battle->production.wait[slot])continue;
+   if(!hasProductionOrb(p,battle->config.rules.recharge_fixed)||!battle->productionCondition(slot))continue;
    uint32_t drawn=0;
    for(int i=0;i<p.orb_count;++i){
     const int effect=p.orbs[i].effect;if(effect<0||effect>=32)continue;const uint32_t bit=1u<<effect;
     // equipment_option.csvの重複許可は条件付きの玉では還元の玉だけ。
-    if((conditional&bit)&&(effect==7||!(drawn&bit))){masks[slot]|=1<<i;drawn|=bit;}
+    if((conditionalOrbs&bit)&&(effect==7||!(drawn&bit))){masks[slot]|=1<<i;drawn|=bit;}
    }
   }
  }catch(const AttackFailure &failure){return failure.code;}
@@ -1101,7 +1196,7 @@ extern "C" uint32_t kbcs_core_battle_hud(const KbcsBattle *battle,const KbcsScen
  KbcsBattleHud value{};value.title[0]=62;value.title[1]=10;value.scale=scene->zoom;
 
  for(int i=0;i<10;++i){auto &s=value.summons[i];s[0]=battle->summonActive(i);s[2]=battle->summons.wait[i];s[3]=battle->summons.used[i];
-  s[4]=int(float(std::cos(double(s[2]*10)*3.141592653589793/180.))*31.f+224.f);if(!s[0]||s[3])continue;
+  s[4]=int(float(std::cos(double(float(battle->summon_age[i]*10))*3.141592653589793/180.))*31.f+224.f);if(!s[0]||s[3])continue;
   for(const auto &p:battle->definitions)if(p.deployment_slot==i&&hasSummonParent(battle->actors,p.spawn.raw))s[1]=1;
  }
  // 005d18a4: 押下時のアイコン拡縮とは別の、元の枠座標へゲージを置く。
@@ -1112,13 +1207,15 @@ extern "C" uint32_t kbcs_core_battle_hud(const KbcsBattle *battle,const KbcsScen
   g[4]=recharge&&battle->red_gauge[i]>0?int(int64_t(recharge-battle->production.maximum[i])*93/recharge):0;
  }
  const auto &env=battle->config.environment;const auto &offset=battle->config.castle_offsets;
+ // 0070a408：可視左端を引いた後に整数化。特殊城の数字だけは奇数幅の補正も先に丸める。
+ const double camera=std::round((scene->center-480./scene->zoom)*10.),shift=(scene->viewport_width-960.)*.5;
  for(int side=0;side<2;++side){
   const int slot=side&&env.special_castle>0?env.castle_slot:0;if(slot<0||slot>=actorEnd())return 1;
   const auto &w=actorAt(battle->actors,side,slot).words;double x=0,y=137;
-  if(!side){x=w[3]/10-24+offset[0];y+=offset[1];}
-  else if(!slot){const int size=env.castle_scale;x=(w[3]-size*1180/100)/10+size*env.castle_offset/100+size*127/200+86+offset[2];y+=offset[3];}
-  else{x=w[3]/10+point[0]+offset[4];y=w[4]/10+w[5]*4+point[1]+offset[5];}
-  value.anchors[side][0]=scene->viewport_width*.5+(x-scene->center)*scene->zoom;
+  if(!side){x=std::trunc((w[3]-camera)/10.)-24+offset[0]+shift;y+=offset[1];}
+  else if(!slot){const int size=env.castle_scale;x=std::trunc((w[3]-camera-size*1180/100)/10.)+size*env.castle_offset/100+size*127/200+86+offset[2]+shift;y+=offset[3];}
+  else{x=std::trunc(std::trunc((w[3]-camera)/10.)+point[0]+offset[4]+shift);y=w[4]/10+w[5]*4+point[1]+offset[5];}
+  value.anchors[side][0]=shift+(x-shift)*scene->zoom;
   value.anchors[side][1]=scene->y_origin+(y-scene->y_origin+scene->y_offset)*scene->zoom;
   value.health[side][0]=w[8];value.health[side][1]=std::min(w[7],99999999);value.health[side][2]=slot&&w[111]!=0;
  }
@@ -1158,8 +1255,8 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
    if(action==4||action==7)model(1,frame,w[3]/10+85,130);
    else if(action==5||action==8)model(0,frame,w[18]/10,470);
    else if(action==6)model(0,frame,x-10,y+5);
-   else if(action==9&&frame>1)model(0,frame,x+(side?1:-1)*160*w[6]*frame/16+150,480);
-   else if(action==12)model(0,frame,x,y);
+   else if(action==9)model(0,frame,x,y);
+   else if(action==12&&frame>1)model(0,frame,x+(side?1:-1)*160*w[6]*frame/32+150,480);
    else if(action==11){if(frame>4)model(1,frame-5,x+20,y);if(frame>9){model(0,frame-10,w[18]/10,500);model(2,frame-10,w[18]/10,500,frame>10?w[21]*1000/1600:1000);}}
    for(const auto &segment:battle->cannon.segments[side])if(segment[0]){
     if(w[17]==0)model(0,11-segment[0],segment[1]/10+80,500,2500,2500);
@@ -1170,11 +1267,20 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
   for(const auto &v:battle->critical_visuals)if(v.phase)list.push_back(v);
   for(const auto *pool:{&battle->killer_visuals,&battle->barrier_visuals,&battle->shield_visuals})for(const auto &v:*pool)if(v.phase)list.push_back(v);
   for(int phase:{0x35b8,0x3628,0x16560})for(const auto &v:battle->transient)if(v.phase==phase)list.push_back(v);
+  // 005e2a50：特殊城でも城枠0のX基準。共通演出の末尾、にゃんこ砲より手前。
+  if(battle->notice[0]==1||battle->notice[0]==3){
+   const int phase=battle->notice[0]==1?0x2638:0x2670;
+   list.push_back({6,1,-1,phase,battle->notice[1],actorAt(battle->actors,1,0).words[3]/10,400,0,{}});
+  }
   KbcsActorDefinition definition{};KbcsSpawnRequest request{};Context context{definition,battle->config.environment,battle->actors,request,battle->seed};context.clock=&battle->config.clock;
   for(int side=0;side<2;++side)for(int slot=1;slot<actorEnd();++slot){const auto &w=actorAt(battle->actors,side,slot).words;if(!w[0])continue;
    const int x=w[3]/10,y=w[4]/10+w[5]*4;
    // 006ddfb8の死亡列。21は専用悪魔魂のみで、4/21の状態異常表示は出さない。
-   if(w[1]==21)list.push_back({10,side,slot,0x27f8+side*0x38,w[2],x,y-97,w[5],{}});
+   if(w[1]==21){
+    // 0070a408：悪魔魂も通常魂と同様に、敵側同一スロットの層だけを高さに使う。
+    const int layer=slot<51?actorAt(battle->actors,1,slot).words[5]:w[5];
+    list.push_back({10,side,slot,0x27f8+side*0x38,w[2],x,w[4]/10+layer*4-97,w[5],{}});
+   }
    if(w[1]==4||w[1]==21)continue;
    // 006df35c/006df5ec: 骨の本体置換と、15/16の復活演出は独立した描画。
    if(w[1]!=15&&w[1]!=19&&int(n_00a9441c(context,side,slot))>0)list.push_back({12,side,slot,(w[1]==3||w[1]==6)?0x12c8:0x1258,w[2],x,y,w[5],{}});
@@ -1182,9 +1288,9 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
    const auto draw=[&](int phase,int at,int px,int py){list.push_back({7,side,slot,phase,at,px,py,w[5],{}});};
    // 006df1b0 / 006df3d8: ワープ待機19では本体も入口/出口も描かない。
    if(w[1]==18||w[1]==20)list.push_back({11,side,slot,w[1]==18?0x2b98:0x2bd0,w[2],x,y-350,w[5],{}});
-   // 0070a408 / 009e0500。強化を持つ個体では表示キューの5枠目まで参照。
+   // JP16.1.0 0070b24c/0070bef8: 全員5枠。味方は右、敵は左。非表示の枠も詰めない。
    const auto *boost=battle->pool.boost(side,slot);
-   if(w[1]!=14&&w[1]!=15&&w[1]!=18&&w[1]!=19&&w[1]!=20)for(int i=0;i<(boost?5:4);++i){const int px=x+i*(side?60:-60);switch(n_00a9cafc(context,side,slot,i)){
+   if(w[1]!=14&&w[1]!=15&&w[1]!=18&&w[1]!=19&&w[1]!=20)for(int i=0;i<5;++i){const int px=x+i*(side?-60:60);switch(n_00a9cafc(context,side,slot,i)){
     case 6:if(boost)draw(0x34c8,boost->clock,px,y);break;
     case 1:if(int(n_00a9bfcc(context,side,slot))>0&&w[66]>0)draw(side?0x1d08:0x16e8,w[66]-n_00a9bfcc(context,side,slot),px,y);else if(int(n_00a9c1c4(context,side,slot))>0&&w[67]>0)draw(side?0x1c28:0x1608,w[67]-n_00a9c1c4(context,side,slot),px,y);break;
     case 2:if(int(n_00a9c3bc(context,side,slot))>0&&int(n_00a9c49c(context,side,slot))>0)draw(side?0x1ec8:0x18a8,n_00a9c49c(context,side,slot)-n_00a9c3bc(context,side,slot),px,y);else if(n_00a999e4(context,side,slot)>0)draw(side?0x1b48:0x1528,w[80],px,y);break;

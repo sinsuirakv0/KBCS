@@ -99,6 +99,7 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .sortie-summary :is(th,td){vertical-align:middle}
 .sortie-summary td:not([colspan]){width:8em}
 .sortie-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,76px),1fr));gap:4px;padding:4px 0 10px}
+.sortie-items>.db-meta{grid-column:1/-1}
 .sortie-items button{display:grid;place-items:center;min-height:49px;padding:0 3px}
 .sortie-items button[aria-pressed=true]{border-color:var(--color-accent)}
 .sortie-items svg{display:block;max-width:100%}

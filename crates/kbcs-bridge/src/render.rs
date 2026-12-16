@@ -705,6 +705,22 @@ impl Model {
     }
     fn point(&self, frame: i32, config_index: usize, tracks: &[Track], keys: &[Key]) -> Result<[i32; 2], u32> {
         let config = *self.configs.get(config_index).ok_or(1u32)?;
+        self.transformed_point(frame, config, tracks, keys)
+    }
+    /// JP16.1.0 0070a408 → 00470ccc。特殊城ではConfig1の部位で、
+    /// XにだけConfig0からの差を渡す。変換後の座標同士を引くのではない。
+    pub fn castle_health_point(&self, frame: i32) -> Result<[i32; 2], u32> {
+        let mut hp = *self.configs.get(1).ok_or(1u32)?;
+        hp[2] = hp[2].wrapping_sub(self.configs[0][2]);
+        self.transformed_point(frame, hp, &self.tracks, &self.keys)
+    }
+    fn transformed_point(
+        &self,
+        frame: i32,
+        config: [i32; 6],
+        tracks: &[Track],
+        keys: &[Key],
+    ) -> Result<[i32; 2], u32> {
         let mut input = PoseInput {
             units: self.units,
             frame,
@@ -943,6 +959,17 @@ fn integer_pose_reference_vectors() {
             }
         }
     }
+}
+
+#[test]
+fn special_castle_health_uses_local_x_difference_but_absolute_y() {
+    let model = Model::parse(
+        "[imgcut]\n0\nimage\n1\n0,0,10,10",
+        "[mamodel]\n3\n2\n-1,-1,-1,0,0,0,0,0,100,100,0,255,0\n0,0,0,1,5,7,0,0,200,100,0,255,0\n100,360,255\n2\n0,0,12,8,0,0\n1,0,42,25,0,0",
+        None,
+    ).unwrap();
+    assert_eq!(model.native_point(0, 1).unwrap(), [89, 32]);
+    assert_eq!(model.castle_health_point(0).unwrap(), [65, 32]);
 }
 
 #[test]

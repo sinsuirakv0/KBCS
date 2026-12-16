@@ -3,6 +3,7 @@ import {createSessionId} from '../src/shared/browser/session-id.js';
 // BGMのシーク・取得待ちの取消、編成設定の復元、速度と表示比率の回帰。
 import assert from 'node:assert/strict';
 import {createAudioPreview} from '../src/shared/browser/audio-preview.js';
+import {sortieItemSelection} from '../battle-support.js';
 import {readSortiePreferences,toggleSortieItem,sortieEnemyLinksHtml,sortieItemsHtml} from '../sortie-view.js';
 import {readFileSync} from 'node:fs';
 import {selectBattleArtwork} from '../battle-support.js';
@@ -23,6 +24,19 @@ const currentArtwork=selectBattleArtwork(manifest,currentHashes);
 assert.equal(currentArtwork.soundMatches,true);
 assert.deepEqual(currentArtwork.differences,[]);
 for(const name of updatedAtlases)assert.equal(currentArtwork.atlas.atlases[name].url,'/api/asset/'+manifest.atlases[name].image);
+// JP16.1.0。img015の既存397矩形は共通だが、画像の5矩形に実画素差がある。
+const cutPath='ImageData/img015.imgcut',imagePath='Image/img015.png';
+const jp161={...currentHashes,
+ [cutPath]:'4ab9ad771926ffad98d82ff4ac1b62a69737b28952c9d9969e781920df85442f',
+ [imagePath]:'2362ed06259c0e548e9f050d2f88da0b29e6348a51b2dce462aa8f9514e7352f'};
+const verified=selectBattleArtwork(manifest,jp161);
+assert.deepEqual(verified.differences,[]);
+assert.equal(verified.atlas.atlases.img015.url,'/api/asset/'+imagePath);
+for(const path of [cutPath,imagePath])for(const hash of [currentHashes[path],originalHashes[path],null]){
+ const mixed=selectBattleArtwork(manifest,{...jp161,[path]:hash});
+ assert.equal(mixed.atlas.atlases.img015.url,manifest.atlases.img015.url);
+ assert.ok(mixed.differences.length>0);
+}
 delete currentHashes['ImageData/img015.imgcut'];
 const fallback=selectBattleArtwork(manifest,currentHashes);
 assert.equal(fallback.atlas.atlases.img015.url,manifest.atlases.img015.url);
@@ -208,3 +222,16 @@ for(let i=0;i<12;++i)smooth={...smooth,...motion.step(smooth,.01)};
 assert.ok(Math.abs(smooth.zoom-.72)<1e-8);assert.ok(Math.abs(smooth.center+250/smooth.zoom-anchor)<1e-8);
 motion.key('cameraLeft',true);motion.clear();assert.equal(motion.step(smooth,.05),null);
 console.log('constant camera speed, accumulated wheel zoom and cursor anchor passed');
+
+{
+ const saved={speedup:true,sniper:true,rich:true};
+ const disabled=sortieItemsHtml(manifest,saved,3,{key:'M000',nativeKind:-6});
+ const selected=sortieItemSelection({nativeKind:-6},saved,3);
+ assert.equal(selected.speed,1);
+ assert.deepEqual(Object.values(selected.items),Array(6).fill(false));
+ assert.deepEqual(sortieItemSelection({key:'SR002'},saved,3),{items:saved,speed:3});
+ assert.doesNotMatch(disabled,/data-item=/);
+ assert.match(disabled,/使えません/);
+ assert.equal(sortieItemsHtml(manifest,saved,3,{key:'SR002'}).match(/data-item=/g).length,6);
+ assert.deepEqual(saved,{speedup:true,sniper:true,rich:true});
+}

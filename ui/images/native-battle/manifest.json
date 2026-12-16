@@ -4575,7 +4575,13 @@
       "compatibleSources": {
         "ImageData/img015.imgcut": "5b2285a7f8cc2d962dfd654f8a65e3e3e6e04297ceaa6b898e06660b00a02e34",
         "Image/img015.png": "bf8a5b853abbe1f808bbd23f41f09e399c9d14a746dea1252f4a6023bbd1cd39"
-      }
+      },
+      "additionalCompatibleSources": [
+        {
+          "ImageData/img015.imgcut": "4ab9ad771926ffad98d82ff4ac1b62a69737b28952c9d9969e781920df85442f",
+          "Image/img015.png": "2362ed06259c0e548e9f050d2f88da0b29e6348a51b2dce462aa8f9514e7352f"
+        }
+      ]
     },
     "img004_ja": {
       "image": "Image/img004_ja.png",

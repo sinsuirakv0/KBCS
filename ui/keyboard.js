@@ -22,6 +22,8 @@ export function keyLabel(code){return ({Space:'Space',Escape:'Esc',Comma:',',Per
 export function battleKeyAction(code,keys,state){
  const action=battleKeyActions.find(v=>keys[v.id]===code);if(!action)return null;
  if(action.id.startsWith('camera'))return {camera:action.id};
+ // 切替中は移動する枠と再切替だけを止める。停止・財布・砲・アイテムは独立。
+ if(state.page_frame&&(action.id==='page'||action.id.startsWith('slot')))return null;
  if(action.id.startsWith('slot')){const slot=Number(action.id.slice(4));if(state.rows===1){if(slot<5)return null;return {target:state.page*5+slot-5};}return {target:slot};}
  if(action.id==='page')return state.rows===1?{control:4}:null;
  return {target:({wallet:102,cannon:101,options:state.paused?(state.info_mode?308:300):100,speed:200,sniper:205,computer:203})[action.id]};

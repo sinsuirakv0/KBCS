@@ -1,4 +1,4 @@
-import {battleItems} from './battle-support.js';
+import {battleItems,battleItemsAllowed} from './battle-support.js';
 import {formationDisplayName} from './formation-model.js';
 
 // 初期条件の照合票と入力列。JSON側の設定で編成・DB・ステージを置き換えない。
@@ -68,6 +68,9 @@ function conditions({version,buildId,stage,formation,items,speed,fixedMoney,sche
     return {unitId:number(member.unitId,label+'のキャラID',0,maxU32),form:number(member.form,label+'の形態',0,3)};
   });
   const flags=Object.fromEntries(itemKeys.map(key=>[key,boolean(items[key],key)]));
+  // 禁止アイテムを黙って外すと旧プランの再現条件が変わるため、読み込み時点で知らせる。
+  if(!battleItemsAllowed({key:stage.mapKey})&&Object.values(flags).some(Boolean))
+    throw Error('チャレンジバトルではアイテムを使えません。アイテムなしで記録した戦闘JSONを選択してください。');
   return {
     version:text(version,'DBバージョン'),buildId:text(buildId,'DBビルドID'),
     stage:{mapKey:text(stage.mapKey,'マップキー'),mapName:text(stage.mapName,'マップ名'),

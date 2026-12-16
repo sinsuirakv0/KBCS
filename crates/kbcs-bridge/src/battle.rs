@@ -975,6 +975,13 @@ impl Battle {
         let code = unsafe { kbcs_core_battle_warning(self.0.as_ptr(), out.as_mut_ptr()) };
         if code == 0 { Ok(out) } else { Err(code) }
     }
+    pub fn slot_effects(&self) -> Result<[[i32; 2]; 10], u32> {
+        let mut out = [[-1; 2]; 10];
+        match unsafe { kbcs_core_battle_slot_effects(self.0.as_ptr(), out.as_mut_ptr()) } {
+            0 => Ok(out),
+            code => Err(code),
+        }
+    }
     pub fn orb_visibility(&self) -> Result<[i32; 10], u32> {
         let mut out = [0; 10];
         match unsafe { kbcs_core_battle_orb_visibility(self.0.as_ptr(), out.as_mut_ptr()) } {
@@ -1402,6 +1409,7 @@ unsafe extern "C" {
         written: *mut i32,
     ) -> u32;
     fn kbcs_core_battle_warning(battle: *const RawBattle, out: *mut i32) -> u32;
+    fn kbcs_core_battle_slot_effects(battle: *const RawBattle, out: *mut [i32; 2]) -> u32;
     fn kbcs_core_battle_orb_visibility(battle: *const RawBattle, out: *mut i32) -> u32;
     fn kbcs_core_battle_hud(
         battle: *const RawBattle,

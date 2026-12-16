@@ -9,7 +9,7 @@ import {battleAspects,battleViewportWidth,phoneCanvasSize,phoneHudInsets,phoneHu
 import {audioBlobUrl} from './src/shared/browser/audio-preview.js';
 import {createBattleResults} from './battle-results.js';
 import {createBattleSounds} from './battle-audio.js';
-import {readBattleJson,battleItems,prepareBattleImages} from './battle-support.js';
+import {readBattleJson,battleItems,battleItemsAllowed,prepareBattleImages} from './battle-support.js';
 import {catalog} from './simulation-profile.js';
 import {stageSceneInput,createStagePainter,stageMediaStats} from './src/features/stages/native-media.js';
 import {createBattleMonitor} from './battle-monitor.js';
@@ -18,7 +18,8 @@ import {createPhoneRuntime} from './phone-runtime.js';
 import {requestPopupLayouts} from './battle-result-popup.js';
 import {initializeSceneGestures,createSceneMotion} from './src/features/stages/scene-controls.js';
 import {sortieFixedMoney} from './sortie-view.js';
-import {prepareBattleInfo,drawBattleInfo,drawBattleSlotOrbs} from './battle-info.js';
+import {prepareBattleInfo} from './battle-info.js';
+import {createBattleHudTiles,drawBattleMoney,drawBattleRemaining,drawBattleSlotLabels,drawBattleSummonPulse,drawBattleUnitBox} from './battle-hud.js';
 import {prepareInspectorAssets,createBattleInspector} from './battle-inspector.js';
 import {createBattleDisplay} from './battle-display.js';
 import {createBattleDetails} from './battle-details.js';
@@ -31,9 +32,10 @@ export function battleScreenConfiguration(database,snapshot){
  const treasure=type=>catalog.treasures.filter(v=>v.effectType===type&&!v.effectFlag).reduce((sum,v)=>sum+Math.trunc(v.maximumEffect*profile.treasures[v.id]/100),0);
  const team=new Map(formation.slots.slice(0,5).filter(Boolean).map(v=>[v.unitId,v.form]));
  const combo=type=>database.combos.filter(v=>v.type===type&&comboAvailable(v,formation.slots)&&v.members.every(m=>team.has(m.id)&&team.get(m.id)>=m.form)).reduce((sum,v)=>sum+database.comboEffects[type].values[v.grade],0);
- const rule=(map.rules||[]).find(v=>v.id===0),fixed=sortieFixedMoney(map,snapshot.fixedMoney),mask=battleItems.reduce((bits,v,index)=>bits|(items[v.key]?1<<index:0),0);
+ const rule=(map.rules||[]).find(v=>v.id===0),fixed=sortieFixedMoney(map,snapshot.fixedMoney);
+ const allowed=battleItemsAllowed(map),mask=allowed?battleItems.reduce((bits,v,index)=>bits|(items[v.key]?1<<index:0),0):0;
  const speed=mask&1&&snapshot.speed===3?3:2;
- return {config:{worker_level:facility('worker'),wallet_level:facility('wallet'),attack_level:facility('cannonAttack'),charge_level:facility('cannonCharge'),chapter:['EOC','EOCZ'].includes(map.series)?map.number:3,income_treasure:treasure(3),wallet_treasure:treasure(4),charge_treasure:treasure(1),speed_treasure:treasure(17),income_combo:combo(8),wallet_combo:combo(9),charge_combo:combo(7),charge_start_combo:combo(3),items:mask|1,speed,fixed_money:rule?fixed*100:-1,costs:deployment.slots.map(v=>v.cost),present:formation.slots.map(v=>Number(!!v)),blocked:deployment.slots.map(v=>v.reasons)},itemsOn:mask,speedMode:mask&1?speed-1:0,worker:items.rich||rule?7:Math.min(7,combo(4)),money:rule?fixed*100:combo(5)*100};
+ return {config:{worker_level:facility('worker'),wallet_level:facility('wallet'),attack_level:facility('cannonAttack'),charge_level:facility('cannonCharge'),chapter:['EOC','EOCZ'].includes(map.series)?map.number:3,income_treasure:treasure(3),wallet_treasure:treasure(4),charge_treasure:treasure(1),speed_treasure:treasure(17),income_combo:combo(8),wallet_combo:combo(9),charge_combo:combo(7),charge_start_combo:combo(3),items:allowed?(mask|1):0,speed,fixed_money:rule?fixed*100:-1,costs:deployment.slots.map(v=>v.cost),present:formation.slots.map(v=>Number(!!v)),blocked:deployment.slots.map(v=>v.reasons)},itemsOn:mask,speedMode:mask&1?speed-1:0,worker:(allowed&&items.rich)||rule?7:Math.min(7,combo(4)),money:rule?fixed*100:combo(5)*100};
 }
 export async function prepareBattleScreen(database,snapshot,assets,signal,report,enemies,battleArtwork,{phone=false,onFailure}={}){
  const textPreparation=prepareBattleText();
@@ -270,13 +272,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(w<0||h<0){context.save();context.translate(x,y);context.scale(w<0?-1:1,h<0?-1:1);context.drawImage(resources.images.get(atlas.image),...cut,0,0,Math.abs(w),Math.abs(h));context.restore();}
   else context.drawImage(resources.images.get(atlas.image),...cut,x,y,w,h);
  }
- function nineSlice(name,index,centerIndex,x,y,width,height){
-  const atlas=resources.atlas.atlases[name],border=atlas.rects[index],center=atlas.rects[centerIndex],image=resources.images.get(atlas.image);
-  const left=center[0]-border[0],top=center[1]-border[1],right=border[2]-left-center[2],bottom=border[3]-top-center[3];
-  const sx=[border[0],center[0],center[0]+center[2]],sy=[border[1],center[1],center[1]+center[3]],sw=[left,center[2],right],sh=[top,center[3],bottom];
-  const dx=[x,x+left,x+width-right],dy=[y,y+top,y+height-bottom],dw=[left,width-left-right,right],dh=[top,height-top-bottom,bottom];
-  for(let row=0;row<3;++row)for(let column=0;column<3;++column)context.drawImage(image,sx[column],sy[row],sw[column],sh[row],dx[column],dy[row],dw[column],dh[row]);
- }
+ const {nineSlice,cannon}=createBattleHudTiles(context,resources);
  function number(value,base,right,y,gap=-1,scale=1,leftAligned=false){
   const digits=String(Math.max(0,Math.trunc(value))).split('').map(Number),rects=resources.atlas.atlases.img001_ja.rects;
   const width=digits.reduce((sum,v)=>sum+rects[base+v][2]*scale+gap,0)-gap;
@@ -289,8 +285,8 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   // 005d0044 / 005d0a68 / 005d1f2c / 005d2408 / 006e21c0。背景と同じ終了時計を使う。
   const slide=runtime.endingHudSlide??0,moneyY=10-slide;
   const rightEdge=screenWidth-rightInset;
-  const moneyBase=view.money_base,moneyRight=rightEdge-34,capX=number(view.wallet_max/100,moneyBase,moneyRight,moneyY),slashX=capX-29;
-  sprite('img001_ja',moneyBase+10,slashX,moneyY);number(state.money/100,moneyBase,slashX-1,moneyY);sprite('img001_ja',moneyBase+11,moneyRight,moneyY);
+  drawBattleMoney(sprite,number,state,view,rightEdge,moneyY);
+  drawBattleRemaining(context,resources,runtime,screenWidth,slide,tinted);
   // 005d0508は後ろのページを先に描き、選択ページを重ねる。
   function slots(){
   const order=view.order;
@@ -303,19 +299,11 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
    const tint=summon[0]&&summon[1]?'summon-ready':summon[0]||restricted?'slot-locked':null;
    if(tint)context.drawImage(tinted(image,[9,21,110,85],tint==='summon-ready'?[157,215,255]:[135,100,100],form.icon+'-'+tint),x,y,w,h);
    else context.drawImage(image,9,21,110,85,x,y,w,h);
-   const cost=runtime.costs[index],disabled=!tint&&(state.battle_mode||(!(cheats&1)&&cost>state.money)||runtime.wait[index]>0),base=disabled?46:35;
+   const cost=runtime.costs[index],disabled=!tint&&(state.battle_mode||(!(cheats&1)&&cost>state.money)||runtime.wait[index]>0);
    if(disabled||(!tint&&view.modes[index]===2)){context.fillStyle='rgba(0,0,0,.392)';context.fillRect(x,y,w,h);}
-   if(summon[0]&&summon[1]){const cut=resources.atlas.atlases.img002_ja.rects[53],[sx,sy]=view.labels[index];context.drawImage(tinted(resources.images.get(resources.atlas.atlases.img002_ja.image),cut,[summon[4],summon[4],summon[4]],'summon-'+summon[4]),sx+Math.trunc((110-cut[2])/2),sy+Math.trunc((85-cut[3])/2));}
-   const gauge=runtime.hud.gauges[index];
-   if(gauge[2]){
-    const [gx,gy,,cyan,red]=gauge;context.fillStyle='#000';context.fillRect(gx,gy,97,14);
-    context.fillStyle='#f00';context.fillRect(gx+2,gy+2,red,10);context.fillStyle='#0ff';context.fillRect(gx+2,gy+2,cyan,10);
-   }else if(!summon[0]&&(!restricted||resources.config.fixed_money>=0&&view.modes[index]!==2)){const [labelX,labelY]=view.labels[index];number(Math.trunc(cost/100),base,labelX+94,labelY+62,-3);sprite('img001_ja',disabled?56:45,labelX+94,labelY+62,22,26);}
+   drawBattleSummonPulse(context,view,runtime.hud,index);
    if(index<5&&!state.info_mode&&view.modes[index]===1&&!skipCombos&&runtime.comboIntro?.layout.blink<2&&runtime.comboIntro.combo?.members.some(member=>member.id===snapshot.formation.slots[index]?.unitId))sprite('img002_ja',44,x-8,y-8,w+16,h+16);
-   if(view.modes[index]===1){
-    const [labelX,labelY]=view.labels[index];
-    drawBattleSlotOrbs(context,resources.info,runtime.hud.orbIcons?.[index],labelX,labelY);
-   }
+   drawBattleSlotLabels(context,resources,view,runtime,index,restricted,disabled,sprite,number,tinted,state.info_mode);
   }
   }
   context.save();context.translate(0,slide);
@@ -326,8 +314,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(state.worker===7){sprite('img001_ja',81,4,611);sprite('img001_ja',13,4,510);sprite('img001_ja',22,73,510);}
   else {const base=canUpgrade?35:46,digits=String(Math.trunc(view.upgrade_cost/100)),right=4+[...digits].reduce((sum,v)=>sum+resources.atlas.atlases.img001_ja.rects[base+Number(v)][2]-3,3);number(view.upgrade_cost/100,base,right,611,-3);sprite('img001_ja',canUpgrade?45:56,right,611,22,26);sprite('img001_ja',canUpgrade?13:24,4,510);sprite('img001_ja',(canUpgrade?15:26)+state.worker,73,510);}
   context.restore();
-  if(view.cannon_base>=0)sprite('img002_ja',view.cannon_base,rightEdge-146,510);
-  for(let i=0;i<view.cannon_bands;++i)sprite('img002_ja',11+i,rightEdge-146,i===9?510:628-i*12);if(view.cannon_label>=0)sprite('img002_ja',view.cannon_label,rightEdge-129,581);
+  cannon(view,rightEdge);
   context.restore();
   const [pauseX,pauseY,pauseW,pauseH]=view.pause_icon;
   sprite('img002_ja',2,leftInset+pauseX-slide,pauseY,pauseW,pauseH);
@@ -365,14 +352,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(state.info_mode){
    context.fillStyle='rgba(0,0,0,'+(178/255)+')';context.fillRect(0,0,screenWidth,640);slots();
   }
-  if(view.info_box[2]){
-   nineSlice('img002_ja',48,49,...view.info_box);
-   if(state.info_mode||state.hold_frames>=16){
-    const slot=state.info_mode?state.info_slot:state.holding,form=resources.forms[slot];context.fillStyle='#fff';context.textAlign='center';context.textBaseline='top';context.font=battleFont(30);context.fillText(form?.name||'',screenWidth/2,106,920);
-    context.textBaseline='alphabetic';
-    drawBattleInfo(context,resources,snapshot.formation.slots[slot],slot,screenWidth/2,sprite,tinted);
-   }
-  }
+  drawBattleUnitBox(context,resources,snapshot.formation,view,state,screenWidth,nineSlice,sprite,tinted);
   if(state.info_mode){
    const [x,y,w,h]=view.slots[state.info_slot],blink=Math.floor(state.ui_frame/2)%2;nineSlice('img015',345+blink*2,346+blink*2,x-1,y-1,112,87);
    nineSlice('img015',341,342,screenWidth/2-461,566,128,63);sprite('img015',344,screenWidth/2-453,580,112,34);
@@ -382,7 +362,6 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  function paintFade(){context.fillStyle='#000';for(let i=0;i<view.fade_count;++i){const points=view.fade[i];context.beginPath();for(let p=0;p<view.fade_sizes[i];++p){if(!p)context.moveTo(points[0],points[1]);else context.lineTo(points[p*2],points[p*2+1]);}context.closePath();context.fill();}}
  function coordinates(event){const box=canvas.getBoundingClientRect();return {x:Math.trunc((event.clientX-box.left)*screenWidth/box.width),y:Math.trunc((event.clientY-box.top)*640/box.height)};}
  function inputPoint(event){const point=coordinates(event);return phone&&!state.paused&&!runtime.result?.mode?phoneHudPoint(point,screenWidth,{left:leftInset,right:rightInset},view?.item_icons.filter(item=>item[3]).length??0):point;}
- const cameraPointers=new Set();
  const cameraMotion=createSceneMotion();
  function comboArea(event){const intro=runtime.comboIntro;if(!intro?.combo||intro.layout.age<6||skipCombos)return false;const {x,y}=coordinates(event),[left,top]=intro.layout.skip,[,,w,h]=resources.atlas.atlases.img004_ja.rects[8];return x>=left&&x<=left+w&&y>=top&&y<=top+h;}
  function cameraArea(event){
@@ -396,26 +375,36 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   return y>=134&&y<(state.rows===2?449:543)&&!view?.slots.some(([sx,sy,w,h])=>x>=sx&&x<=sx+w&&y>=sy-1&&y<=sy+h+2);
  }
  const cameraView=()=>battleCameraView(state,runtime,camera,screenWidth);
- const gestures=initializeSceneGestures(canvas,cameraView,value=>{cameraMotion.clear();camera={...camera,...value};++cameraVersion;},{acceptPointer:event=>{if(!cameraArea(event))return false;pointer={...pointer,phase:3};cameraPointers.add(event.pointerId);return true;},acceptWheel:cameraArea,wheelTarget:(...args)=>cameraMotion.zoom(...args)});
+ const gestures=initializeSceneGestures(canvas,cameraView,value=>{cameraMotion.clear();camera={...camera,...value};++cameraVersion;},{acceptPointer:cameraArea,acceptWheel:cameraArea,wheelTarget:(...args)=>cameraMotion.zoom(...args)});
  let resultPress;
- function input(event){if(!state.paused&&comboArea(event)){event.preventDefault();if(event.type==='pointerdown')pointer.phase=3;if(event.type==='pointerup'){pointer.phase=3;skipCombos=true;++settingsVersion;}return;}const ended=!!runtime.result?.mode;if(cameraPointers.has(event.pointerId)){if(event.type==='pointerup'||event.type==='pointercancel')cameraPointers.delete(event.pointerId);return;}if(ended&&!runtime.receipt&&!runtime.continuePrompt&&runtime.ending.phase!==5)return;if(state.intro<24||playbackPaused&&!state.paused&&!(cheats&4))return;event.preventDefault();const phase={pointerdown:1,pointerup:2,pointercancel:3,pointermove:4}[event.type];if(phase===4&&!state.pointer_down&&pointer.phase!==1)return;const point=inputPoint(event);pointer={...point,phase:phase===4?4:0};if(phase===1)canvas.setPointerCapture(event.pointerId);if(phase===4)return;
-  const command={control:11,phase,...point};
-  if(ended&&phase===1){resultPress=sendInput(command);return;}
-  if(ended&&resultPress){const pressed=resultPress;resultPress=undefined;pressed.then(()=>{if(!stopped&&!error)sendInput(command);});return;}
-  sendInput(command);
- }
- for(const type of ['pointerdown','pointerup','pointercancel','pointermove'])canvas.addEventListener(type,input);
+ const hudPointer=bindBattleHudPointer(canvas,{
+  mode(){
+   if(stopped||error||state.intro<24||playbackPaused&&!state.paused&&!(cheats&4))return null;
+   if(runtime.result?.mode)return runtime.receipt||runtime.continuePrompt||runtime.ending.phase===5?'result':null;
+   return state.paused?'menu':'battle';
+  },
+  point:inputPoint,combo:event=>!state.paused&&comboArea(event),
+  skip:()=>{skipCombos=true;++settingsVersion;},
+  emit(phase,point){
+   pointer={...point,phase:phase===4?4:0};if(phase===4)return;
+   const command={control:11,phase,...point};
+   if(runtime.result?.mode&&phase===1){resultPress=sendInput(command);return;}
+   if(resultPress){const pressed=resultPress;resultPress=undefined;pressed.then(()=>{if(!stopped&&!error)sendInput(command);});return;}
+   sendInput(command);
+  }
+ });
  function wheel(event){if(runtime.result?.mode||state.paused||state.rows!==1||state.intro<24||!event.deltaY)return;const point=coordinates(event);if(point.y<543||point.x<159+(screenWidth-960)/2||point.x>801+(screenWidth-960)/2)return;event.preventDefault();control=event.deltaY>0?9:8;}
  canvas.addEventListener('wheel',wheel,{passive:false});
  function changeAspect(){try{localStorage.setItem('kbcs:battle-aspect',aspect.value);}catch{}resize();}
  aspect.addEventListener('change',changeAspect);
  const observer=new ResizeObserver(resize);
  const enemyPanel=document.getElementById('battle-actor-list'),allyPanel=document.getElementById('battle-actor-detail');
- const display=createBattleDisplay({controls,details:detailsRoot,enemies:enemyPanel,allies:allyPanel,setLarge:setLargeBattle,key,keyup,blur:()=>cameraMotion.clear(),recording});
+ const display=createBattleDisplay({controls,details:detailsRoot,enemies:enemyPanel,allies:allyPanel,setLarge:setLargeBattle,key,keyup,blur,recording});
  const monitor=phone?null:createBattleMonitor(detailsRoot,()=>({...timing,...frames.stats(),frame:state.frame,paints,firstPaint,lastPaint,activeMs,activePaints,cheats,speed:Number(speed.value),fpsLimit:Number(fps.value),lag:accumulator*(state.speed_mode?state.speed_mode+1:1)+stepQueue,images:stageMediaStats(resources.sceneImages)}));
  function command(event){
   const button=event.target.closest('[data-debug],[data-battle-control]');if(!button)return;
   const action=button.dataset.debug;
+  if(['toggle','step','ten','menu','rows','page'].includes(action))hudPointer.cancel();
   if(action==='cheats'){cheatPanel.hidden=!cheatPanel.hidden;button.setAttribute('aria-expanded',String(!cheatPanel.hidden));}
   else if(action==='toggle'){playbackPaused=!(playbackPaused||state.paused);accumulator=0;lastTime=0;lastActivePaint=undefined;if(playbackPaused&&!state.paused){state.pointer_down=0;state.holding=-1;state.hold_frames=0;pointer.phase=0;}if(state.paused&&!playbackPaused)control=1;button.textContent=playbackPaused?'再開':'一時停止';sounds.update([],state.se_level,1,playbackPaused,!!runtime.result.mode);if(audio){if(playbackPaused)audio.pause();else if(audioStarted&&!audio.ended&&!runtime.result.mode)audio.play().catch(()=>{});}}
   else if(action==='step'||action==='ten'){playbackPaused=true;stepQueue+=action==='step'?1:10;accumulator=0;if(state.paused)control=1;}
@@ -477,19 +466,19 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   if(event.code===bindings.page){event.preventDefault();event.stopPropagation();}
   const action=battleKeyAction(event.code,bindings,state);
   if(action?.camera){const view=cameraView();if(!view||error||stopped)return;event.preventDefault();event.stopPropagation();if(action.camera==='cameraReset'){cameraMotion.clear();camera={...camera,center:snapshot.stage.width,zoom:1};++cameraVersion;}else cameraMotion.key(action.camera,true);return;}
-  if(event.repeat||state.intro<24||runtime.result?.mode||error||stopped||state.page_frame)return;
+  if(event.repeat||state.intro<24||runtime.result?.mode||error||stopped)return;
   if(state.paused&&event.code!==bindings.options)return;
   if(!action)return;
   if(playbackPaused&&!state.paused&&action.target!==100&&(!(cheats&4)||!Number.isInteger(action.target)||action.target>=10))return;
   event.preventDefault();event.stopPropagation();
   const input=playbackPaused&&action.target===100?2:action.control??1000+action.target;
-  sendInput({control:input});
+  hudPointer.cancel();sendInput({control:input});
  }
  window.addEventListener('keydown',key,true);
  function keyup(event,remoteAction){const action=battleKeyAction(event.code,remoteAction?{[remoteAction]:event.code}:keyBindings,state);if(action?.camera)cameraMotion.key(action.camera,false);}
- const blur=()=>cameraMotion.clear();
+ function blur(){cameraMotion.clear();gestures();hudPointer.cancel();}
  window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);
- function visibility(){lastTime=lastCameraTime=0;lastActivePaint=undefined;presentation.reset();if(document.hidden){cameraMotion.clear();control=2;}}
+ function visibility(){lastTime=lastCameraTime=0;lastActivePaint=undefined;presentation.reset();if(document.hidden){blur();control=2;}}
  document.addEventListener('visibilitychange',visibility);
  function clockRate(){return state.intro>=24&&!state.paused&&!state.battle_mode?battlePlaybackRate(Number(speed.value),state.speed_mode):1;}
  function accrueClock(now){
@@ -533,8 +522,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   stageStats.stop();notices.remove();message.removeAttribute('title');message.setAttribute('role','status');messageHome.append(message);
   cancelAnimationFrame(raf);clearTimeout(presentationTimer);clearTimeout(updateTimer);requestController.abort();localBattle?.stop();observer.disconnect();
   aspect.removeEventListener('change',changeAspect);controls.removeEventListener('change',changeSettings);painter.dispose();monitor?.stop();controls.removeEventListener('click',command);
-  gestures.dispose();sounds.stop();tints.clear();cameraPointers.clear();canvas.removeEventListener('wheel',wheel);if(audio){audio.pause();audio.removeAttribute('src');}resources.dispose();
-  for(const type of ['pointerdown','pointerup','pointercancel','pointermove'])canvas.removeEventListener(type,input);
+  gestures.dispose();sounds.stop();tints.clear();hudPointer.dispose();canvas.removeEventListener('wheel',wheel);if(audio){audio.pause();audio.removeAttribute('src');}resources.dispose();
   root.removeEventListener('click',command);window.removeEventListener('keydown',key,true);window.removeEventListener('keyup',keyup);window.removeEventListener('blur',blur);cameraMotion.clear();
   document.removeEventListener('visibilitychange',visibility);document.removeEventListener('click',restoreBattleFocus);document.removeEventListener('change',restoreBattleFocus);
   document.removeEventListener('kbcs:phone-control',remote);
@@ -585,4 +573,40 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   recording?.attach({name:snapshot.map.key+'-'+(snapshot.stage.index+1),size:()=>[screenWidth,640],audio:()=>sounds.recordAudio(),redraw:requestInspection,button:controls.querySelector('[data-recording]')});
   await update(0);await present();if(large)showLargeHint();raf=requestAnimationFrame(animate);}catch(error){stop();throw error;}
  return {stop};
+}
+
+// ネイティブの押下状態は1本分。応答前の移動も同じ指で追い、別の指や取消後の
+// pointerup を新しいタップにしない。カメラは先に登録したジェスチャー側で処理する。
+export function bindBattleHudPointer(canvas,{mode,point,combo,skip,emit}){
+ const events=['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'];
+ let press;
+ function cancel(){
+  if(!press)return;
+  const previous=press;press=undefined;
+  if(!previous.combo)emit(3,previous.point);
+ }
+ function input(event){
+  const {type,pointerId}=event;
+  if(type==='pointerdown'){
+   if(press||event.defaultPrevented||event.button!==0)return;
+   const current=mode();if(!current)return;
+   event.preventDefault();canvas.setPointerCapture(pointerId);
+   press={pointerId,mode:current,point:point(event),combo:combo(event)};
+   if(!press.combo)emit(1,press.point);
+   return;
+  }
+  if(!press||pointerId!==press.pointerId)return;
+  if(type==='pointercancel'||type==='lostpointercapture'||press.mode!==mode()){cancel();return;}
+  event.preventDefault();
+  if(press.combo){
+   if(type==='pointerup'){press=undefined;if(combo(event))skip();}
+   return;
+  }
+  if(combo(event)){cancel();return;}
+  const next=point(event);
+  if(type==='pointermove'){press.point=next;emit(4,next);return;}
+  press=undefined;emit(2,next);
+ }
+ for(const type of events)canvas.addEventListener(type,input);
+ return {cancel,dispose(){press=undefined;for(const type of events)canvas.removeEventListener(type,input);}};
 }

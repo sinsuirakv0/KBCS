@@ -9,6 +9,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+// JP16.1.0 0070b420 / 0070bec4。揺らすのは城の絵のみ。カメラ・HP表示・判定は動かさない。
+pub(crate) fn castle_shift(frame: i32, active: bool) -> i32 {
+    if active && frame % 2 == 1 { 4 } else { 0 }
+}
+
+fn shift_enemy_castle(commands: &mut [Command], zoom: f64, frame: i32, state: i32) {
+    let shift = castle_shift(frame, state != 0);
+    if shift != 0 {
+        // 通常敵城はテクスチャ1の矩形で、背景を投影した後の座標。
+        for command in commands.iter_mut().filter(|c| c.layer == 2 && c.texture == 1) {
+            for x in command.points[..8].iter_mut().step_by(2) {
+                *x += f64::from(shift) * zoom;
+            }
+        }
+    }
+}
+
 fn yes() -> bool {
     true
 }
@@ -450,13 +467,13 @@ impl Scene {
         if input.show_effects {
             self.prepare_effects(database, input)?;
         }
-        self.draw_with_castle_state(input, 0, &mut DrawMetrics::default())
+        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default())
     }
 
     pub(crate) fn draw_with_castle_state(
         &mut self,
         input: &Input,
-        player_castle_state: i32,
+        castle_states: [i32; 2],
         metrics: &mut DrawMetrics,
     ) -> Result<Frame<'_>> {
         let started = std::time::Instant::now();
@@ -520,13 +537,14 @@ impl Scene {
                 show_player: i32::from(input.show_player),
             },
             input.battle_slide,
-            player_castle_state,
+            castle_states[0],
             input.frame,
             &mut self.paint_buffer,
         )
         .map_err(core)?;
         // 原本の描画上限ぶんは所有者が再利用し、有効な命令だけを返す。
         let mut commands = background_commands.to_vec();
+        shift_enemy_castle(&mut commands, layout.zoom, input.frame, castle_states[1]);
         if input.show_enemy
             && let Some(actor) = &self.actor
         {
@@ -671,5 +689,26 @@ impl Scene {
             }
         }
         Ok(result)
+    }
+}
+
+#[test]
+fn combat_extras_enemy_castle_moves_only_its_own_quad() {
+    for zoom in [0.49, 0.75, 1., 1.5] {
+        for (state, frame, dx) in [(0, 1, 0.), (1, 1, 4.), (1, 2, 0.), (2, 3, 4.)] {
+            let mut commands = [0, 1, 2].map(|texture| Command {
+                texture,
+                layer: 2,
+                count: 4,
+                ..Default::default()
+            });
+            shift_enemy_castle(&mut commands, zoom, frame, state);
+            for c in commands {
+                for (i, x) in c.points.iter().enumerate() {
+                    let moved = c.texture == 1 && i < 8 && i % 2 == 0;
+                    assert_eq!(*x, if moved { dx * zoom } else { 0. });
+                }
+            }
+        }
     }
 }

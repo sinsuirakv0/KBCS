@@ -93,14 +93,27 @@ void layout(const KbcsBattleScreenConfig &c,const KbcsBattleScreenState &s,KbcsB
  }
  fade(screen,s.intro,o);
 }
-int hit(const KbcsBattleScreenConfig &c,const KbcsBattleScreenState &s,int x,int y) {
+bool is_item(int target){return target>=200&&target<=205;}
+bool is_slot(int target){return target>=0&&target<10;}
+int hit(const KbcsBattleScreenConfig &c,const KbcsBattleScreenState &s,int x,int y,bool release=false) {
  const int xs[10]={159,289,419,549,679,171,301,431,561,691};
  if(s.info_mode){if(inside(x,y,width(c)/2-461,566,128,63))return 308;}
  if(s.paused&&!s.info_mode){KbcsBattleScreenLayout o{};layout(c,s,o);for(const auto &r:o.controls)if(inside(x,y,r[1],r[2],r[3],r[4]))return r[0];return -1;}
  if(inside(x,y,0,0,88,88))return 100;
  if(inside(x,y,width(c)-146,510,194,130))return 101;
  if(inside(x,y,-48,519,194,125))return 102;
- int position=5;for(int id=5;id>=0;--id){if(!(c.items&(1<<id)))continue;if(inside(x,y,width(c)+position*88-528,43,88,88))return 200+id;--position;}
+ // JP16.1.0 00a4c458 / 009e12a4：両端を含むため境界1pxは2個に重なる。
+ // 00702fd4：説明は最後に一致したID、解放は操作可能な0→3→5の先勝ち。
+ int position=5,item=-1;
+ for(int id=5;id>=0;--id){
+  if(!(c.items&(1<<id)))continue;
+  if(inside(x,y,width(c)+position*88-528,43,88,88)){
+   if(!release)return 200+id;
+   if(id==0||id==3||id==5)item=200+id;
+  }
+  --position;
+ }
+ if(item>=0)return item;
  if(s.page_frame)return -1;
  for(int i=0;i<(s.rows==2?10:5);++i){int slot=s.rows==2?i:s.page*5+i,top=544-(s.rows==2&&i<5?95:0);if(inside(x,y,xs[s.rows==2?i%5:slot]+(width(c)-960)/2,top-1,110,88))return slot;}
  return -1;
@@ -122,15 +135,24 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
  // PCのキー入力も、同じrelease分岐・5表示tickの待機・生産判定を使う。
  const bool direct=in.control==11;if(direct){if(in.ticks)return 1;in.control=0;}
  const int key=in.control>=1000?in.control-1000:-1;
+ // 説明の閉じアニメーションは、次のタップの入力制限ではない。
+ const auto resetPointer=[&](){
+  s.pointer_down=0;s.gesture=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;
+  s.description_wait=0;s.description_item=-1;
+ };
+ const auto beginPointer=[&](){
+  resetPointer();s.pointer_down=1;s.start_x=in.x;s.start_y=in.y;
+ };
  if(key>=0){
   if(!((key>=0&&key<10)||(key>=100&&key<=102)||key==200||key==203||key==205||key==300||key==308))return 1;
-  if(in.phase)return 1;in.control=0;in.phase=2;
+  if(in.phase)return 1;
+  in.control=0;in.phase=2;
   // キーは独立したタップ。以前のスワイプ/長押しを引き継がない。
-  s.pointer_down=0;s.gesture=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;
+  resetPointer();
  }
  const auto inputTarget=[&](int x,int y){
-  if(key<0)return hit(c,s,x,y);
-  if(key<10&&s.rows==1&&(key/5!=s.page||s.page_frame))return -1;
+  if(key<0)return hit(c,s,x,y,in.phase==2);
+  if(key<10&&(s.page_frame||(s.rows==1&&key/5!=s.page)))return -1;
   if(key>=200&&key<206&&!(c.items&(1<<(key-200))))return -1;
   if(s.paused&&!s.info_mode&&key<300)return -1;
   if(key==300&&(!s.paused||s.info_mode))return -1;
@@ -147,8 +169,8 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
  s.request_slot=-1;s.request_cannon=0;s.request_action=0;
  const auto sound=[&](int id){return hook?hook(user,KBCS_BATTLE_SCREEN_SOUND+id,&s):0;};
  if(in.control==1){if(s.info_mode){s.info_mode=0;s.rows=s.saved_rows?s.saved_rows:2;}s.paused=0;}
- if(in.control==2){s.paused=1;s.pointer_down=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;}
- if(in.control==3){s.rows=3-s.rows;s.page_frame=0;s.pointer_down=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;}
+ if(in.control==2){s.paused=1;resetPointer();}
+ if(in.control==3){s.rows=3-s.rows;s.page_frame=0;resetPointer();}
  if(second_page&&(in.control==4||in.control==8||in.control==9))change_page(s,in.control!=8);
  if(in.control==5)toggle_speed(c,s);
  if(in.control==6&&(c.items&8))s.items_on^=8;
@@ -157,6 +179,10 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
   return hook(user,KBCS_BATTLE_SCREEN_SNIPER,&s);
  };
  if(in.control==7){const auto code=sniper();if(code)return code;}
+ // 00708b30..00709454：段送りの制限は出撃枠だけ。アイテム説明中は
+ // 同じ指を離すまで、他のアイテム以外の操作へ遷移しない。
+ const auto itemHeld=[&](){return s.pointer_down&&s.description_wait>0;};
+ const auto slotAllowed=[&](){return !itemHeld()&&!s.gesture&&s.hold_frames<14;};
  const auto release=[&](int target)->uint32_t{
    if(s.paused){if(s.info_mode&&target>=0&&target<10&&c.present[target])s.info_slot=target;if(target>=300&&target!=306){
      // 008ff260/008ff388はrelease時に音量を変え、その音量でSE11を鳴らす。
@@ -164,25 +190,28 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
      if(target==305)s.se_level=(s.se_level+1)%4;
      const auto code=sound(11);if(code)return code;s.pending_control=target;s.guard=1;
     }}
-   else if(!s.gesture&&!s.battle_mode){
+   else if(!s.battle_mode&&(!itemHeld()||is_item(target))){
     if(target==100||target==200||target==203||target==205){const auto code=sound(11);if(code)return code;s.pending_control=target;s.guard=1;}
     if(target==101){s.request_cannon=1;if(hook){const auto code=hook(user,2,&s);if(code)return code;}}
     if(target==102){const bool allowed=s.worker<7&&s.money>=upgrade(c,s.worker);if(allowed){s.money-=upgrade(c,s.worker);++s.worker;s.wallet_flash=13;}const auto code=sound(allowed?19:15);if(code)return code;}
-    if(target>=0&&target<10&&s.hold_frames<14){
+    if(is_slot(target)&&slotAllowed()){
      if(immediate&&c.present[target]&&!c.blocked[target]){s.request_slot=target;if(hook){const auto code=hook(user,1,&s);if(code)return code;}}
      else{s.pending_control=target;s.guard=1;}
     }
    }
-   s.pointer_down=0;if(s.holding<0||s.hold_frames<14){s.holding=-1;s.hold_frames=0;s.hold_wait=0;}
+   s.pointer_down=0;s.gesture=0;if(s.holding<0||s.hold_frames<14){s.holding=-1;s.hold_frames=0;s.hold_wait=0;}
   return 0;
  };
+ // OSの取消座標はドラッグでも解放でもない。待機中・0tickでも取り消す。
+ if(in.phase==3){resetPointer();in.phase=0;}
  // PCのポインター通知も描画待ちを挟まず受ける。原本の5表示更新は省略しない。
  if(direct&&s.intro>=24&&!s.battle_mode&&!s.guard){
   s.pointer_x=in.x;s.pointer_y=in.y;
-  if(in.phase==1){s.pointer_down=1;s.start_x=in.x;s.start_y=in.y;s.gesture=0;
-   const int target=inputTarget(in.x,in.y);if((target>=0&&target<10)||(target>=100&&target<=102)||(target>=300&&target<=308&&target!=306)){const auto code=sound(10);if(code)return code;}
-  }else if(in.phase==2){const auto code=release(inputTarget(in.x,in.y));if(code)return code;}
-  else if(in.phase==3){s.pointer_down=0;s.holding=-1;s.hold_frames=s.hold_wait=0;}
+  if(in.phase==1)beginPointer();
+  const int target=inputTarget(in.x,in.y);
+  if(in.phase==1&&(is_slot(target)||(target>=100&&target<=102)||(target>=300&&target<=308&&target!=306))){const auto code=sound(10);if(code)return code;}
+  if((in.phase==1||in.phase==4)&&s.pointer_down&&!s.paused&&is_item(target)){s.description_item=target-200;s.description_wait=4;}
+  if(in.phase==2){const auto code=release(target);if(code)return code;}
  }
  // PCキーは入力だけを直ちに処理し、論理Fや待機中のキー列を増やさない。
  if(key>=0&&!in.ticks&&!s.guard&&s.intro>=24&&!s.battle_mode){
@@ -191,8 +220,8 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
  // ホスト側で止めた同一Fでは、即生産チートだけを入力として処理する。
  if(!direct&&key<0&&!in.ticks&&immediate&&in.phase==2&&!s.paused&&!s.battle_mode&&s.intro>=24){
   const int target=inputTarget(in.x,in.y);
-  if(target>=0&&target<10&&c.present[target]&&!c.blocked[target]){s.request_slot=target;if(hook){const auto code=hook(user,1,&s);if(code)return code;}}
-  s.pointer_down=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;
+  if(is_slot(target)&&slotAllowed()&&!s.guard&&c.present[target]&&!c.blocked[target]){s.request_slot=target;if(hook){const auto code=hook(user,1,&s);if(code)return code;}}
+  resetPointer();
  }
  for(int tick=0;tick<in.ticks;++tick){
   const int previous_target=s.pointer_down?hit(c,s,s.pointer_x,s.pointer_y):-1;
@@ -201,9 +230,9 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
   if(!s.pointer_down&&!(tick==0&&(in.phase==1||in.phase==2))){s.hold_frames=0;if(s.hold_wait>0&&--s.hold_wait==0)s.holding=-1;}
   if(s.wallet_flash&&!s.paused)--s.wallet_flash;
   if(s.intro<24){++s.intro;continue;}
-  if(s.battle_mode){s.pointer_down=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;s.guard=0;s.pending_control=-1;}
+  if(s.battle_mode){resetPointer();s.guard=0;s.pending_control=-1;}
   if(s.page_frame&&!s.paused&&!(tick==0&&(in.control==4||in.control==8||in.control==9))){s.page_frame+=s.page_step?s.page_step:1;if(s.page_frame>5){s.page=1-s.page;s.page_frame=0;}else if(s.page_frame<1)s.page_frame=0;}
-  if(tick==0&&in.phase){s.pointer_x=in.x;s.pointer_y=in.y;if(in.phase==1){s.pointer_down=1;s.start_x=in.x;s.start_y=in.y;s.gesture=0;}}
+  if(tick==0&&in.phase){s.pointer_x=in.x;s.pointer_y=in.y;if(in.phase==1&&!s.guard&&!s.battle_mode)beginPointer();}
   // 006d6d04: 009f4a74と006ee6c8は論理更新の入口006d74dcより前。再生産残り1Fではまだ出撃できない。
   const int pending_slot=s.pending_control;
   if(s.guard==5&&pending_slot>=0&&pending_slot<10){
@@ -226,7 +255,7 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
   // 006d6d04: 経済は論理更新、ボタンの待機は表示更新で一度だけ進める。
   if(s.guard){if(++s.guard>5){s.guard=0;const int target=s.pending_control;s.pending_control=-1;
     if(target==200)toggle_speed(c,s);
-    else if(target==203)s.items_on^=8;
+    else if(target==203&&(c.items&8))s.items_on^=8;
     else if(target==205){const auto code=sniper();if(code)return code;}
     else if(target==100)s.paused=1;
     else if(target==300)s.paused=0;
@@ -236,24 +265,32 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
     else if(target==303){s.rows=3-s.rows;s.page_frame=0;}
 
 
-   }if(tick==0&&(in.phase==2||in.phase==3))s.pointer_down=0;if(s.description_wait)--s.description_wait;if(hook){const auto code=hook(user,5,&s);if(code)return code;}continue;}
+   }if(tick==0&&in.phase==2)s.pointer_down=0;if(s.description_wait)--s.description_wait;if(hook){const auto code=hook(user,5,&s);if(code)return code;}continue;}
   int target=inputTarget(s.pointer_x,s.pointer_y);
   // 006dca34..006dcf80 / オプションのcallback event0。押し直し・領域への再進入だけ。
   const bool press_sound=(target>=0&&target<10)||(target>=100&&target<=102)||(target>=300&&target<=308&&target!=306);
   if(key>=0&&tick==0&&!s.battle_mode&&press_sound){const auto code=sound(10);if(code)return code;}
-  if(!s.battle_mode&&s.pointer_down&&!s.gesture&&press_sound&&(target!=previous_target||(tick==0&&in.phase==1))){
+  if(!s.battle_mode&&s.pointer_down&&(!s.gesture||!is_slot(target))&&press_sound&&(target!=previous_target||(tick==0&&in.phase==1))){
    const auto code=sound(10);if(code)return code;
   }
-  if(s.pointer_down&&!s.paused&&target>=200&&target<=205){s.description_item=target-200;s.description_wait=5;}
+  if(s.pointer_down&&!s.paused){
+   if(is_item(target)&&!(tick==0&&in.phase==2)){s.description_item=target-200;s.description_wait=5;}
+   else if(itemHeld())s.description_wait=5;
+  }
   // 009f4228: 縦変位25px以上、上225度超315度未満/下45〜135度。
-  if(second_page&&s.pointer_down&&!s.paused&&s.rows==1&&!s.gesture&&s.hold_frames<14&&s.description_wait==0){
-   const int dx=s.pointer_x-s.start_x,dy=s.pointer_y-s.start_y;
+  if(second_page&&s.pointer_down&&!s.paused&&s.rows==1&&!s.gesture&&s.hold_frames<14&&!itemHeld()){
+   const I dx=I(s.pointer_x)-s.start_x,dy=I(s.pointer_y)-s.start_y;
    double angle=std::atan2(double(dy),double(dx))*180/3.141592653589793;if(angle<0)angle+=360;
    const int direction=int(angle);
    if((dy< -24&&direction>224&&direction<316)||(dy>24&&direction>=45&&direction<=135))change_page(s,dy>0?1:0);
   }
-  if(tick==0&&in.phase==2){const auto code=release(target);if(code)return code;}else if(tick==0&&in.phase==3){s.pointer_down=0;s.holding=-1;s.hold_frames=0;s.hold_wait=0;}
-  if(s.pointer_down&&!s.paused&&!s.gesture&&target>=0&&target<10&&c.present[target]){if(s.holding!=target){s.holding=target;s.hold_frames=0;s.hold_wait=0;}else s.hold_frames=std::min(100000,s.hold_frames+1);if(s.hold_frames>=14)s.hold_wait=3;}
+  if(tick==0&&in.phase==2){const auto code=release(target);if(code)return code;}
+  if(s.pointer_down&&!s.paused&&!s.gesture&&!itemHeld()&&is_slot(target)&&c.present[target]){
+   // 00703140 / 0070939c / 007094b0：枠を替えたFは加算しない。時計は指を離すまで共通。
+   if(s.holding==target&&previous_target==target)s.hold_frames=std::min(100000,s.hold_frames+1);
+   s.holding=target;
+   if(s.hold_frames>=14)s.hold_wait=3;
+  }
   if(s.description_wait)--s.description_wait;
   if(hook){const auto code=hook(user,5,&s);if(code)return code;}
 

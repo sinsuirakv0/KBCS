@@ -705,12 +705,15 @@ extern "C" uint32_t kbcs_core_actor_attack_wait(KbcsActor actors[2][51],const Kb
  }catch(...){actorAt(actors,side,slot)=backup;return 3;}
 }
 
-extern "C" uint32_t kbcs_core_actor_intent(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t *burrow_blocked){
+static uint32_t battleIntent(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t *burrow_blocked,uint32_t &battleSeed){
  if(!actors||!environment||!burrow_blocked)return 1;
  try{
-  KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};uint32_t seed=1;
-  Context context{definition,copy,actors,request,seed};n_006d823c(context,0);*burrow_blocked=context.intentBlocked;return 0;
+  KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};uint32_t seed=battleSeed;
+  Context context{definition,copy,actors,request,seed};n_006d823c(context,0);*burrow_blocked=context.intentBlocked;battleSeed=seed;return 0;
  }catch(...){return 3;}
+}
+extern "C" uint32_t kbcs_core_actor_intent(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t *burrow_blocked){
+ uint32_t seed=1;return battleIntent(actors,environment,burrow_blocked,seed);
 }
 
 extern "C" uint32_t kbcs_core_actor_retire(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
@@ -726,42 +729,56 @@ extern "C" uint32_t kbcs_core_actor_retire(KbcsActor actors[2][51],const KbcsAct
  }catch(...){actorAt(actors,side,slot)=backup;return 3;}
 }
 
-extern "C" uint32_t kbcs_core_actor_enemy_knockback(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
-    int32_t side,int32_t slot,const KbcsActorEnemyDeath *input,KbcsActorEnemyDeathResult *out){
+static uint32_t enemyKnockback(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
+    int32_t side,int32_t slot,const KbcsActorEnemyDeath *input,KbcsActorEnemyDeathResult *out,uint32_t &battleSeed){
  if(!actors||!environment||!input||!out||side<0||side>1||slot<1||slot>=actorEnd()||input->cohort_count<0||(input->cohort_count&&!input->cohort))return 1;
  for(int value:{input->quiet,input->score_enabled,input->notifications,input->money_disabled,input->recording,input->cohort_present})if(value<0||value>1)return 1;
  const auto backup=actorAt(actors,side,slot);KbcsActorEnemyDeathResult result{};result.selected_bonus_slot=result.bonus_visual_slot=result.cohort_serial=result.sound= -1;result.score=input->score;
  if(!backup.words[0]||(environment->unit_modes[side]&1)||backup.words[1]!=3){*out=result;return 0;}
  std::array<int32_t,51> regular{};std::vector<int32_t> extra;int32_t *kills=regular.data();if(actorEnd()>51){extra.resize(actorEnd());kills=extra.data();}for(int i=0;i<actorEnd();++i)kills[i]=actorAt(actors,1-side,i).words[241];
  try{
-  KbcsActorDefinition definition{};definition.cells[6]=input->money_base;auto copy=*environment;KbcsSpawnRequest request{};request.side=side;request.raw=backup.words[0];uint32_t seed=1;
+  KbcsActorDefinition definition{};definition.cells[6]=input->money_base;auto copy=*environment;KbcsSpawnRequest request{};request.side=side;request.raw=backup.words[0];uint32_t seed=battleSeed;
   Context context{definition,copy,actors,request,seed};context.boundary=&input->boundary;context.enemyDeath=input;context.enemyDeathResult=&result;
-  n_006ed43c(context,0,0,side,slot);result.handled=1;*out=result;return 0;
+  n_006ed43c(context,0,0,side,slot);battleSeed=seed;result.handled=1;*out=result;return 0;
  }catch(...){actorAt(actors,side,slot)=backup;for(int i=0;i<actorEnd();++i)actorAt(actors,1-side,i).words[241]=kills[i];return 3;}
 }
+extern "C" uint32_t kbcs_core_actor_enemy_knockback(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
+    int32_t side,int32_t slot,const KbcsActorEnemyDeath *input,KbcsActorEnemyDeathResult *out){
+ // 戦闘状態を受け取らない従来の単体APIは互換性を維持する。
+ uint32_t seed=1;return enemyKnockback(actors,environment,side,slot,input,out,seed);
+}
 
-extern "C" uint32_t kbcs_core_actor_enemy_displacement(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
-    int32_t side,int32_t slot,int32_t boundary,int32_t *handled){
+static uint32_t enemyDisplacement(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
+    int32_t side,int32_t slot,int32_t boundary,int32_t *handled,uint32_t &battleSeed){
  if(!actors||!environment||!handled||side<0||side>1||slot<1||slot>=actorEnd())return 1;
  const auto backup=actorAt(actors,side,slot);const auto action=backup.words[1];
  if(!backup.words[0]||(environment->unit_modes[side]&1)||(action!=5&&action!=6)){*handled=0;return 0;}
  try{
-  KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};uint32_t seed=1;
+  KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};uint32_t seed=battleSeed;
   Context context{definition,copy,actors,request,seed};context.boundary=&boundary;
-  n_006ed8d4(context,0,0,side,slot);*handled=1;return 0;
+  n_006ed8d4(context,0,0,side,slot);battleSeed=seed;*handled=1;return 0;
  }catch(...){actorAt(actors,side,slot)=backup;return 3;}
 }
+extern "C" uint32_t kbcs_core_actor_enemy_displacement(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
+    int32_t side,int32_t slot,int32_t boundary,int32_t *handled){
+ uint32_t seed=1;return enemyDisplacement(actors,environment,side,slot,boundary,handled,seed);
+}
 
-extern "C" uint32_t kbcs_core_actor_unit_knockback(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
-    int32_t side,int32_t slot,const KbcsActorKnockback *input,KbcsActorKnockbackResult *out){
+static uint32_t unitKnockback(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
+    int32_t side,int32_t slot,const KbcsActorKnockback *input,KbcsActorKnockbackResult *out,uint32_t &battleSeed){
  if(!actors||!environment||!input||!out||side<0||side>1||slot<1||slot>=actorEnd()||input->cost<0)return 1;
  const auto backup=actorAt(actors,side,slot);const auto action=backup.words[1];KbcsActorKnockbackResult result{0,0,-1};
  if(!backup.words[0]||!(environment->unit_modes[side]&1)||(action!=3&&action!=5&&action!=6&&action!=7)){*out=result;return 0;}
  try{
-  KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};uint32_t seed=1;
+  KbcsActorDefinition definition{};auto copy=*environment;KbcsSpawnRequest request{};uint32_t seed=battleSeed;
   Context context{definition,copy,actors,request,seed};context.knockback=input;context.knockbackResult=&result;context.boundary=&input->boundary;
-  n_006eb7e0(context,0,0,side,slot);result.handled=1;*out=result;return 0;
+  n_006eb7e0(context,0,0,side,slot);battleSeed=seed;result.handled=1;*out=result;return 0;
  }catch(...){actorAt(actors,side,slot)=backup;return 3;}
+}
+extern "C" uint32_t kbcs_core_actor_unit_knockback(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,
+    int32_t side,int32_t slot,const KbcsActorKnockback *input,KbcsActorKnockbackResult *out){
+ // 戦闘状態を受け取らない従来の単体APIは互換性を維持する。
+ uint32_t seed=1;return unitKnockback(actors,environment,side,slot,input,out,seed);
 }
 
 extern "C" uint32_t kbcs_core_actor_walk(KbcsActor actors[2][51],const KbcsActorEnvironment *environment,int32_t side,int32_t slot,int32_t *handled){

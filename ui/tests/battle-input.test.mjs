@@ -90,3 +90,16 @@ try{
  popup.stop();draws.length=0;popup.paint(context,{index:0},atlas,images);assert.equal(draws.length,0);
 }finally{globalThis.document=beforeDocument;globalThis.fetch=beforeFetch;}
 console.log('first paint, direct keys and batched reward popup passed');
+
+// JP16.1.0 の M000 は速度ボタンそのものを含めて6種禁止。保存済みの選択は上書きしない。
+{
+ const items={speedup:true,radar:true,rich:true,computer:true,okame:true,sniper:true};
+ const stale={...snapshot,items,speed:3};
+ for(const map of [{key:'M000'},{nativeKind:-6},{nativeId:12000}]){
+  const off=battleScreenConfiguration({combos:[]},{...stale,map});
+  assert.deepEqual([off.config.items,off.itemsOn,off.speedMode,off.worker],[0,0,0,0]);
+ }
+ const normal=battleScreenConfiguration({combos:[]},{...stale,map:{key:'SR002',nativeKind:-23}});
+ assert.deepEqual([normal.config.items,normal.itemsOn,normal.speedMode,normal.worker],[63,63,2,7]);
+ assert.ok(Object.values(items).every(Boolean));
+}

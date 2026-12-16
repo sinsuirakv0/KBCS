@@ -76,6 +76,17 @@ async function prepareInterference(database,snapshot,manifest,units,inputs,layou
  return image;
 }
 
+// 0070e9bc / 0070f52c: 親の選択形態で召喚先が変わる。子は常に第1形態。
+function spiritDescription(units,member){
+ if(!member)return [];
+ const parent=units.get(member.unitId)?.forms.find(form=>form.index===member.form);
+ const target=parent?.abilities.find(ability=>ability.key==='spirit')?.unitId;
+ const spirit=Number.isSafeInteger(target)&&target>=0?units.get(target):null;
+ if(!spirit?.isSpirit)return [];
+ const text=spirit.forms.find(form=>form.index===0)?.description;
+ return typeof text==='string'?text.split(/\r?\n/).map(line=>line.trim()).filter(Boolean).slice(0,3):[];
+}
+
 export async function prepareBattleInfo(database,snapshot,signal,propertyImage){
  const [manifest,equipment]=await Promise.all([readBattleJson('/images/native-combo/manifest.json',{signal}),readBattleJson('/api/formation-equipment',{signal})]),units=new Map(database.units.map(unit=>[unit.id,unit]));
  const orbs=new Map(equipment.items.filter(item=>item.support!=='unsupported').map(item=>[item.id,item.equipment])),images=new Map();
@@ -101,7 +112,9 @@ export async function prepareBattleInfo(database,snapshot,signal,propertyImage){
    }),
   ]);
  }
- return {manifest,layouts,orbs,images,slotOrbs,interferenceImage};
+ const spiritLines=snapshot.formation.slots.map(member=>spiritDescription(units,member));
+ const rarityBadges=snapshot.map?.rules?.some(rule=>rule.id===3)??false;
+ return {manifest,layouts,orbs,images,slotOrbs,interferenceImage,spiritLines,rarityBadges};
 }
 // 006a4e9cは両入口で共通。本能玉は原本の4部品・倍率・影の色/透明度を使う。
 export function drawBattleInfo(context,resources,member,slot,center,sprite,tinted){

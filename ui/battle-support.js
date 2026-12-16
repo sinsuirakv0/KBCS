@@ -3,6 +3,15 @@ import {catalog,normalizeSimulationProfile} from './simulation-profile.js';
 import {resolveFormationMember} from './formation-model.js';
 
 export const battleItems=[{id:0,key:'speedup',name:'スピードアップ'},{id:1,key:'radar',name:'トレジャーレーダー'},{id:2,key:'rich',name:'ネコボン'},{id:3,key:'computer',name:'ニャンピュータ'},{id:4,key:'okame',name:'おかめはちもく'},{id:5,key:'sniper',name:'スニャイパー'}];
+// JP16.1.0 005e6ec4 / 005e6f48。旧スナップショット・戦闘JSONにはマップキーしかない。
+export function battleItemsAllowed(map){
+ return map?.nativeKind!==-6&&map?.nativeId!==12000&&map?.key!=='M000';
+}
+// 選択済みの設定は別の面でも使うので、出撃時のコピーだけを無効にする。
+export function sortieItemSelection(map,items,speed){
+ const selected=battleItemsAllowed(map)?{...items}:Object.fromEntries(battleItems.map(({key})=>[key,false]));
+ return {items:selected,speed:selected.speedup?speed:1};
+}
 export async function readBattleJson(path,options){
   const response=await fetch(path,options),value=await response.json();
   if(!response.ok)throw Error(value.error||'読み込みに失敗しました');return value;
@@ -13,7 +22,9 @@ export function selectBattleArtwork(manifest,hashes){
   const atlases=Object.fromEntries(Object.entries(manifest.atlases).map(([name,atlas])=>{
     const sources=Object.entries(atlas.sources);
     if(sources.every(([path,source])=>hashes[path]===source.sha256))return [name,atlas];
-    if(atlas.compatibleSources&&sources.every(([path])=>hashes[path]&&hashes[path]===atlas.compatibleSources[path])){
+    // JP16.1のimg015は末尾に矩形が追加された。同一版の画像・矩形の組だけを採用する。
+    const verified=[atlas.compatibleSources,...(atlas.additionalCompatibleSources??[])];
+    if(verified.some(pair=>pair&&sources.every(([path])=>hashes[path]&&hashes[path]===pair[path]))){
       return [name,{...atlas,url:'/api/asset/'+atlas.image}];
     }
     for(const [path,source] of sources)if(hashes[path]!==source.sha256)differences.push({path,missing:hashes[path]==null});
