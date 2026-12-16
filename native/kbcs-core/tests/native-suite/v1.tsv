@@ -1,0 +1,43 @@
+kbcs-native-tests	1
+core	5	1507021
+# 実行用の固定期待値。根拠と制御条件はケースIDで v1-oracles.json へ。
+# KBCS 58072d0d / exported ABI 5 / ruleset 1507021 (not a game data version)
+rng	rng-zero-bound	reference	1	0	0	1	0
+rng	rng-negative-bound	reference	305419896	-1	0	305419896	0
+rng	rng-min-bound	reference	4294967295	-2147483648	0	4294967295	0
+rng	rng-one-still-draws	reference	1	1	0	268476417	0
+rng	rng-next-draw	reference	268476417	1	0	1157628417	0
+rng	rng-high-bit	reference	2147483648	1	0	2684370944	0
+rng	rng-all-one-bits	reference	4294967295	1	0	268410879	0
+rng	rng-upper-half-modulus	reference	4280464916	2147483647	0	2559730404	412246757
+rng	rng-non-power-of-two	spec	3735928559	97	0	1549527639	72
+rng	rng-large-prime	spec	4294967295	2147483629	0	268410879	268410879
+rng	rng-seed-1572	spec	1572	100	0	1139246662	62
+rng	rng-zero-seed	synthetic	0	100	1	0	-2147483648
+rng	rng-zero-seed-zero-bound	synthetic	0	0	1	0	-2147483648
+stat	stat-growth-round-down	spec	1	49	0	0	0	0	0	0,0,0,0,0,0
+stat	stat-growth-round-half-up	spec	1	50	0	0	0	0	0	1,1,1,1,1,1
+stat	stat-treasure-fraction	reference	8	680	150	0	0	0	0	54,135,135,135,135,135
+stat	stat-treasure-fraction-second	reference	16	680	150	0	0	0	0	109,272,272,272,272,272
+stat	stat-each-multiplier-rounds	reference	13	520	150	15	20	17	0	68,170,195,234,273,273
+stat	stat-zero-growth	spec	2147483647	0	10000	1000	1000	1000	0	0,0,0,0,0,0
+stat	stat-negative-base	synthetic	-1	100	0	0	0	0	1	-
+stat	stat-growth-out-of-domain	synthetic	1	100001	0	0	0	0	1	-
+stat	stat-overflows-first	synthetic	2147483647	101	0	0	0	0	2	-
+stat	stat-overflows-after-treasure	synthetic	2147483647	100	1	0	0	0	2	-
+hit	hit-no-modifiers	reference	unit	attack=13	0	13	0=13,1=13,5=13,20=13
+hit	hit-rounded-at-each-stage	reference	unit	attack=13,critical=1,strengthen=17,weaken=57,savage=43,abilities=1,fruit=147,strong_combo=15	0	44	0=13,1=26,2=30,3=30,4=17,5=24,6=44,20=44
+hit	hit-witch-offense	reference	unit	attack=103,abilities=32	0	515	5=103,9=515,20=515
+hit	hit-witch-defense-reference	reference	enemy	attack=103,abilities=32	0	10	5=103,9=10,20=10
+hit	hit-witch-defense-one-step-is-wrong	spec	enemy	attack=19,abilities=32,witch_combo=100	0	0	5=19,9=0,20=0
+hit	hit-metal-noncritical	reference	unit	attack=13,raw_attack=8,metal=1,attack_orb=500	0	1	15=53,19=1,20=1
+hit	hit-metal-critical	reference	unit	attack=13,raw_attack=8,critical=1,metal=1,attack_orb=500	0	66	1=26,15=66,19=66,20=66
+hit	hit-strong-resistant-super	reference	enemy	attack=103,abilities=25,fruit=147	0	1	6=46,7=10,8=1,20=1
+hit	hit-friendly-base-decoration	spec	enemy	attack=1000,base_reduction=2500,decoration_reduction=2000	0	600	16=1000,17=750,18=600,20=600
+hit	hit-castle-skips-base-decoration	spec	enemy	attack=1000,castle=1,base_reduction=2500,decoration_reduction=2000	0	1000	16=1000,17=1000,18=1000,20=1000
+hit	hit-castle-breaker-keeps-fourfold	spec	enemy	attack=1000,castle=1,castle_breaker=1,base_reduction=2500,decoration_reduction=2000	0	4000	8=4000,17=4000,18=4000,20=4000
+hit	hit-attack-orb-below-product-limit	synthetic	unit	attack=1000,raw_attack=21474836,attack_orb=100	0	21475836	15=21475836,20=21475836
+hit	hit-attack-orb-product-overflow	synthetic	unit	attack=1000,raw_attack=21474837,attack_orb=100	2	-	-
+hit	hit-weaken-percent-invalid	synthetic	unit	attack=13,weaken=101	1	-	-
+hit	hit-blocked-zeroes-all	synthetic	unit	attack=1000,critical=1,blocked=1	0	0	0=0,1=0,19=0,20=0
+hit	hit-immunity-is-final	synthetic	enemy	attack=53,immune=1	0	0	0=53,18=53,19=53,20=0

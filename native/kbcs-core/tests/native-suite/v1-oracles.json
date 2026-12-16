@@ -1,0 +1,307 @@
+{
+  "schemaVersion": 1,
+  "fixture": "v1.tsv",
+  "fixtureSha256": "dce3bdfd0e41be7fad224273cd8139788fbe97b7a1860401fbf41fe5a3407d5c",
+  "checkedOnJst": "2026-12-16",
+  "target": {
+    "kbcsCommit": "58072d0dab3b6bebb61ffd6f90471308e5d2f73f",
+    "abi": 5,
+    "returnedRuleset": 1507021,
+    "dataReadsAtRuntime": false
+  },
+  "legacyReference": {
+    "game": "JP 15.7.2",
+    "architecture": "arm64-v8a",
+    "binarySha256": "6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea",
+    "date": "2026-10-21 / 保存原本の局所検証",
+    "paths": [
+      "../native-vectors.json",
+      "../random-vectors.json",
+      "../../docs/native-calculation.md"
+    ]
+  },
+  "newerReference": {
+    "game": "JP 16.1.0",
+    "architecture": "arm64-v8a",
+    "binarySha256": "ad69fba760e310f06936986bda51213b8b7bfa0498c951c461baad75fe2e02cd",
+    "date": "2026-12-15 / 実命令列の既存監査",
+    "paths": [
+      "../../docs/damage-core-20261215.md"
+    ]
+  },
+  "cases": {
+    "rng-zero-bound": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "非正の範囲は戻り値0、状態を進めない。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-negative-bound": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "非正の範囲は戻り値0、状態を進めない。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-min-bound": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "非正の範囲は戻り値0、状態を進めない。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-one-still-draws": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "32個のGF(2)係数から得た次状態 268476417。範囲 1 で割ると余り 0。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-next-draw": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "32個のGF(2)係数から得た次状態 1157628417。範囲 1 で割ると余り 0。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-high-bit": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "32個のGF(2)係数から得た次状態 2684370944。範囲 1 で割ると余り 0。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-all-one-bits": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "32個のGF(2)係数から得た次状態 268410879。範囲 1 で割ると余り 0。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-upper-half-modulus": {
+      "group": "rng",
+      "oracle": "reference",
+      "source": "random-vectors.json: JP15.7.2・ARM64 capture; 0044a8d8/0044a8e8",
+      "derivation": "32個のGF(2)係数から得た次状態 2559730404。範囲 2147483647 で割ると余り 412246757。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-non-power-of-two": {
+      "group": "rng",
+      "oracle": "spec",
+      "source": "JP15.7.2/16.1.0で確認した32 bit Xorshiftの範囲規約",
+      "derivation": "32個のGF(2)係数から得た次状態 1549527639。範囲 97 で割ると余り 72。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-large-prime": {
+      "group": "rng",
+      "oracle": "spec",
+      "source": "JP15.7.2/16.1.0で確認した32 bit Xorshiftの範囲規約",
+      "derivation": "32個のGF(2)係数から得た次状態 268410879。範囲 2147483629 で割ると余り 268410879。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-seed-1572": {
+      "group": "rng",
+      "oracle": "spec",
+      "source": "JP15.7.2/16.1.0で確認した32 bit Xorshiftの範囲規約",
+      "derivation": "32個のGF(2)係数から得た次状態 1139246662。範囲 100 で割ると余り 62。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-zero-seed": {
+      "group": "rng",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "seed 0はABIエラー、次状態/出力は未更新。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "rng-zero-seed-zero-bound": {
+      "group": "rng",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "seed 0はABIエラー、次状態/出力は未更新。",
+      "controlled": "テストが指定したseedと範囲だけを使用。OS初期化・戦闘内の他の消費要素は対象外。"
+    },
+    "stat-growth-round-down": {
+      "group": "stat",
+      "oracle": "spec",
+      "source": "JP15.7.2基礎値・成長の確認済み分数（native-calculation.md）",
+      "derivation": "成長段のみ0.5切上げ、各加算段は整数で切捨て。各段 0→0→0→0→0→0。",
+      "controlled": "成長率・お宝・コンボ・本能Lvの解決は済んだ入力に限定。"
+    },
+    "stat-growth-round-half-up": {
+      "group": "stat",
+      "oracle": "spec",
+      "source": "JP15.7.2基礎値・成長の確認済み分数（native-calculation.md）",
+      "derivation": "成長段のみ0.5切上げ、各加算段は整数で切捨て。各段 1→1→1→1→1→1。",
+      "controlled": "成長率・お宝・コンボ・本能Lvの解決は済んだ入力に限定。"
+    },
+    "stat-treasure-fraction": {
+      "group": "stat",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "成長段のみ0.5切上げ、各加算段は整数で切捨て。各段 54→135→135→135→135→135。ARM64収録値との外部照合は最終値のみ。",
+      "controlled": "成長率・お宝・コンボ・本能Lvの解決は済んだ入力に限定。"
+    },
+    "stat-treasure-fraction-second": {
+      "group": "stat",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "成長段のみ0.5切上げ、各加算段は整数で切捨て。各段 109→272→272→272→272→272。ARM64収録値との外部照合は最終値のみ。",
+      "controlled": "成長率・お宝・コンボ・本能Lvの解決は済んだ入力に限定。"
+    },
+    "stat-each-multiplier-rounds": {
+      "group": "stat",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "成長段のみ0.5切上げ、各加算段は整数で切捨て。各段 68→170→195→234→273→273。ARM64収録値との外部照合は最終値のみ。",
+      "controlled": "成長率・お宝・コンボ・本能Lvの解決は済んだ入力に限定。"
+    },
+    "stat-zero-growth": {
+      "group": "stat",
+      "oracle": "spec",
+      "source": "JP15.7.2基礎値・成長の確認済み分数（native-calculation.md）",
+      "derivation": "成長段のみ0.5切上げ、各加算段は整数で切捨て。各段 0→0→0→0→0→0。",
+      "controlled": "成長率・お宝・コンボ・本能Lvの解決は済んだ入力に限定。"
+    },
+    "stat-negative-base": {
+      "group": "stat",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "負の基礎値は無効。",
+      "controlled": "正規ゲームの入力ではなく、公開入力境界。"
+    },
+    "stat-growth-out-of-domain": {
+      "group": "stat",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "成長率100000超を受け付けない。",
+      "controlled": "正規ゲームの入力ではなく、公開入力境界。"
+    },
+    "stat-overflows-first": {
+      "group": "stat",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "成長段2168958483 > i32::MAX。",
+      "controlled": "正規ゲームの入力ではなく、公開入力境界。"
+    },
+    "stat-overflows-after-treasure": {
+      "group": "stat",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "成長段は上限内だが、お宝+1%で2168958483。",
+      "controlled": "正規ゲームの入力ではなく、公開入力境界。"
+    },
+    "hit-no-modifiers": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "補正なし。入口13、終端13。元の局所命令結果と一致。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-rounded-at-each-stage": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "13×2=26 → floor(26×1.17)=30 → floor(30×.57)=17 → floor(17×1.43)=24 → floor(24×1.647)=39 → floor(39×1.15)=44。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-witch-offense": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "魔女特効の単独条件: 103×5=515。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-witch-defense-reference": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "被弾する魔女特効の対照条件: 103÷10で整数化して10。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-witch-defense-one-step-is-wrong": {
+      "group": "hit",
+      "oracle": "spec",
+      "source": "JP15.7.2・ARM64調査 native-calculation.md",
+      "derivation": "まず19/10を1に丸め、1×4/5=0。一括ならfloor(19×.08)=1で誤り。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-metal-noncritical": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "13+8×500/100=53。メタルへは非クリティカルで1。原本段のraw attackは8に固定した。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-metal-critical": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "13×2+8×500/100=66。メタルへのクリティカルでは1に落とさない。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-strong-resistant-super": {
+      "group": "hit",
+      "oracle": "reference",
+      "source": "native-vectors.json + native-calculation.md: JP15.7.2・ARM64局所照合",
+      "derivation": "floor(103×1353/3000)=46、floor(46×1353/6000)=10、floor(10×1953/12600)=1。特性の同時発動は制御条件だけ。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-friendly-base-decoration": {
+      "group": "hit",
+      "oracle": "spec",
+      "source": "damage-core-20261215.md: JP16.1.0・ARM64命令列の監査",
+      "derivation": "通常味方のみ、土台25%で750、続いて装飾20%で600。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-castle-skips-base-decoration": {
+      "group": "hit",
+      "oracle": "spec",
+      "source": "damage-core-20261215.md: JP16.1.0・ARM64命令列の監査",
+      "derivation": "自城（被弾枠0）には土台・装飾の2段を適用しない。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-castle-breaker-keeps-fourfold": {
+      "group": "hit",
+      "oracle": "spec",
+      "source": "damage-core-20261215.md: JP16.1.0・ARM64命令列の監査",
+      "derivation": "城破壊×4は有効だが土台と装飾は通さない。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-attack-orb-below-product-limit": {
+      "group": "hit",
+      "oracle": "synthetic",
+      "source": "damage-core-20261215.md: JP16.1.0・ARM64命令列の監査",
+      "derivation": "原本攻撃×100=2,147,483,600はi32に収まる。÷100して1000加算。公開単体API上の境界テスト。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-attack-orb-product-overflow": {
+      "group": "hit",
+      "oracle": "synthetic",
+      "source": "damage-core-20261215.md: JP16.1.0・ARM64命令列の監査",
+      "derivation": "原本攻撃×100=2,147,483,700でi32上限超。÷100後が適正でもABIはエラー2。実戦の32bit折返しとは別。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-weaken-percent-invalid": {
+      "group": "hit",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "弱体の実効値は0〜100のみ。101は入力エラー1。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-blocked-zeroes-all": {
+      "group": "hit",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "被弾の可否が解決済みでブロックとなった入力では、ダメージと途中段を0にする。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    },
+    "hit-immunity-is-final": {
+      "group": "hit",
+      "oracle": "synthetic",
+      "source": "KBCS 58072d0d ABI 5、ルールセットの返却値 1507021。公式ゲーム実機の入力ではない。",
+      "derivation": "免疫は終段だけ0にする。ブロックの早期0化と混合しない。",
+      "controlled": "対象・発動・果実・装備補正を解決済みの単発計算。乱数抽選、保護の消尽、ノックバック、実HP確定は含めない。"
+    }
+  }
+}
