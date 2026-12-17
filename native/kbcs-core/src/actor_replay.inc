@@ -50,6 +50,7 @@ KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenS
   config.price_rule,config.rules,config.castle,config.cannon,config.seed);
  h.flag(outer_rng.supported);
  h.fields(outer_rng.classic,outer_rng.shake_remaining,outer_rng.shake_angle,outer_rng.weather_updates,outer_rng.weather);
+ if(outer_rng.classic==2)h.fields(outer_rng.snow_span,outer_rng.snow_y,outer_rng.snow);
  if(outer_rng.classic==137){
   const auto &d=outer_rng.dust;h.pod(d.count);h.float32(d.left);h.float32(d.right);h.float32(d.boundary);
   for(int i=0;i<d.count;++i){const auto &p=d.particles[i];h.fields(p.wait,p.frame);for(float v:{p.x,p.y,p.scale,p.alpha,p.vx})h.float32(v);}

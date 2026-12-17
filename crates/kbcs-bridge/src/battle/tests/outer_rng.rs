@@ -203,3 +203,81 @@ fn jp_s238_dust_uses_the_shared_seed_and_replays_its_outer_clock() {
         }
     }
 }
+
+#[test]
+fn jp_bg2_snow_initializes_and_resets_on_eligible_outer_updates_only() {
+    for (width, view) in [(12800, 3840), (16000, 1200), (20800, 960), (24800, 960)] {
+        for speed in 1..=3 {
+            let mut cfg = config();
+            cfg.environment.stage_width = width;
+            cfg.screen.viewport_width = view;
+            cfg.screen.speed = 3;
+            cfg.screen.items = 1;
+            cfg.state.speed_mode = speed - 1;
+            cfg.state.items_on = i32::from(speed > 1);
+            let mut battle = Battle::new(&cfg, &[], &[]).unwrap();
+            let mut seed = battle.production().unwrap().1;
+            let span = width / 10 + 4 * (view - 960);
+            let dy = 20 * (100 - (960000 / width + 1));
+            let particle = |seed: &mut u32, i| {
+                [
+                    (192 * i + draw(seed, 192)) % span,
+                    draw(seed, (200 + dy) as u32) - dy,
+                    0,
+                    5 + draw(seed, 20),
+                    draw(seed, 7),
+                ]
+            };
+            let mut expected: [[i32; 5]; 100] = std::array::from_fn(|i| particle(&mut seed, i as i32));
+            let mut snow = [[0; 5]; 100];
+            assert_eq!(battle.snow(&mut snow).unwrap(), 0);
+            battle.enable_outer_rng(2).unwrap();
+            assert_eq!(battle.snow(&mut snow).unwrap(), 100);
+            assert_eq!(snow, expected);
+            assert_eq!(battle.production().unwrap().1, seed);
+            let mut weather = [[0; 3]; 90];
+            assert_eq!(battle.shared_weather(&mut weather).unwrap(), None);
+            battle.replay_trace_mode(true).unwrap();
+            let mut resets = 0;
+            for tick in 1..=82 {
+                battle.advance(&input(1, 0)).unwrap();
+                let trace = battle.replay_trace().unwrap();
+                assert_eq!(trace.len(), speed as usize + 1);
+                assert!(trace[..speed as usize].iter().all(|q| q.seed == seed));
+                for (i, p) in expected.iter_mut().enumerate() {
+                    p[2] += p[3];
+                    if p[2] >= 400 {
+                        *p = particle(&mut seed, i as i32);
+                        resets += 1;
+                    }
+                }
+                assert_eq!(trace[speed as usize].seed, seed);
+                if tick == 16 {
+                    battle.advance(&input(1, 2)).unwrap(); // stop on the would-be threshold
+                    battle.advance(&input(3, 0)).unwrap();
+                    battle.advance(&input(0, 1)).unwrap();
+                }
+                battle.advance(&input(0, 0)).unwrap();
+                assert_eq!(battle.snow(&mut snow).unwrap(), 100);
+                assert_eq!(snow, expected);
+                assert_eq!(battle.production().unwrap().1, seed);
+            }
+            assert!(resets > 100);
+        }
+    }
+    for other in [0, 8, 27, 33, 58, 137] {
+        let mut cfg = config();
+        cfg.environment.stage_width = 16000;
+        let mut battle = Battle::new(&cfg, &[], &[]).unwrap();
+        let before = battle.production().unwrap().1;
+        if matches!(other, 8 | 27) {
+            assert_eq!(battle.enable_outer_rng(other), Err(1));
+        } else {
+            battle.enable_outer_rng(other).unwrap();
+        }
+        if other != 137 {
+            assert_eq!(battle.production().unwrap().1, before);
+        }
+        assert_eq!(battle.snow(&mut [[0; 5]; 100]).unwrap(), 0);
+    }
+}

@@ -100,3 +100,33 @@ fn ex_buttons_and_guard_follow_the_display_clock() {
         assert_eq!(b.ending().unwrap().action == 302, choice == 1);
     }
 }
+
+#[test]
+fn ex_button_includes_both_edges_and_rejects_one_unit_outside() {
+    // JP16.1.0／16.1.1 008bce38→009e12a4。論理座標の右端・下端も範囲内。
+    for width in [960, 1422] {
+        for i in 0..2 {
+            for (dx, dy, inside) in [
+                (0, 0, true),
+                (168, 36, true),
+                (84, 72, true),
+                (168, 72, true),
+                (-1, 36, false),
+                (169, 36, false),
+                (84, -1, false),
+                (84, 73, false),
+            ] {
+                let mut b = ended(true, 100);
+                tick(&mut b, 5);
+                b.viewport(width).unwrap();
+                let [x, y, _, _] = b.ex_prompt().unwrap().buttons[i];
+                let expected = if inside { i as i32 + 1 } else { 0 };
+                input(&mut b, 1, x + dx, y + dy);
+                assert_eq!(b.ex_prompt().unwrap().pressed, expected);
+                input(&mut b, 2, x + dx, y + dy);
+                tick(&mut b, 1);
+                assert_eq!(b.ex_prompt().unwrap().choice, expected);
+            }
+        }
+    }
+}

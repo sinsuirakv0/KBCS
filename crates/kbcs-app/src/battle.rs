@@ -1581,6 +1581,11 @@ impl Session {
         // Both JP16.1 builds were checked. Unknown stages/types retain their legacy effects
         // rather than making a false exactness claim from a shared seed.
         let outer_rng_background = known_interference.then_some(match stage["background"].as_i64() {
+            Some(2) if start.scene.background == 2
+                && (12800..=24800).contains(&width)
+                && (config.screen.viewport_width == 0
+                    || (960..=3840).contains(&config.screen.viewport_width))
+                && scene.has_retail_bg2() => 2,
             Some(id @ (33 | 58)) if width >= 9600 => id as i32,
             Some(137) if snapshot["stage"]["map"] == "S238" && snapshot["stage"]["index"] == 0
                 && width == 16_000 && (config.screen.viewport_width == 0
@@ -1589,7 +1594,7 @@ impl Session {
             _ => 0,
         });
         if outer_rng_background.is_some_and(|id| id != 0 && i64::from(id) == start.scene.background) {
-            scene.set_shared_weather(outer_rng_background == Some(137));
+            scene.set_shared_weather(outer_rng_background.unwrap());
         }
         scene.prepare_effects(&database, &start.scene)?;
         // 00707fac: 通常本編のうち宇宙編最終面は許可しない。
@@ -1683,6 +1688,10 @@ impl Session {
         let (actors, _) = native(self.core.actors())?;
         let references = native(self.core.active_actors())?;
         let mut weather = [[0; 3]; 90];
+        let mut snow = [[0; 5]; 100];
+        let snow_count = if self.scene.uses_shared_snow() {
+            native(self.core.snow(&mut snow))?
+        } else { 0 };
         let mut dust = [battle::Dust::default(); 30];
         let dust_count = if self.scene.uses_shared_dust() {
             native(self.core.dust(&mut dust))?
@@ -1693,7 +1702,7 @@ impl Session {
             None
         };
         let mut frame = self.scene.draw_with_castle_state(
-            input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics, shared_weather, &dust[..dust_count],
+            input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics, shared_weather, &dust[..dust_count], &snow[..snow_count],
         )
             .context("戦闘背景の描画")?;
         let projection = BattleProjection::new(&frame.layout);

@@ -1,3 +1,4 @@
+#include <cstring>
 #include "kbcs_actor.h"
 #include <algorithm>
 #include "kbcs_battle.h"

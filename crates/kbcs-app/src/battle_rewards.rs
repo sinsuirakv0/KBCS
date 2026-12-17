@@ -281,7 +281,7 @@ impl Receipt {
                 map["nativeMode"], stage["index"]
             );
         }
-        if matches!(map["nativeKind"].as_i64(), Some(3 | 4 | -26)) {
+        if matches!(map["nativeKind"].as_i64(), Some(3 | 4 | -6 | -26)) {
             score_key = format!("best:{key}");
         }
         let best = store.record(&score_key)?;
@@ -448,7 +448,10 @@ impl Receipt {
             }
             records.push((format!("clear:{}", self.key), self.clears.saturating_add(1)));
         }
-        if outcome.mode == 4 || self.map["nativeKind"] == -26 {
+        if outcome.mode == 4
+            || self.map["nativeKind"] == -26
+            || (self.map["nativeKind"] == -6 && outcome.mode == 1)
+        {
             records.push((format!("best:{}", self.key), outcome.score));
         }
         let mut characters = std::collections::BTreeMap::new();

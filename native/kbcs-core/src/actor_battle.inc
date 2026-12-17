@@ -437,7 +437,7 @@ struct KbcsBattle {
   int target=0;
   for(int i=0;i<2;++i){
    const auto &b=p.buttons[i];
-   if(input.x>=b[0]&&input.x<b[0]+b[2]&&input.y>=b[1]&&input.y<b[1]+b[3])target=i+1;
+   if(input.x>=b[0]&&input.x<=b[0]+b[2]&&input.y>=b[1]&&input.y<=b[1]+b[3])target=i+1;
   }
   if(input.phase==1||input.phase==4){
    if(target&&p.pressed!=target)sound(current_frame,10);
@@ -1085,8 +1085,15 @@ extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t pro
 }
 extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t background){
  if(!battle||battle->failed||battle->advanced||battle->outer_rng.supported||
-    (background!=0&&background!=33&&background!=58&&background!=137))return 1;
+    (background!=0&&background!=2&&background!=33&&background!=58&&background!=137))return 1;
  if(background&&battle->config.environment.stage_width<9600)return 1;
+ if(background==2){
+  const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
+  const int32_t width=battle->config.environment.stage_width;
+  if(!KbcsOuterRng::snow_geometry(width,view))return 1;
+  try{battle->outer_rng.start_snow(battle->seed,width,view);}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
  if(background==137){
   const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
   if(battle->config.environment.stage_width!=16000||view<800||view>1920)return 1;
@@ -1098,8 +1105,14 @@ extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t backgr
 extern "C" uint32_t kbcs_core_battle_shared_weather(const KbcsBattle *battle,int32_t out[90][3],int32_t *count){
  if(!battle||!out||!count)return 1;
  const auto &state=battle->outer_rng;
- *count=!state.classic||state.classic==137?-1:state.weather_updates?90:0;
+ *count=state.classic==33||state.classic==58?(state.weather_updates?90:0):-1;
  for(int i=0;i<*count;++i)std::copy_n(state.weather[i].data(),3,out[i]);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_snow(const KbcsBattle *battle,int32_t out[100][5],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ *count=battle->outer_rng.classic==2?100:0;
+ for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.snow[i].data(),5,out[i]);
  return 0;
 }
 extern "C" uint32_t kbcs_core_battle_dust(const KbcsBattle *battle,KbcsBattleDust out[30],int32_t *count){

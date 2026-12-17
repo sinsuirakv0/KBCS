@@ -182,6 +182,8 @@ pub struct Scene {
     shared_weather: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shared_dust: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_snow: bool,
     cuts: Vec<Cut>,
     common: Vec<Cut>,
     issues: usize,
@@ -325,6 +327,7 @@ impl Scene {
             classic,
             shared_weather: false,
             shared_dust: false,
+            shared_snow: false,
             cuts,
             common,
             issues: 0,
@@ -474,15 +477,23 @@ impl Scene {
     }
 
     #[cfg(not(target_os = "emscripten"))]
-    pub(crate) fn set_shared_weather(&mut self, dust: bool) {
+    pub(crate) fn has_retail_bg2(&self) -> bool {
+        // Retail BG2 is classic-only; an added per-background definition is a different case.
+        self.classic == 2 && self.source["files"]["Data/bg002.json"].is_null()
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn set_shared_weather(&mut self, background: i32) {
         // Leave the JSON/model overlay intact, only disable its old private classic particles.
         self.classic = -1;
-        self.shared_weather = !dust;
-        self.shared_dust = dust;
+        self.shared_weather = matches!(background, 33 | 58);
+        self.shared_dust = background == 137;
+        self.shared_snow = background == 2;
     }
 
     pub(crate) fn uses_shared_weather(&self) -> bool { self.shared_weather }
     pub(crate) fn uses_shared_dust(&self) -> bool { self.shared_dust }
+    pub(crate) fn uses_shared_snow(&self) -> bool { self.shared_snow }
 
     pub fn restore_effects(&mut self) -> Result<()> {
         let Some(setup) = self.effect_setup.as_ref().filter(|_| self.runtime.is_none()) else {
@@ -509,7 +520,7 @@ impl Scene {
         if input.show_effects {
             self.prepare_effects(database, input)?;
         }
-        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default(), None, &[])
+        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default(), None, &[], &[])
     }
 
     pub(crate) fn draw_with_castle_state(
@@ -519,6 +530,7 @@ impl Scene {
         metrics: &mut DrawMetrics,
         shared_weather: Option<&[[i32; 3]]>,
         shared_dust: &[kbcs_bridge::battle::Dust],
+        shared_snow: &[[i32; 5]],
     ) -> Result<Frame<'_>> {
         let started = std::time::Instant::now();
         ensure!(
@@ -644,7 +656,17 @@ impl Scene {
                     ..Default::default()
                 }
             );
-            for particle in particles.iter().copied().chain(classic).chain(dust) {
+            // Same sprite/tint palette as the classic snow renderer. Only the battle
+            // advances the age/positions; paint never allocates or draws random numbers.
+            let palette = [[255,255,255], [255,180,180], [180,255,180], [180,180,255],
+                           [255,255,180], [255,180,255], [180,255,255]];
+            let snow = shared_snow.iter().map(|p| render_effects::Particle {
+                asset: -1, kind: 1, x: f64::from(p[0]), y: f64::from(p[1]),
+                alpha: (f64::from(p[2]) * 0.45).to_radians().sin().max(0.) * 255.,
+                sx: 1., sy: 1., scale: 1., color: palette[p[4] as usize],
+                ..Default::default()
+            });
+            for particle in particles.iter().copied().chain(classic).chain(dust).chain(snow) {
                 let particle = &particle;
                 if particle.kind != 0 {
                     let command =
