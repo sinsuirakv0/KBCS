@@ -281,3 +281,51 @@ fn jp_bg2_snow_initializes_and_resets_on_eligible_outer_updates_only() {
         assert_eq!(battle.snow(&mut [[0; 5]; 100]).unwrap(), 0);
     }
 }
+
+#[test]
+fn jp_s125_rain_uses_shared_rng_and_the_current_rows() {
+    let mut seeds = Vec::new();
+    for rows in [1, 2] {
+        for view in [960, 1200] {
+            for switch in [false, true] {
+                let mut cfg = config();
+                cfg.environment.stage_width = 19200;
+                cfg.screen.viewport_width = view;
+                cfg.state.rows = rows;
+                // The oracle starts at the background boundary, after the factory's R1.
+                let mut prior = 1572u32;
+                for i in [15, 30] { prior ^= prior << i; }
+                prior ^= prior >> 17;
+                for i in [13, 26] { prior ^= prior << i; }
+                cfg.seed = prior;
+                let mut battle = Battle::new(&cfg, &[], &[]).unwrap();
+                assert_eq!(battle.production().unwrap().1, 1572);
+                battle.enable_outer_rng(46).unwrap();
+                let mut rain = [[0; 7]; 200];
+                assert_eq!(battle.rain(&mut rain).unwrap(), 200);
+                assert_eq!(rain[0], [if view == 960 {122200} else {218200}, -92300, 63, 72, 142, 1073, 2000]);
+                assert_eq!(battle.production().unwrap().1, 1436133686);
+                for _ in 0..22 { battle.advance(&input(1, 0)).unwrap(); }
+                let before_stop = battle.replay_checkpoint().unwrap();
+                battle.advance(&input(3, 2)).unwrap();
+                battle.advance(&input(4, 0)).unwrap();
+                assert_eq!(battle.production().unwrap().1, before_stop.seed);
+                battle.advance(&input(0, 1)).unwrap();
+                if switch { battle.advance(&input(0, 3)).unwrap(); }
+                let mut result = Vec::new();
+                for _ in 0..2 {
+                    battle.advance(&input(1, 0)).unwrap();
+                    let m = battle.replay_checkpoint().unwrap();
+                    battle.advance(&input(0, 0)).unwrap();
+                    assert_eq!(battle.replay_checkpoint().unwrap().seed, m.seed);
+                    result.push(m.seed);
+                }
+                assert_eq!(result, if (rows == 2) ^ switch {
+                    [4097023869, 895028793]
+                } else { [1436133686, 4097023869] });
+                seeds.push(result);
+            }
+        }
+    }
+    assert_ne!(seeds[0], seeds[1]);
+}

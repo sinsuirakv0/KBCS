@@ -60,6 +60,13 @@ export function createBattleDetails(root,assets,images,onChange){
  open(buttons[0].dataset.detailTab);reset();
  return {
   setAssets(value){assets=value;},
+  replayState(){return {tab,open:shelf?shelf.open:true,selected};},
+  restoreReplayState(value){
+   if(!value||!buttons.some(button=>button.dataset.detailTab===value.tab))return;
+   if(selected!==value.selected){selected=value.selected;reset();}
+   if(shelf&&shelf.open!==value.open)shelf.open=value.open;
+   if(tab!==value.tab)open(value.tab);
+  },
   select(id){if(selected!==id){selected=id;reset();}if(shelf)shelf.open=true;open('actor');},
   focus(){return tab==='actor'&&(!shelf||shelf.open)?selected:null;},
   update(actor,frame,range,scene){

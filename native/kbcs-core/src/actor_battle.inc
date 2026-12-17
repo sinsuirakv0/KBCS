@@ -1017,7 +1017,7 @@ struct KbcsBattle {
    else if(event==6){if(!battle.runDeployOrders(*screen))return 0;event=1;}
    else if(event==KBCS_BATTLE_GOD_DISPLAY){const bool modal=battle.god.active;battle.godDisplay(*screen);if(modal||battle.god.active)battle.outer_rng.clear_shake();}
    else if(event==KBCS_BATTLE_OUTER_BEGIN)battle.outer_rng.begin(battle.seed,screen->paused||screen->info_mode||screen->battle_mode||battle.continue_frame>=0||battle.continue_pending);
-   else if(event==KBCS_BATTLE_OUTER_WEATHER)battle.outer_rng.after(battle.seed,battle.config.environment.stage_width,battle.config.screen.viewport_width);
+   else if(event==KBCS_BATTLE_OUTER_WEATHER)battle.outer_rng.after(battle.seed,battle.config.environment.stage_width,battle.config.screen.viewport_width,screen->rows);
    else if(event==KBCS_BATTLE_SCREEN_SNIPER){if(!battle.result.mode)battle.plan_log.add({screen->frame,-1,0,3,1});}
    else if(event>=KBCS_BATTLE_SCREEN_SOUND)battle.sound(screen->frame,event-KBCS_BATTLE_SCREEN_SOUND);
 
@@ -1085,13 +1085,19 @@ extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t pro
 }
 extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t background){
  if(!battle||battle->failed||battle->advanced||battle->outer_rng.supported||
-    (background!=0&&background!=2&&background!=33&&background!=58&&background!=137))return 1;
+    (background!=0&&background!=2&&background!=33&&background!=46&&background!=58&&background!=137))return 1;
  if(background&&battle->config.environment.stage_width<9600)return 1;
  if(background==2){
   const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
   const int32_t width=battle->config.environment.stage_width;
   if(!KbcsOuterRng::snow_geometry(width,view))return 1;
   try{battle->outer_rng.start_snow(battle->seed,width,view);}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
+ if(background==46){
+  const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
+  if(battle->config.environment.stage_width!=19200||view<960||view>3840)return 1;
+  try{battle->outer_rng.start_rain(battle->seed,19200,view);}
   catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
  }
  if(background==137){
@@ -1107,6 +1113,12 @@ extern "C" uint32_t kbcs_core_battle_shared_weather(const KbcsBattle *battle,int
  const auto &state=battle->outer_rng;
  *count=state.classic==33||state.classic==58?(state.weather_updates?90:0):-1;
  for(int i=0;i<*count;++i)std::copy_n(state.weather[i].data(),3,out[i]);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_rain(const KbcsBattle *battle,int32_t out[200][7],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ *count=battle->outer_rng.classic==46?200:0;
+ for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.rain[i].data(),7,out[i]);
  return 0;
 }
 extern "C" uint32_t kbcs_core_battle_snow(const KbcsBattle *battle,int32_t out[100][5],int32_t *count){

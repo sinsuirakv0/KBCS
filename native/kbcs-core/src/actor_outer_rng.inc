@@ -23,6 +23,41 @@ struct KbcsOuterRng {
   snow_y=20*(100-(960000/width+1));
   for(int32_t i=0;i<int32_t(snow.size());++i)reset_snow(seed,i);
  }
+ // 005eb538 / 005ef378: background46 has 100 pairs of diagonal rain elements.
+ // Positions are hundredths, including the part's exact truncation before motion.
+ std::array<std::array<int32_t,7>,200> rain{};
+ int32_t rain_width=0,rain_zoom_deficit=0;
+ void start_rain(uint32_t &seed,int32_t stage_width,int32_t view){
+  rain_width=stage_width;
+  rain_zoom_deficit=100-(960000/stage_width+1);
+  const int32_t span=stage_width/10+4*(view-960);
+  for(auto &p:rain){
+   p[0]=draw(seed,span)*100;
+   p[1]=(draw(seed,640+20*rain_zoom_deficit)-20*rain_zoom_deficit)*100;
+   p[2]=draw(seed,360);
+   p[3]=50+draw(seed,100);
+   p[4]=draw(seed,150);
+   p[5]=1000+draw(seed,3000);
+   p[6]=2000;
+  }
+ }
+ void after_rain(uint32_t &seed,int32_t view,int32_t rows){
+  const int32_t span=rain_width/10+4*(view-960);
+  // 00703044/00703090: default battle slot Y 520, two-row offset -40.
+  const int32_t slots_y=rows==2?480:520;
+  const int32_t bottom=130000-(rain_zoom_deficit*(640-slots_y)/100)*100;
+  for(auto &p:rain){
+   p[0]+=(p[5]+170)*p[3]/100;
+   p[1]+=(p[6]+170)*p[3]/100;
+   ++p[2];
+   if(p[0]>=span*100)p[0]=0;
+   if(p[1]>=bottom){
+    p[0]=draw(seed,span)*100;p[1]=-2000*rain_zoom_deficit;
+    p[2]=draw(seed,360);p[3]=50+draw(seed,150);p[4]=draw(seed,100);
+    p[5]=2000+draw(seed,6000);p[6]=4000;
+   }
+  }
+ }
  bool supported=false;
  int32_t classic=0,shake_remaining=0,shake_angle=-1,weather_updates=0;
  std::array<std::array<int32_t,3>,90> weather{};
@@ -42,7 +77,8 @@ struct KbcsOuterRng {
   if(shake_remaining>0 && --shake_remaining>0)shake_angle=draw(seed,360);
   else shake_angle=-1;
  }
- void after(uint32_t &seed,int32_t width,int32_t viewport){
+ void after(uint32_t &seed,int32_t width,int32_t viewport,int32_t rows){
+  if(classic==46){after_rain(seed,std::max(960,viewport),rows);return;}
   if(classic==2){
    for(int32_t i=0;i<int32_t(snow.size());++i){
     auto &p=snow[i];

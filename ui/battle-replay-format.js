@@ -79,7 +79,7 @@ function checkpoint(value,label){
 }
 function position(c){return [c.frame,c.displayTick];}
 function hostView(host,label){
- object(host,['paused','fps','tempo','aspect','large','width','leftInset','rightInset','cheatsOpen'],['tab','height'],label);
+ object(host,['paused','fps','tempo','aspect','large','width','leftInset','rightInset','cheatsOpen'],['tab','height','detail','exFocus'],label);
  for(const field of ['paused','large','cheatsOpen'])flag(host[field],label+'・'+field);
  choice(host.fps,[10,15,20,24,30],label+'・FPS');
  choice(host.tempo,speeds,label+'・進行速度');
@@ -91,6 +91,13 @@ function hostView(host,label){
   if(host.leftInset||host.rightInset)issue(label,'固定画面では端末の余白を指定できません');
  }
  if(Object.hasOwn(host,'tab'))string(host.tab,76,label+'・操作盤',/^battle-tools-[a-z-]+$/);
+ if(Object.hasOwn(host,'detail')){
+  object(host.detail,['tab','open','selected'],[],label+'・戦闘詳細');
+  choice(host.detail.tab,['system','phone','stage','actor'],label+'・戦闘詳細タブ');
+  flag(host.detail.open,label+'・戦闘詳細を開く');
+  if(host.detail.selected!==null)int(host.detail.selected,0,0x7fffffff,label+'・詳細の選択個体');
+ }
+ if(Object.hasOwn(host,'exFocus'))int(host.exFocus,0,2,label+'・EX確認の選択');
 }
 function sceneView(scene,label){
  object(scene,['background','width','castle','castleSet','enemyCastle','center','zoom','viewportWidth'],

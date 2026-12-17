@@ -184,6 +184,8 @@ pub struct Scene {
     shared_dust: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shared_snow: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_rain: bool,
     cuts: Vec<Cut>,
     common: Vec<Cut>,
     issues: usize,
@@ -328,6 +330,7 @@ impl Scene {
             shared_weather: false,
             shared_dust: false,
             shared_snow: false,
+            shared_rain: false,
             cuts,
             common,
             issues: 0,
@@ -483,17 +486,24 @@ impl Scene {
     }
 
     #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn has_retail_bg46(&self) -> bool {
+        self.classic == 46 && self.source["files"]["Data/bg046.json"].is_null()
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
     pub(crate) fn set_shared_weather(&mut self, background: i32) {
         // Leave the JSON/model overlay intact, only disable its old private classic particles.
         self.classic = -1;
         self.shared_weather = matches!(background, 33 | 58);
         self.shared_dust = background == 137;
         self.shared_snow = background == 2;
+        self.shared_rain = background == 46;
     }
 
     pub(crate) fn uses_shared_weather(&self) -> bool { self.shared_weather }
     pub(crate) fn uses_shared_dust(&self) -> bool { self.shared_dust }
     pub(crate) fn uses_shared_snow(&self) -> bool { self.shared_snow }
+    pub(crate) fn uses_shared_rain(&self) -> bool { self.shared_rain }
 
     pub fn restore_effects(&mut self) -> Result<()> {
         let Some(setup) = self.effect_setup.as_ref().filter(|_| self.runtime.is_none()) else {
@@ -520,7 +530,7 @@ impl Scene {
         if input.show_effects {
             self.prepare_effects(database, input)?;
         }
-        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default(), None, &[], &[])
+        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default(), None, &[], &[], &[])
     }
 
     pub(crate) fn draw_with_castle_state(
@@ -531,6 +541,7 @@ impl Scene {
         shared_weather: Option<&[[i32; 3]]>,
         shared_dust: &[kbcs_bridge::battle::Dust],
         shared_snow: &[[i32; 5]],
+        shared_rain: &[[i32; 7]],
     ) -> Result<Frame<'_>> {
         let started = std::time::Instant::now();
         ensure!(
@@ -666,7 +677,13 @@ impl Scene {
                 sx: 1., sy: 1., scale: 1., color: palette[p[4] as usize],
                 ..Default::default()
             });
-            for particle in particles.iter().copied().chain(classic).chain(dust).chain(snow) {
+            let rain = shared_rain.iter().map(|p| render_effects::Particle {
+                asset: -1, kind: 10, front: 1, x: f64::from(p[0])/100.,
+                y: f64::from(p[1])/100., alpha: 255., sx: 1., sy: 1.,
+                scale: f64::from(p[3])/100., color: [255; 3],
+                ..Default::default()
+            });
+            for particle in particles.iter().copied().chain(classic).chain(dust).chain(snow).chain(rain) {
                 let particle = &particle;
                 if particle.kind != 0 {
                     let command =

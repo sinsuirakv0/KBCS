@@ -1586,6 +1586,11 @@ impl Session {
                 && (config.screen.viewport_width == 0
                     || (960..=3840).contains(&config.screen.viewport_width))
                 && scene.has_retail_bg2() => 2,
+            Some(46) if snapshot["map"]["key"] == "S125" && snapshot["stage"]["index"] == 1
+                && stage["source"] == "Data/stageRS125_01.csv" && width == 19_200
+                && start.scene.background == 46 && scene.has_retail_bg46()
+                && (config.screen.viewport_width == 0
+                    || (960..=3840).contains(&config.screen.viewport_width)) => 46,
             Some(id @ (33 | 58)) if width >= 9600 => id as i32,
             Some(137) if snapshot["stage"]["map"] == "S238" && snapshot["stage"]["index"] == 0
                 && width == 16_000 && (config.screen.viewport_width == 0
@@ -1688,6 +1693,10 @@ impl Session {
         let (actors, _) = native(self.core.actors())?;
         let references = native(self.core.active_actors())?;
         let mut weather = [[0; 3]; 90];
+        let mut rain = [[0; 7]; 200];
+        let rain_count = if self.scene.uses_shared_rain() {
+            native(self.core.rain(&mut rain))?
+        } else { 0 };
         let mut snow = [[0; 5]; 100];
         let snow_count = if self.scene.uses_shared_snow() {
             native(self.core.snow(&mut snow))?
@@ -1702,7 +1711,7 @@ impl Session {
             None
         };
         let mut frame = self.scene.draw_with_castle_state(
-            input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics, shared_weather, &dust[..dust_count], &snow[..snow_count],
+            input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics, shared_weather, &dust[..dust_count], &snow[..snow_count], &rain[..rain_count],
         )
             .context("戦闘背景の描画")?;
         let projection = BattleProjection::new(&frame.layout);

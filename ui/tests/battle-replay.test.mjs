@@ -134,3 +134,23 @@ test('固定内部画面は高さを保存し、途中変更と端末側の余�
   assert.throws(()=>parseBattleReplay(JSON.stringify(changed)),/固定|高さ|範囲/);
  }
 });
+
+test('戦闘詳細とEX選択の開閉を戦闘処理なしで往復し、未知の表示値は拒否',async()=>{
+ const record=createBattleReplayRecorder(identity,boot,cp());
+ const expanded={...view,detail:{tab:'actor',open:true,selected:72},exFocus:1};
+ const closed={...view,detail:{tab:'stage',open:false,selected:72},exFocus:2};
+ record.watch('view',undefined,undefined,expanded);
+ record.watch('view',undefined,undefined,closed);
+ const file=parseBattleReplay(await record.file(),identity);
+ const seen=[],updates=[],errors=[];
+ const driver=createReplayDriver({file,signal:new AbortController().signal,record:call=>updates.push(call),
+  render:call=>seen.push(call.view),failed:error=>errors.push(error),finished:()=>{}});
+ await driver.run(file.initial);
+ assert.deepEqual(seen,[expanded,closed]);assert.deepEqual(updates,[]);assert.deepEqual(errors,[]);
+ for(const inval of [
+  f=>f.calls[0].view.detail.tab='autoplay',
+  f=>f.calls[0].view.detail.open=1,
+  f=>f.calls[1].view.detail.selected=-1,
+  f=>f.calls[1].view.exFocus=3,
+ ]){const altered=structuredClone(file);inval(altered);assert.throws(()=>parseBattleReplay(JSON.stringify(altered),identity));}
+});
