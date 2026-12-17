@@ -1,3 +1,5 @@
+import {battleScreenLimits} from './battle-settings.js';
+
 // 出撃予約v2とは別。画面更新と入力の境界に、再現性を検証できる状態を残す。
 export const replayKind = 'kbcs-battle-replay';
 export const replayVersion = 1;
@@ -9,7 +11,7 @@ const surfaces = ['desktop','phone-wasm','phone-http'];
 const aspects = ['16:9','18:9','20:9','21:9','auto'];
 const speeds = [0,.1,.2,.25,.5,.75,...Array.from({length:20},(_,i)=>i+1)];
 const frameControls = Array.from({length:11},(_,i)=>i);
-const inputControls = [2,4,11,1100,1101,1102,1200,1203,1205,1300,1308,...Array.from({length:10},(_,i)=>1000+i)];
+const inputControls = [2,4,11,400,401,402,403,404,405,406,1100,1101,1102,1200,1203,1205,1300,1308,...Array.from({length:10},(_,i)=>1000+i)];
 const requiredState = 'frame intro rows page page_frame page_direction paused money worker cannon holding hold_frames pointer_down pointer_x pointer_y guard pending_control items_on request_slot request_cannon ui_frame speed_mode wallet_flash description_item description_wait start_x start_y gesture page_step request_action bgm_level se_level vibration_on info_mode info_slot saved_rows hud_frame battle_mode hold_wait'.split(' ');
 const requiredConfig = 'worker_level wallet_level attack_level charge_level chapter income_treasure wallet_treasure charge_treasure speed_treasure income_combo wallet_combo charge_combo charge_start_combo items speed fixed_money costs present blocked viewport_width description_lines'.split(' ');
 const opSet = ['frame','input','settle','view'];
@@ -77,13 +79,17 @@ function checkpoint(value,label){
 }
 function position(c){return [c.frame,c.displayTick];}
 function hostView(host,label){
- object(host,['paused','fps','tempo','aspect','large','width','leftInset','rightInset','cheatsOpen'],['tab'],label);
+ object(host,['paused','fps','tempo','aspect','large','width','leftInset','rightInset','cheatsOpen'],['tab','height'],label);
  for(const field of ['paused','large','cheatsOpen'])flag(host[field],label+'・'+field);
  choice(host.fps,[10,15,20,24,30],label+'・FPS');
  choice(host.tempo,speeds,label+'・進行速度');
  choice(host.aspect,aspects,label+'・画面比');
  int(host.width,960,3840,label+'・戦闘画面幅');
  for(const k of ['leftInset','rightInset'])int(host[k],0,3840,label+'・'+k);
+ if(Object.hasOwn(host,'height')){
+  int(host.height,battleScreenLimits.minHeight,battleScreenLimits.maxHeight,label+'・固定画面の高さ');
+  if(host.leftInset||host.rightInset)issue(label,'固定画面では端末の余白を指定できません');
+ }
  if(Object.hasOwn(host,'tab'))string(host.tab,76,label+'・操作盤',/^battle-tools-[a-z-]+$/);
 }
 function sceneView(scene,label){
@@ -102,11 +108,12 @@ function sceneView(scene,label){
 }
 function settlementEvent(value,label) {
  object(value,['request','reply'],[],label);
- object(value.request,['kind'],['outcome','rewards','attempt'],label+'・決済要求');
- choice(value.request.kind,['continue','reward'],label+'・決済種別');
- if(value.request.kind==='continue')int(value.request.attempt,1,100000,label+'・決済番号');
+ object(value.request,['kind'],['outcome','rewards','attempt','power'],label+'・決済要求');
+ choice(value.request.kind,['continue','reward','god'],label+'・決済種別');
+ if(value.request.kind==='god'){int(value.request.attempt,1,100000,label+'・決済番号');int(value.request.power,0,3,label+'・奇跡の種類');if(value.reply.god!==value.request.power)issue(label,'奇跡の種類が一致しません');}
+ else if(value.request.kind==='continue')int(value.request.attempt,1,100000,label+'・決済番号');
  else if(!value.request.outcome||!value.request.rewards)issue(label,'報酬結果がありません');
- object(value.reply,[],['paid','balance','error','receipt'],label+'・決済結果');
+ object(value.reply,[],['paid','balance','error','receipt','god'],label+'・決済結果');
  finiteTree(value,label);
  if(JSON.stringify(value).length>131072)issue(label,'決済結果が長すぎます');
 }
@@ -165,6 +172,7 @@ function validateStart(boot, identity) {
  if(boot.state.frame||boot.state.ui_frame||boot.state.guard||boot.state.paused||boot.state.pending_control!==-1||boot.state.intro!==12||
     ![1,2].includes(boot.state.rows)||boot.state.rows!==boot.state.saved_rows)issue(label,'戦闘途中の状態から再生を開始できません');
  sceneView(boot.scene,label+'・表示条件');hostView(boot.view,label+'・操作盤');
+ if(boot.view.height!==undefined&&boot.scene.safeLeft)issue(label,'固定画面では端末の余白を指定できません');
  if(boot.scene.viewportWidth!==boot.config.viewport_width||boot.scene.viewportWidth!==boot.view.width)issue(label,'画面幅が一致しません');
  return boot;
 }
@@ -302,12 +310,16 @@ export function parseBattleReplay(input,expected=null) {
  for(let i=0;i<value.calls.length;i++){
   const call=value.calls[i];
   previous=validateCall(call,previous,i,value.identity);
+  if(call.view.height!==value.boot.view.height||
+     (value.boot.view.height!==undefined&&call.view.width!==value.boot.view.width))
+   issue('操作 '+(i+1),'戦闘開始後に固定画面の寸法を変更できません');
   if(call.op==='view'&&call.value?.kind==='exit'&&(i!==value.calls.length-1||!value.complete))
    issue('操作 '+(i+1),'終了は最後の操作にしてください');
   if(call.op==='frame'){
    const requested=(call.value.request??call.value).scene;
    if(sceneKeys.some(key=>requested[key]!==value.boot.scene[key]))
     issue('操作 '+(i+1),'戦闘開始後に背景・城・ステージ幅を変更できません');
+   if(call.view.height!==undefined&&requested.safeLeft)issue('操作 '+(i+1),'固定画面では端末の余白を指定できません');
    if(requested.viewportWidth!==call.view.width)issue('操作 '+(i+1),'画面幅が一致しません');
   }
  }

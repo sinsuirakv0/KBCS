@@ -6,6 +6,23 @@ export function battleViewportWidth(choice,width,height){
  return Math.max(960,Math.min(3840,Math.round(ratio*640)));
 }
 
+// 固定の出力面に従来の戦闘座標を配置する。物理端末/DPRをここへ渡さない。
+export function fixedBattleContent(width,height){
+ const scale=Math.min(1,height/640),w=Math.round(width*scale),h=Math.round(640*scale);
+ return {x:Math.floor((width-w)/2),y:Math.floor((height-h)/2),width:w,height:h};
+}
+export function battleContentBox(surface,box,plane){
+ if(!plane)return box;
+ const sx=box.width/surface.width,sy=box.height/surface.height;
+ return {left:box.left+plane.x*sx,top:box.top+plane.y*sy,width:plane.width*sx,height:plane.height*sy};
+}
+export function battlePlanePoint(clientX,clientY,box,width,strict=false){
+ if(box.width<=0||box.height<=0)return null;
+ const x=(clientX-box.left)*width/box.width,y=(clientY-box.top)*640/box.height;
+ if(strict&&(x<0||y<0||x>=width||y>=640))return null;
+ return {x:Math.trunc(x),y:Math.trunc(y)};
+}
+
 // ネイティブの座標系と、スマホ画面へ出力する物理画素数を分ける。
 export function phoneCanvasSize(width,box,dpr){
  const scale=phoneContentScale(width,box)*dpr;

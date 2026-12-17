@@ -51,7 +51,7 @@ export function createSceneMotion(){
  };
 }
 export function initializeSceneGestures(canvas,readView,applyView,options={}){
-  const pointers=new Map();let previous;
+  const pointers=new Map(),rectangle=options.rectangle??(()=>canvas.getBoundingClientRect());let previous;
   function measure(){const values=[...pointers.values()];if(!values.length)return null;return values.length===1?{x:values[0].x,distance:0}:{x:(values[0].x+values[1].x)/2,distance:Math.hypot(values[0].x-values[1].x,values[0].y-values[1].y)};}
   function start(event){
     if(event.button!==0||!readView()||options.acceptPointer&&!options.acceptPointer(event))return;
@@ -59,16 +59,17 @@ export function initializeSceneGestures(canvas,readView,applyView,options={}){
   }
   function move(event){
     if(!pointers.has(event.pointerId))return;
+    if(options.acceptMove&&!options.acceptMove(event)){end(event);return;}
     pointers.set(event.pointerId,{x:event.clientX,y:event.clientY});const current=measure(),view=readView();
-    if(previous&&view)applyView(sceneGestureView(view,previous,current,canvas.getBoundingClientRect()));previous=current;
+    if(previous&&view)applyView(sceneGestureView(view,previous,current,rectangle()));previous=current;
   }
   const end=event=>{pointers.delete(event.pointerId);previous=measure();};
   for(const name of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(name,end);
   function wheel(event){
     const view=readView();if(!view||options.acceptWheel&&!options.acceptWheel(event))return;event.preventDefault();
     const delta=event.deltaY*(event.deltaMode===1?16:event.deltaMode===2?canvas.clientHeight:1);
-    const rectangle=canvas.getBoundingClientRect(),target=sceneGestureView(view,{x:event.clientX,distance:1},{x:event.clientX,distance:Math.exp(-delta*.0015)},rectangle);
-    if(options.wheelTarget)options.wheelTarget(view,target,event.clientX,rectangle);else applyView(target);
+    const box=rectangle(),target=sceneGestureView(view,{x:event.clientX,distance:1},{x:event.clientX,distance:Math.exp(-delta*.0015)},box);
+    if(options.wheelTarget)options.wheelTarget(view,target,event.clientX,box);else applyView(target);
   }
   canvas.addEventListener('pointerdown',start);
   canvas.addEventListener('pointermove',move);

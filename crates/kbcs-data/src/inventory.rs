@@ -94,6 +94,9 @@ impl Store {
     pub fn grant_launch_cat_food(&self) -> Result<()> {
         grant_cat_food(&self.0, 150, 30)
     }
+    pub fn set_replay_cat_food(&self, count: i64) -> Result<()> {
+        self.update_display(&Display { id: CAT_FOOD_ID, count })
+    }
     pub fn cat_food_display(&self) -> Result<i64> {
         Ok(self
             .0
@@ -106,9 +109,13 @@ impl Store {
             .unwrap_or(0))
     }
     pub fn spend_continue_cat_food(&self) -> Result<bool> {
+        self.spend_cat_food(CONTINUE_CAT_FOOD_COST)
+    }
+    pub fn spend_cat_food(&self, cost: i64) -> Result<bool> {
+        ensure!((1..=MAX_ITEM_COUNT).contains(&cost), "ネコカンの消費数が不正です");
         Ok(self.0.execute(
             "UPDATE item SET display_count=display_count-?2 WHERE id=?1 AND display_count>=?2",
-            params![CAT_FOOD_ID, CONTINUE_CAT_FOOD_COST],
+            params![CAT_FOOD_ID, cost],
         )? == 1)
     }
     pub fn items(&self) -> Result<Value> {

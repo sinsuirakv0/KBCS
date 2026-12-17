@@ -130,6 +130,12 @@ uint32_t kbcs_core_battle_inspection_sources(const KbcsBattle*,int32_t,const Kbc
 /* KBCS専用。原本ルールは保持し、明示した戦闘のみに上書きを適用する。 */
 enum {KBCS_BATTLE_MONEY=1,KBCS_BATTLE_NO_LIMIT=2,KBCS_BATTLE_INSTANT=4,KBCS_BATTLE_HIDE_SUMMON=8,KBCS_BATTLE_CANNON_READY=16};
 uint32_t kbcs_core_battle_cheats(KbcsBattle*,uint32_t flags);
+/* background=0 allows the JP boss shake without shared classic weather. */
+uint32_t kbcs_core_battle_outer_rng(KbcsBattle*,int32_t background);
+/* The caller owns the buffer; count=-1 means private scene effects. Never advances RNG. */
+uint32_t kbcs_core_battle_shared_weather(const KbcsBattle*,int32_t out[90][3],int32_t *count);
+typedef struct {int32_t wait,frame;float x,y,scale,alpha,vx;} KbcsBattleDust;
+uint32_t kbcs_core_battle_dust(const KbcsBattle*,KbcsBattleDust out[30],int32_t *count);
 /* 借用個体。次のadvance/参照一覧取得/破棄まで、所有者を排他で保持する。 */
 typedef struct {const KbcsActor *actor;int32_t side,slot,profile;} KbcsBattleActorRef;
 uint32_t kbcs_core_battle_actor_refs(const KbcsBattle*,const KbcsBattleActorRef**,int32_t*);
@@ -161,6 +167,12 @@ uint32_t kbcs_core_battle_reward_rules(KbcsBattle*,const KbcsBattleRewardRules*)
 uint32_t kbcs_core_battle_rewards(const KbcsBattle*,KbcsBattleRewards*);
 uint32_t kbcs_core_battle_ending(const KbcsBattle*,KbcsBattleEnding*);
 uint32_t kbcs_core_battle_ending_map(const KbcsBattle*,int32_t out[4]);
+/* 神様の外周時計。支払先はホストのシミュレーション在庫だけ。 */
+typedef struct {int32_t available,active,opening,choice,guard,pending,error,caption,caption_frames,effect_frame,supported,rush; int32_t costs[4],heal[10][3],reserved[2];} KbcsBattleGod;
+uint32_t kbcs_core_battle_god_configure(KbcsBattle*,int32_t enabled,int32_t discount,int32_t supported);
+uint32_t kbcs_core_battle_god_balance(KbcsBattle*,int32_t balance);
+uint32_t kbcs_core_battle_god_view(const KbcsBattle*,KbcsBattleGod*);
+uint32_t kbcs_core_battle_god_payment(KbcsBattle*,int32_t paid);
 uint32_t kbcs_core_battle_allow_continue(KbcsBattle*,int32_t policy);
 uint32_t kbcs_core_battle_continue_view(const KbcsBattle*,KbcsBattleContinue*);
 uint32_t kbcs_core_battle_continue_payment(KbcsBattle*,int32_t paid);

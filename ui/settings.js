@@ -1,7 +1,7 @@
 import {pictureBookHtml} from './picture-book.js';
 import {mountAppearance,openSiteSettings} from './src/shared/browser/game-settings.js';
 import {battleKeyActions,readBattleKeys,saveBattleKeys,defaultBattleKeys,normalizeBattleKeys,keyLabel} from './keyboard.js';
-import {readBattleSettings,saveBattleSettings} from './battle-settings.js';
+import {fixedBattleScreen,readBattleSettings,saveBattleSettings} from './battle-settings.js';
 import {observeUpdates,downloadUpdate,checkUpdates,applyUpdate,updateCheckLabels,dataTaskStatus} from './updates.js';
 import {copyText} from './src/shared/browser/clipboard.js';
 const element=id=>document.getElementById(id),bytes=value=>value==null?'—':new Intl.NumberFormat('ja',{maximumFractionDigits:1}).format(value/1024**(value>=2**30?3:value>=2**20?2:1))+(value>=2**30?' GiB':value>=2**20?' MiB':' KiB');
@@ -39,6 +39,24 @@ fastMotion.onchange=()=>{
   fastMotion.checked=settings.fastMotion;
   status.textContent='設定を保存できませんでした。';
  }
+};
+const fixedScreen=element('battle-fixed-screen'),screenWidth=element('battle-screen-width'),screenHeight=element('battle-screen-height');
+const storedScreen=readBattleSettings().fixedScreen;
+if(storedScreen){fixedScreen.checked=true;screenWidth.value=storedScreen.width;screenHeight.value=storedScreen.height;}
+function updateScreenInputs(){screenWidth.disabled=screenHeight.disabled=!fixedScreen.checked;}
+updateScreenInputs();fixedScreen.onchange=updateScreenInputs;
+element('battle-save-screen').onclick=()=>{
+ const profile=fixedScreen.checked?fixedBattleScreen({width:screenWidth.valueAsNumber,height:screenHeight.valueAsNumber}):null;
+ const status=element('battle-settings-status');
+ if(fixedScreen.checked&&!profile){
+  status.textContent='幅は960〜3840、高さは320〜2160の整数を入力してください。';
+  (screenWidth.checkValidity()?screenHeight:screenWidth).focus();
+  return;
+ }
+ try{
+  saveBattleSettings({...readBattleSettings(),fixedScreen:profile});
+  status.textContent='保存しました。次の戦闘から適用します。';
+ }catch{status.textContent='設定を保存できませんでした。';}
 };
 element('settings-display').onclick=()=>openSiteSettings('database');element('settings-transfer').onclick=()=>openSiteSettings('transfer');
 async function refreshStatus(){

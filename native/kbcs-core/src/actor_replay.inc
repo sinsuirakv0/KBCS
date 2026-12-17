@@ -48,6 +48,12 @@ KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenS
   config.death_surge_time,config.death_surge_motion,config.guard_enabled,config.red_gauge_frames,
   config.castle_offsets,config.summon_position,config.boss_frames,config.castle_y_offset,config.effect_clocks,
   config.price_rule,config.rules,config.castle,config.cannon,config.seed);
+ h.flag(outer_rng.supported);
+ h.fields(outer_rng.classic,outer_rng.shake_remaining,outer_rng.shake_angle,outer_rng.weather_updates,outer_rng.weather);
+ if(outer_rng.classic==137){
+  const auto &d=outer_rng.dust;h.pod(d.count);h.float32(d.left);h.float32(d.right);h.float32(d.boundary);
+  for(int i=0;i<d.count;++i){const auto &p=d.particles[i];h.fields(p.wait,p.frame);for(float v:{p.x,p.y,p.scale,p.alpha,p.vx})h.float32(v);}
+ }
  h.fields(actors,profiles,pool.base_count);
  h.count(pool.extra.size());
  for(const auto &s:pool.extra){
@@ -101,6 +107,7 @@ KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenS
   r.music_delay,r.start_sound,r.ex,r.ex_count,r.ex_choices);
  for(const bool b:{popup_release,ending_clicked,map_pressed,map_clicked,end_sound,continue_allowed,continue_forbidden,
    continue_pending,end_camera_castle_reached,failed,orders_set,advanced,deploy_log.truncated,plan_log.truncated})h.flag(b);
+ if(god.enabled)h.fields(god.view(),god.balance,god.open_guard,god.action,god.completed);
  h.list(hint_ids);h.list(hint_lines);
  h.count(transient.size());for(const auto &v:transient)h.visual(v);
  for(const auto &v:killer_visuals)h.visual(v);

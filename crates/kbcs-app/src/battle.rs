@@ -180,6 +180,8 @@ pub struct Prepared {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     rogue_extras: Vec<(usize, [i32; 2])>,
     rows: Vec<stage::Row>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outer_rng_background: Option<i32>,
     hint_candidates: Vec<i32>,
     hint_lengths: Vec<i32>,
     reward_rules: battle::RewardRules,
@@ -200,6 +202,8 @@ pub struct BattleData {
     boss_hp: Option<String>,
     continue_notice: Option<String>,
     continue_text: Option<(Vec<String>, String)>,
+    #[serde(default)]
+    god: Option<GodText>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     ex_messages: Vec<(i32, i32, String)>,
     cannon_clips: BTreeMap<i32, Clip>,
@@ -219,7 +223,22 @@ pub struct BattleData {
     precision: Value,
 }
 
+#[derive(Serialize, Deserialize)]
+struct GodText {
+    names: [String; 4],
+    explanations: [String; 4],
+    captions: Vec<String>,
+    supported: i32,
+    clips: Vec<Clip>,
+}
+
 impl BattleData {
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn god_costs(&self) -> [i64;4] {
+        let Some(god)=&self.god else {return [0;4];};
+        [20,10,5,90].map(i64::from).into_iter().enumerate().map(|(i,cost)|if god.supported & (1<<i) != 0 {cost}else{0}).collect::<Vec<_>>().try_into().unwrap()
+    }
+
     pub fn active_combo_ids(&self) -> Vec<i64> {
         self.combos.iter().filter_map(|combo| combo["id"].as_i64()).collect()
     }
@@ -248,6 +267,8 @@ pub struct Session {
     pub receipt_error: Option<String>,
     continue_balance: Option<i64>,
     continue_error: Option<String>,
+    god_balance: Option<i64>,
+    god_error: Option<String>,
     continues_on_camera: i32,
     ending_camera_applied: bool,
     poses: PoseCache,
@@ -257,6 +278,9 @@ impl Prepared {
     pub fn start(mut self) -> Result<Session> {
         self.scene.restore_effects()?;
         let mut core = native(battle::Battle::new(&self.config, &self.profiles, &self.rows))?;
+        if let Some(id) = self.outer_rng_background {
+            native(core.enable_outer_rng(id))?;
+        }
         for (profile, values) in self.rogue_damage {
             native(core.rogue_damage(profile, values))?;
         }
@@ -273,6 +297,7 @@ impl Prepared {
         ))?;
         native(core.reward_rules(&self.reward_rules))?;
         native(core.continue_policy(self.continue_policy))?;
+        native(core.god_configure(self.data.god.is_some(), false, self.data.god.as_ref().map_or(0,|g|g.supported)))?;
         Ok(Session {
             scene: self.scene,
             core,
@@ -284,6 +309,8 @@ impl Prepared {
             receipt_error: None,
             continue_balance: None,
             continue_error: None,
+            god_balance: None,
+            god_error: None,
             continues_on_camera: 0,
             ending_camera_applied: false,
             poses: PoseCache::default(),
@@ -1445,7 +1472,7 @@ impl Session {
             config.environment.combos[13],
             config.screen.items as u32,
         )?;
-        let stage_sounds = std::iter::once(reward_rules.start_sound)
+        let mut stage_sounds: Vec<i32> = std::iter::once(reward_rules.start_sound)
             .chain(
                 reward_rules
                     .win_sounds
@@ -1551,7 +1578,51 @@ impl Session {
             None
         };
         // 出撃時に背景演出の画像索引まで確定し、戦闘フレームからDB参照を外す。
+        // Both JP16.1 builds were checked. Unknown stages/types retain their legacy effects
+        // rather than making a false exactness claim from a shared seed.
+        let outer_rng_background = known_interference.then_some(match stage["background"].as_i64() {
+            Some(id @ (33 | 58)) if width >= 9600 => id as i32,
+            Some(137) if snapshot["stage"]["map"] == "S238" && snapshot["stage"]["index"] == 0
+                && width == 16_000 && (config.screen.viewport_width == 0
+                    || (800..=1920).contains(&config.screen.viewport_width))
+                && scene.has_retail_bg137() => 137,
+            _ => 0,
+        });
+        if outer_rng_background.is_some_and(|id| id != 0 && i64::from(id) == start.scene.background) {
+            scene.set_shared_weather(outer_rng_background == Some(137));
+        }
         scene.prepare_effects(&database, &start.scene)?;
+        // 00707fac: 通常本編のうち宇宙編最終面は許可しない。
+        // 不明なモード/未配布の説明CSVでは有効にせず、他の戦闘は継続する。
+        let god = (matches!(native_kind, -2 | -3 | -7)
+            && !(native_kind == -7 && stage["index"] == 47)
+            && (persist_rewards || replay))
+            .then(|| {
+                let read = |path| {
+                    let bytes = kbcs_data::source::asset(&database, root, path)?;
+                    kbcs_data::model::csv_rows(&bytes)
+                };
+                let join = |row: Vec<String>| row.into_iter().map(|s|s.trim().to_owned())
+                    .filter(|s|!s.is_empty()).collect::<Vec<_>>().join(" ");
+                let names = read("res/GodItemName_ja.csv")?.into_iter().map(join).take(4)
+                    .collect::<Vec<_>>().try_into().map_err(|_|anyhow::anyhow!("神様の名称がありません"))?;
+                let explanations = read("res/GodItemExplanation_ja.csv")?.into_iter().map(join).take(4)
+                    .collect::<Vec<_>>().try_into().map_err(|_|anyhow::anyhow!("神様の説明がありません"))?;
+                let captions: Vec<_> = read("res/God2_ja.csv")?.into_iter().map(join).take(33).collect();
+                ensure!(captions.len()==33,"神様の台詞データがありません");
+                kbcs_data::source::asset(&database,root,"Number/000_g.png")?;
+                let texture=scene.texture("Number/000_g.png");
+                let mut clips=Vec::new();
+                for (stem,duration) in ["000_g00_1","000_g00_2","000_g01_1","000_g01_2","000_g02_1","000_g02_2","000_g03"].into_iter().zip([191,91,171,95,161,163,445]) {
+                    let model=load_model(&database,"ImageData/000_g.imgcut",&format!("ImageData/{stem}.mamodel"),Some(&format!("ImageData/{stem}.maanim")))?;
+                    ensure!(native(model.clock_lengths())?[0]==duration,"神様モーションの時計が原本照合時と異なります: {stem}");
+                    clips.push(Clip{model,texture});
+                }
+                // 実素材時計を照合済みのJP16.1系のみ。有効条件を他版へ拡大しない。
+                let supported=if matches!(metadata.get("version").map(String::as_str),Some("16.1.0"|"16.1.1")) {15}else{0};
+                Ok::<_,anyhow::Error>(GodText {names, explanations, captions, supported, clips})
+            }).transpose().unwrap_or(None);
+        if god.is_some(){stage_sounds.extend(35..=40);}
         let data = BattleData {
             precision: serde_json::to_value(precision)?,
             models,
@@ -1566,6 +1637,7 @@ impl Session {
             ex_messages: receipt.ex_messages(&database, region, &reward_rules)?,
             continue_notice,
             continue_text,
+            god,
             cannon_clips,
             cannon_cuts,
             cannon_texture,
@@ -1589,6 +1661,7 @@ impl Session {
             rogue_damage,
             rogue_extras,
             rows,
+            outer_rng_background,
             hint_candidates: candidates,
             hint_lengths: lengths,
             reward_rules,
@@ -1609,9 +1682,19 @@ impl Session {
         let visuals = native(self.core.visuals())?.to_vec();
         let (actors, _) = native(self.core.actors())?;
         let references = native(self.core.active_actors())?;
-        let mut frame = self
-            .scene
-            .draw_with_castle_state(input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics)
+        let mut weather = [[0; 3]; 90];
+        let mut dust = [battle::Dust::default(); 30];
+        let dust_count = if self.scene.uses_shared_dust() {
+            native(self.core.dust(&mut dust))?
+        } else { 0 };
+        let shared_weather = if self.scene.uses_shared_weather() {
+            native(self.core.shared_weather(&mut weather))?.map(|count| &weather[..count])
+        } else {
+            None
+        };
+        let mut frame = self.scene.draw_with_castle_state(
+            input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics, shared_weather, &dust[..dust_count],
+        )
             .context("戦闘背景の描画")?;
         let projection = BattleProjection::new(&frame.layout);
         let mut order = Vec::new();
@@ -1998,6 +2081,9 @@ impl Session {
                 ..Default::default()
             });
         }
+        if let Some(god)=&self.data.god {
+            paint_god(&mut metrics,&mut self.poses,&mut frame.commands,god,&native(self.core.god_view())?,frame.layout.viewport_width,mode)?;
+        }
         metrics.hud_commands = frame.commands.len() - before_hud;
         metrics.command_ms = (started.elapsed().as_secs_f64() * 1000. - metrics.pose_ms).max(0.);
         frame.draw_metrics = Some(metrics);
@@ -2006,6 +2092,18 @@ impl Session {
     }
     #[cfg(not(target_os = "emscripten"))]
     pub fn settle(&mut self, receipt: &mut crate::battle_rewards::Receipt) -> Result<()> {
+        if self.data.god.is_some() {
+            let view = native(self.core.god_view())?;
+            if view.pending != 0 {
+                let cost = view.costs[view.choice as usize];
+                let result = receipt.spend_god_cat_food(i64::from(cost));
+                native(self.core.god_payment(result.as_ref().is_ok_and(|&paid| paid)))?;
+                self.god_error = result.err().map(|e|format!("ネコカンを消費できませんでした。{e:#}"));
+            }
+            if view.active != 0 || self.god_balance.is_none() {
+                self.set_god_balance(receipt.cat_food_display().ok())?;
+            }
+        }
         let outcome = native(self.core.outcome())?;
         if let Some((_, insufficient)) = &self.data.continue_text
             && outcome.mode == 2
@@ -2061,6 +2159,13 @@ impl Session {
         }
         if self.receipt_error != receipt.error {
             self.receipt_error.clone_from(&receipt.error);
+        }
+        Ok(())
+    }
+    pub(crate) fn set_god_balance(&mut self, balance: Option<i64>) -> Result<()> {
+        if self.data.god.is_some() {
+            self.god_balance=balance;
+            native(self.core.god_balance(balance.unwrap_or(0).clamp(0,i64::from(i32::MAX)) as i32))?;
         }
         Ok(())
     }
@@ -2134,7 +2239,14 @@ impl Session {
         } else {
             Value::Null
         };
+        let god = if let Some(text) = &self.data.god {
+            let layout = native(self.core.god_view())?;
+            let caption = text.captions.get(layout.caption as usize);
+            json!({"layout":layout,"balance":self.god_balance,"error":self.god_error,
+                "caption":caption,"names":text.names,"explanations":text.explanations})
+        } else { Value::Null };
         let mut view = json!({
+            "god": god,
             "defeatHint": {"layout":hint,"lines":hint_lines},
             "ex": ex,
             "exPrompt": ex_prompt,
@@ -2534,6 +2646,30 @@ fn paint_clip(
         cache.bytes += size;
         cache.order.push_back(key);
         cache.packets.insert(key, local);
+    }
+    Ok(())
+}
+fn paint_god(metrics:&mut DrawMetrics,cache:&mut PoseCache,commands:&mut Vec<render::Command>,
+    data:&GodText,view:&battle::GodView,width:f64,mode:MotionDrawMode)->Result<()> {
+    if view.effect_frame<=60 || view.choice<0 || view.choice>3 {return Ok(());}
+    let t=view.effect_frame-61;
+    let layout=render::Layout {zoom:1., viewport_width:width, ..Default::default()};
+    let center=width/2.;
+    let mut paint=|id:usize,time:i32,x:f64,y:f64|->Result<()> {
+        if time<0{return Ok(());}
+        let clip=&data.clips[id];
+        let start=commands.len();
+        paint_clip(metrics,cache,commands,clip,&layout,time,[x,y],false,mode)?;
+        for c in &mut commands[start..]{c.layer=12;}
+        Ok(())
+    };
+    // 00725124の先行描画、続く連続の雷・回復粒子・風の姿勢。
+    match view.choice {
+        0=>{paint(2,t.min(170),center-480.,0.)?;for (stagger,dx) in [(0,-300.),(29,300.),(58,0.)]{let f=t-129-stagger;if (0..95).contains(&f){paint(3,f,center-480.+dx,0.)?;}}}
+        1=>{paint(4,t.min(160),center-480.,0.)?;let f=t-159;if (0..163).contains(&f){paint(5,f,center-480.,0.)?;}}
+        2=>{paint(0,t.min(190),center-480.,0.)?;for [age,x,y] in view.heal{if (1..91).contains(&age){paint(1,age,center-480.+f64::from(x*40),f64::from(y*30))?;}}}
+        3=>paint(6,t.min(444),center-480.,0.)?,
+        _=>unreachable!(),
     }
     Ok(())
 }

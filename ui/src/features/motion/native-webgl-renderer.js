@@ -94,11 +94,12 @@ export class NativeWebGLRenderer {
     gl.disable(gl.CULL_FACE);
   }
 
-  beginFrame(logicalWidth, logicalHeight, backgroundColor = PREVIEW_BACKGROUND) {
+  beginFrame(logicalWidth, logicalHeight, backgroundColor = PREVIEW_BACKGROUND, viewport) {
     const gl = this.gl;
     this.logicalWidth = logicalWidth;
     this.logicalHeight = logicalHeight;
-    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    if (viewport) gl.viewport(viewport.x, this.canvas.height-viewport.y-viewport.height, viewport.width, viewport.height);
+    else gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(...backgroundColor);
     gl.clear(gl.COLOR_BUFFER_BIT);
   }

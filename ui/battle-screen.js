@@ -1,3 +1,4 @@
+import {mountBattleGod} from './battle-god.js';
 import {mountPlanRecord} from './battle-plan.js';
 import {battleReplayStartUrl,createReplayDriver,mountReplayPanel,saveBattleReplay} from './battle-replay.js';
 import {assertReplayCheckpoint,createBattleReplayRecorder,replayBoot,replayEqual,replayWireValue} from './battle-replay-format.js';
@@ -5,9 +6,9 @@ import {comboAvailable,partialCalculation,battlePrecisionReasons} from './effect
 import {battleFont} from './native-font.js';
 import {prepareBattleText} from './native-text.js';
 import {readBattleKeys,defaultBattleKeys,battleKeyAction,editableKeyTarget} from './keyboard.js';
-import {readBattleSettings} from './battle-settings.js';
+import {fixedBattleScreen,readBattleSettings} from './battle-settings.js';
 import {createSessionId} from './src/shared/browser/session-id.js';
-import {battleAspects,battleViewportWidth,phoneCanvasSize,phoneHudInsets,phoneHudPoint,battleCameraView,battlePlaybackRate,battleFpsLimits,battlePresentationClock,accumulateBattleTicks} from './battle-view.js';
+import {battleAspects,battleViewportWidth,fixedBattleContent,battleContentBox,battlePlanePoint,phoneCanvasSize,phoneHudInsets,phoneHudPoint,battleCameraView,battlePlaybackRate,battleFpsLimits,battlePresentationClock,accumulateBattleTicks} from './battle-view.js';
 import {audioBlobUrl} from './src/shared/browser/audio-preview.js';
 import {createBattleResults} from './battle-results.js';
 import {activeExPrompt,acceptedEx} from './battle-ex.js';
@@ -92,8 +93,11 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   replayQueue=result.catch(error=>{replayTransportFailure??=error;});
   return result;
  }
- const {fastMotion}=readBattleSettings();
- let screenWidth=960,camera=scene.layout,cameraVersion=0,drawnVersion=-1,drawnRows=0;
+ const {fastMotion,fixedScreen:preferredScreen}=readBattleSettings(),recordedView=replay?.file?.boot?.view;
+ const fixedScreen=playing?(recordedView.height===undefined?null:{width:recordedView.width,height:recordedView.height})
+  :phone&&Object.hasOwn(snapshot,'screenProfile')?fixedBattleScreen(snapshot.screenProfile):preferredScreen;
+ const plane=fixedScreen?fixedBattleContent(fixedScreen.width,fixedScreen.height):null;
+ let screenWidth=960,camera=scene.layout,cameraVersion=0,drawnVersion=-1,drawnRows=0,fixedApplied=false;
  const backgroundCanvas=root.querySelector('[data-battle-background]'),controls=document.getElementById('battle-controls'),session=createSessionId();
  const detailsRoot=document.getElementById('battle-details'),presentation=battlePresentationClock();
  const largeHint=root.querySelector('[data-battle-large-hint]');let large=false,largeHintTimer;
@@ -102,6 +106,9 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  try{fps.value=presentation.set(localStorage.getItem('kbcs:battle-fps'));}catch{fps.value=30;}
  const aspect=controls.querySelector('[data-battle-aspect]');aspect.innerHTML=battleAspects.map(([value,label])=>'<option value="'+value+'">'+label+'</option>').join('');
  try{aspect.value=localStorage.getItem('kbcs:battle-aspect')||'20:9';}catch{}if(!aspect.value)aspect.value='20:9';
+ aspect.disabled=Boolean(fixedScreen);
+ if(fixedScreen){aspect.value='auto';aspect.selectedOptions[0].textContent='固定 '+fixedScreen.width+' × '+fixedScreen.height;}
+ canvas.parentElement.toggleAttribute('data-fixed-screen',Boolean(fixedScreen));
  let painter;try{painter=createStagePainter(backgroundCanvas,()=>++cameraVersion,resources.sceneImages,{preloadedOnly:phone});}catch(error){resources.dispose();throw error;}
  let playbackPaused=false,stepQueue=0,paints=0,activeMs=0,activePaints=0,lastActivePaint,settingsVersion=0,appliedSettings=-1;
  const speed=controls.querySelector('[data-battle-speed]'),cheatPanel=controls.querySelector('#battle-cheats');
@@ -122,6 +129,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0,fastMotion},frames=createBattleFrameClient({compress:!phone&&fastMotion});
  const bandCanvas=document.createElement('canvas');
  const context=canvas.getContext('2d'),message=root.querySelector('[data-battle-message]'),menu=root.querySelector('[data-battle-menu]');
+ const godMenu=mountBattleGod(canvas.parentElement,key=>{void sendInput({control:key});},playing);
  const messageHome=message.parentElement;
  if(!phone)detailsRoot.querySelector('.battle-status-line').prepend(message);
  message.textContent='';
@@ -170,22 +178,25 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(!tints.has(key)){const surface=document.createElement('canvas');surface.width=cut[2];surface.height=cut[3];const paint=surface.getContext('2d');paint.drawImage(image,...cut,0,0,cut[2],cut[3]);paint.globalCompositeOperation='multiply';paint.fillStyle='rgb('+color.join(',')+')';paint.fillRect(0,0,surface.width,surface.height);paint.globalCompositeOperation='destination-in';paint.drawImage(image,...cut,0,0,cut[2],cut[3]);tints.set(key,surface);}return tints.get(key);
  }
  function resize(){
+  if(fixedApplied)return; // CSSだけが端末に合わせて等倍縮尺。描画更新も追加しない。
   const choice=large?'auto':aspect.value;
-  const box=canvas.parentElement.getBoundingClientRect(),width=replayViewWidth??battleViewportWidth(choice,box.width,box.height);
+  const box=canvas.parentElement.getBoundingClientRect(),width=fixedScreen?.width??replayViewWidth??battleViewportWidth(choice,box.width,box.height);
   resources.config.viewport_width=width;
-  if(phone&&!playing){
+  if(phone&&!playing&&!fixedScreen){
    const safe=window.top.getComputedStyle(window.top.document.documentElement);
    const [left,right]=phoneHudInsets(width,box,parseFloat(safe.getPropertyValue('--phone-safe-left'))||0,parseFloat(safe.getPropertyValue('--phone-safe-right'))||0);
    if(left!==leftInset||right!==rightInset){leftInset=left;rightInset=right;++cameraVersion;}
   }
-  document.dispatchEvent(new CustomEvent('kbcs:battle-view',{detail:{ratio:choice==='auto'?null:width/640}}));
-  const [pixels,height]=phone?phoneCanvasSize(width,box,window.devicePixelRatio||1):[width,640];
-  if(width===screenWidth&&canvas.width===pixels&&canvas.height===height&&backgroundCanvas.width===pixels&&backgroundCanvas.height===height)return;
+  const heightUnits=fixedScreen?.height??640;
+  fixedApplied=Boolean(fixedScreen);
+  document.dispatchEvent(new CustomEvent('kbcs:battle-view',{detail:{ratio:fixedScreen?width/heightUnits:choice==='auto'?null:width/640}}));
+  const [pixels,height]=phone&&!fixedScreen?phoneCanvasSize(width,box,window.devicePixelRatio||1):[width,heightUnits];
+  if(!fixedScreen&&width===screenWidth&&canvas.width===pixels&&canvas.height===height&&backgroundCanvas.width===pixels&&backgroundCanvas.height===height)return;
   screenWidth=width;resources.config.viewport_width=width;
   for(const surface of [canvas,backgroundCanvas]){
-   surface.width=pixels;surface.height=height;surface.style.width='min(100cqw,'+(width/640*100)+'cqh)';
+   surface.width=pixels;surface.height=height;surface.style.width='min(100cqw,'+(width/heightUnits*100)+'cqh)';
   }
-  context.setTransform(pixels/width,0,0,height/640,0,0);
+  context.setTransform(plane?plane.width/width:pixels/width,0,0,plane?plane.height/640:height/640,plane?.x??0,plane?.y??0);
   ++cameraVersion;
  }
  function setLargeBattle(enabled){
@@ -199,7 +210,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  }
  async function drawScene(next,version){
   if(!next||stopped)return;timing.computeMs=next.computeMs;
-  const drawing=performance.now();if(!await painter.paint(next))return;timing.drawMs=performance.now()-drawing;
+  const drawing=performance.now();if(!await painter.paint(next,plane))return;timing.drawMs=performance.now()-drawing;
   if(stopped)return;scene=next;drawnVersion=version;drawnRows=state.rows;
   // 操作中の新しい要求は古い描画応答で上書きしない。
   if(version===cameraVersion)camera=next.layout;
@@ -234,7 +245,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  function replayView(){
   const tab=controls.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('aria-controls');
   return {paused:playbackPaused,fps:Number(fps.value),tempo:Number(speed.value||0),aspect:aspect.value,
-   large,width:screenWidth,leftInset,rightInset,cheatsOpen:!cheatPanel.hidden,...(tab?{tab}:{})};
+   large,width:screenWidth,leftInset,rightInset,cheatsOpen:!cheatPanel.hidden,...(fixedScreen?{height:fixedScreen.height}:{}),...(tab?{tab}:{})};
  }
  function captureReplayView(event){
   replayRecorder?.watch('view',event,undefined,replayView());
@@ -262,6 +273,8 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  async function update(ticks,stepping=false){
   inspectionDirty=false;
   const immediate=playbackPaused&&!state.paused&&!!(cheats&4);
+  // 購入待ちの後を同じRPCに貯めず、ローカル所持品の返答後に次の表示Fを進める。
+  if(runtime.god?.layout.active&&!stepping&&ticks>1){accumulator+=ticks-1;ticks=1;}
   const input=stepping?{ticks,phase:0,x:0,y:0,control:10}:{ticks,...pointer,control};
   if(ticks||immediate)pointer.phase=0;control=0;
   const version=cameraVersion,sentSettings=settingsVersion,sentKeys=keySerial;
@@ -280,6 +293,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(!playing){localBattle?.publish(loaded,phoneStats());accrueClock(performance.now());}
   // 0tickキーの後に届いた同一Fの古い描画応答で、押下状態を巻き戻さない。
   if(sentKeys===keySerial||next.state.ui_frame>state.ui_frame||next.state.frame>state.frame){state=next.state;view=next.layout;}runtime=next.runtime;
+  godMenu.update(runtime.god,state);
   if(runtime.precision?.status==='partial'&&precisionWarning.hidden){
    const issues=runtime.precision.issues,details={dataVersion:snapshot.version,calculationVersion:catalog.version,rules:snapshot.map.rules,combos:resources.database.combos};
    for(const reason of battlePrecisionReasons(issues.filter(issue=>issue.domain==='ruleset'),details)){
@@ -333,7 +347,19 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  }
  function paint(){
   if(!view)return;
-  ++paints;context.clearRect(0,0,screenWidth,640);
+  ++paints;
+  if(!plane){context.clearRect(0,0,screenWidth,640);paintHud();return;}
+  // GLで黒くクリアした余白へHUDや半透明スプライトがはみ出さない。
+  context.save();
+  try{
+   context.setTransform(1,0,0,1,0,0);
+   context.clearRect(0,0,canvas.width,canvas.height);
+   context.beginPath();context.rect(plane.x,plane.y,plane.width,plane.height);context.clip();
+   context.setTransform(plane.width/screenWidth,0,0,plane.height/640,plane.x,plane.y);
+   paintHud();
+  }finally{context.restore();}
+ }
+ function paintHud(){
   if(runtime.result?.mode&&runtime.ending.phase){results.paint(context,screenWidth,sprite,number,resources.atlas,resources.images,nineSlice,exFocus);paintFade();return;}
   // 005d0044 / 005d0a68 / 005d1f2c / 005d2408 / 006e21c0。背景と同じ終了時計を使う。
   const slide=runtime.endingHudSlide??0,moneyY=10-slide;
@@ -390,8 +416,8 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(intro?.combo&&!skipCombos){
    // 乗算をHUDにも適用し、透明な部分は背景側の同じ帯を見せる。
    const [x,y,w,h]=intro.layout.band;if(bandCanvas.width!==w||bandCanvas.height!==h){bandCanvas.width=w;bandCanvas.height=h;}
-   const band=bandCanvas.getContext('2d'),sx=canvas.width/screenWidth,sy=canvas.height/640;
-   const sample=()=>band.drawImage(canvas,x*sx,y*sy,w*sx,h*sy,0,0,w,h);
+   const band=bandCanvas.getContext('2d'),sx=(plane?.width??canvas.width)/screenWidth,sy=(plane?.height??canvas.height)/640;
+   const sample=()=>band.drawImage(canvas,(plane?.x??0)+x*sx,(plane?.y??0)+y*sy,w*sx,h*sy,0,0,w,h);
    band.globalCompositeOperation='source-over';band.clearRect(0,0,w,h);sample();band.globalCompositeOperation='multiply';band.fillStyle='rgb(40,40,77)';band.fillRect(0,0,w,h);band.globalCompositeOperation='destination-in';sample();context.clearRect(x,y,w,h);context.drawImage(bandCanvas,x,y);
   }
   if(intro?.combo&&intro.layout.age>=6&&!skipCombos){
@@ -413,14 +439,15 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   paintFade();
  }
  function paintFade(){context.fillStyle='#000';for(let i=0;i<view.fade_count;++i){const points=view.fade[i];context.beginPath();for(let p=0;p<view.fade_sizes[i];++p){if(!p)context.moveTo(points[0],points[1]);else context.lineTo(points[p*2],points[p*2+1]);}context.closePath();context.fill();}}
- function coordinates(event){const box=canvas.getBoundingClientRect();return {x:Math.trunc((event.clientX-box.left)*screenWidth/box.width),y:Math.trunc((event.clientY-box.top)*640/box.height)};}
- function inputPoint(event){const point=coordinates(event);return phone&&!state.paused&&!runtime.result?.mode?phoneHudPoint(point,screenWidth,{left:leftInset,right:rightInset},view?.item_icons.filter(item=>item[3]).length??0):point;}
+ const contentBox=()=>battleContentBox(canvas,canvas.getBoundingClientRect(),plane);
+ function coordinates(event){return battlePlanePoint(event.clientX,event.clientY,contentBox(),screenWidth,Boolean(plane));}
+ function inputPoint(event){const point=coordinates(event);return point&&phone&&!state.paused&&!runtime.result?.mode?phoneHudPoint(point,screenWidth,{left:leftInset,right:rightInset},view?.item_icons.filter(item=>item[3]).length??0):point;}
  const cameraMotion=createSceneMotion();
- function comboArea(event){const intro=runtime.comboIntro;if(!intro?.combo||intro.layout.age<6||skipCombos)return false;const {x,y}=coordinates(event),[left,top]=intro.layout.skip,[,,w,h]=resources.atlas.atlases.img004_ja.rects[8];return x>=left&&x<=left+w&&y>=top&&y<=top+h;}
+ function comboArea(event){const intro=runtime.comboIntro;if(!intro?.combo||intro.layout.age<6||skipCombos)return false;const point=coordinates(event);if(!point)return false;const {x,y}=point,[left,top]=intro.layout.skip,[,,w,h]=resources.atlas.atlases.img004_ja.rects[8];return x>=left&&x<=left+w&&y>=top&&y<=top+h;}
  function cameraArea(event){
   if(playing)return false;
   if(comboArea(event))return false;
-  const {x,y}=coordinates(event);
+  const point=coordinates(event);if(!point)return false;const {x,y}=point;
   const inside=rect=>rect?.[2]>0&&x>=rect[0]&&x<=rect[0]+rect[2]&&y>=rect[1]&&y<=rect[1]+rect[3];
   if(runtime.result?.mode){
    if(activeExPrompt(runtime))return false;
@@ -430,7 +457,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   return y>=134&&y<(state.rows===2?449:543)&&!view?.slots.some(([sx,sy,w,h])=>x>=sx&&x<=sx+w&&y>=sy-1&&y<=sy+h+2);
  }
  const cameraView=()=>battleCameraView(state,runtime,camera,screenWidth);
- const gestures=initializeSceneGestures(canvas,cameraView,value=>{cameraMotion.clear();camera={...camera,...value};++cameraVersion;},{acceptPointer:cameraArea,acceptWheel:cameraArea,wheelTarget:(...args)=>cameraMotion.zoom(...args)});
+ const gestures=initializeSceneGestures(canvas,cameraView,value=>{cameraMotion.clear();camera={...camera,...value};++cameraVersion;},{acceptPointer:cameraArea,acceptWheel:cameraArea,...(plane?{rectangle:contentBox,acceptMove:event=>!!coordinates(event)}:{}),wheelTarget:(...args)=>cameraMotion.zoom(...args)});
  let resultPress;
  const hudPointer=bindBattleHudPointer(canvas,{
   mode(){
@@ -448,9 +475,9 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
    sendInput(command);
   }
  });
- function wheel(event){if(playing||runtime.result?.mode||state.paused||state.rows!==1||state.intro<24||!event.deltaY)return;const point=coordinates(event);if(point.y<543||point.x<159+(screenWidth-960)/2||point.x>801+(screenWidth-960)/2)return;event.preventDefault();control=event.deltaY>0?9:8;}
+ function wheel(event){if(playing||runtime.result?.mode||state.paused||state.rows!==1||state.intro<24||!event.deltaY)return;const point=coordinates(event);if(!point||point.y<543||point.x<159+(screenWidth-960)/2||point.x>801+(screenWidth-960)/2)return;event.preventDefault();control=event.deltaY>0?9:8;}
  canvas.addEventListener('wheel',wheel,{passive:false});
- function changeAspect(){if(!replay)try{localStorage.setItem('kbcs:battle-aspect',aspect.value);}catch{}resize();captureReplayView();}
+ function changeAspect(){if(fixedScreen)return;if(!replay)try{localStorage.setItem('kbcs:battle-aspect',aspect.value);}catch{}resize();captureReplayView();}
  aspect.addEventListener('change',changeAspect);
  const observer=new ResizeObserver(resize);
  const enemyPanel=document.getElementById('battle-actor-list'),allyPanel=document.getElementById('battle-actor-detail');
@@ -552,7 +579,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  window.addEventListener('keyup',keyup);window.addEventListener('blur',blur);
  function visibility(){if(playing)return;lastTime=lastCameraTime=0;lastActivePaint=undefined;presentation.reset();if(document.hidden){blur();control=2;}}
  document.addEventListener('visibilitychange',visibility);
- function clockRate(){return state.intro>=24&&!state.paused&&!state.battle_mode?battlePlaybackRate(Number(speed.value),state.speed_mode):1;}
+ function clockRate(){return state.intro>=24&&!state.paused&&!state.battle_mode&&!runtime.god?.layout.active?battlePlaybackRate(Number(speed.value),state.speed_mode):1;}
  function accrueClock(now){
   if(document.hidden)return;
   if(lastTime&&(!playbackPaused||state.paused)){
@@ -608,7 +635,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  function stop(){
   if(stopped)return;stopped=true;
   if(exActive)canvas.setAttribute('aria-label',battleLabel);
-  display.stop();
+  display.stop();godMenu.dispose();
   replayPanel.dispose();controls.inert=false;detailsRoot.inert=false;menu.inert=false;
   inspector?.stop();inspector=null;details?.stop();pendingScene=null;
   document.body.classList.remove('battle-large');largeHint.hidden=true;clearTimeout(largeHintTimer);
@@ -707,7 +734,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
     signal:requestController.signal,cache:'no-store',
    }),
   });
-  recording?.attach({name:snapshot.map.key+'-'+(snapshot.stage.index+1),size:()=>[screenWidth,640],audio:()=>sounds.recordAudio(),redraw:requestInspection,button:controls.querySelector('[data-recording]')});
+  recording?.attach({name:snapshot.map.key+'-'+(snapshot.stage.index+1),size:()=>[screenWidth,fixedScreen?.height??640],audio:()=>sounds.recordAudio(),redraw:requestInspection,button:controls.querySelector('[data-recording]')});
   if(playing){
    let loaded;
    replayDriver=createReplayDriver({
@@ -757,8 +784,9 @@ export function bindBattleHudPointer(canvas,{mode,point,combo,skip,emit}){
   if(type==='pointerdown'){
    if(press||event.defaultPrevented||event.button!==0)return;
    const current=mode();if(!current)return;
+   const start=point(event);if(!start)return;
    event.preventDefault();canvas.setPointerCapture(pointerId);
-   press={pointerId,mode:current,point:point(event),combo:combo(event)};
+   press={pointerId,mode:current,point:start,combo:combo(event)};
    if(!press.combo)emit(1,press.point);
    return;
   }
@@ -770,7 +798,7 @@ export function bindBattleHudPointer(canvas,{mode,point,combo,skip,emit}){
    return;
   }
   if(combo(event)){cancel();return;}
-  const next=point(event);
+  const next=point(event);if(!next){cancel();return;}
   if(type==='pointermove'){press.point=next;emit(4,next);return;}
   press=undefined;emit(2,next);
  }

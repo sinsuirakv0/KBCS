@@ -49,6 +49,15 @@
       <label><input id="battle-fast-motion" type="checkbox" aria-describedby="battle-fast-motion-help" checked> 高速モーションエンジンを使う</label>
       <p id="battle-fast-motion-help">オフにすると本家再現版に切り替わります。次の戦闘から適用します。</p>
     </td></tr>
+    <tr><th scope="row">内部画面</th><td>
+      <label><input id="battle-fixed-screen" type="checkbox" aria-describedby="battle-fixed-screen-help"> 幅と高さを固定する</label>
+      <div class="table-actions settings-row">
+        <label>幅（X）<input id="battle-screen-width" type="number" inputmode="numeric" min="960" max="3840" step="1" value="1422" required></label>
+        <label>高さ（Y）<input id="battle-screen-height" type="number" inputmode="numeric" min="320" max="2160" step="1" value="640" required></label>
+        <button id="battle-save-screen" type="button">保存</button>
+      </div>
+      <p id="battle-fixed-screen-help">次の戦闘から適用。幅は戦闘処理に渡します。高さは表示範囲を変えますが、戦闘の縦座標は従来の640基準です。</p>
+    </td></tr>
   </tbody></table>
   <output id="battle-settings-status" role="status"></output>
 </section>

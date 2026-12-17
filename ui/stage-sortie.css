@@ -70,6 +70,7 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .battle-tools-actors>section{border:1px solid var(--color-border);padding:6px;min-width:0}
 .battle-tools-actors .battle-inspector-rows{max-height:36vh;overflow:auto}
 .battle-stage{position:relative;display:flex;flex:1;min-height:0;align-items:center;justify-content:center;overflow:hidden;container-type:size}
+.battle-stage[data-fixed-screen]{background:#000}
 .battle-stage canvas{display:block;width:min(100cqw,150cqh);height:auto;object-fit:fill;touch-action:none;user-select:none}
 .battle-menu{position:absolute;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px}
 .battle-menu h2{color:#fff;font-size:26px;margin:0 0 8px}
@@ -201,3 +202,16 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .phone-surface .battle-replay-panel{padding-inline:max(var(--space-2),env(safe-area-inset-left)) max(var(--space-2),env(safe-area-inset-right));padding-bottom:max(var(--space-1),env(safe-area-inset-bottom))}
 
 #sortie-formation-fixed-group[hidden]{display:none}
+
+.battle-god-open{position:absolute;z-index:2;inset:8px 50% auto auto;transform:translateX(50%);min-height:36px}
+.battle-god-open[hidden],.battle-god-sheet [hidden]{display:none}
+.battle-god-sheet{width:min(480px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;padding:var(--space-3);color:var(--color-text);background:var(--color-surface);border:1px solid var(--color-border)}
+.battle-god-sheet::backdrop{background:#0009}
+.battle-god-sheet h2,.battle-god-sheet p{margin:0 0 8px}
+.battle-god-powers{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(152px,100%),1fr));gap:6px}
+.battle-god-power{display:flex;align-items:center;text-align:left;min-height:48px;min-width:0;gap:6px}
+.battle-god-power[aria-pressed=true]{border-color:var(--color-accent)}
+.battle-god-icon{display:block;flex:none;width:62px;height:62px;background-repeat:no-repeat;background-position-y:-1px}
+.battle-god-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.battle-god-caption:empty,.battle-god-detail:empty,.battle-god-error:empty{display:none}
+.battle-god-rush{position:absolute;z-index:2;inset:48px 50% auto auto;transform:translateX(50%);padding:4px 8px;background:#000c;color:#fc5;pointer-events:none}

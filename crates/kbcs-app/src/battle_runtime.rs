@@ -71,12 +71,15 @@ pub struct KeyInput {
 pub enum Settlement {
     Reward { outcome: Outcome, rewards: Rewards },
     Continue { attempt: u32 },
+    God { attempt: u32, power: u8 },
 }
 
 #[derive(serde::Deserialize, serde::Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettlementReply {
     pub paid: Option<bool>,
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    pub god: Option<u8>,
     pub balance: Option<i64>,
     pub error: Option<String>,
     pub receipt: Option<Value>,
@@ -96,6 +99,8 @@ pub fn popup_layouts(bytes: &[u8]) -> Result<Vec<kbcs_bridge::battle::PopupLayou
 impl Session {
     #[cfg(target_os = "emscripten")]
     pub fn settlement_request(&self, attempt: u32) -> Result<Option<Settlement>> {
+        let god = native(self.core.god_view())?;
+        if god.pending!=0 {return Ok(Some(Settlement::God{attempt,power:god.choice as u8}));}
         let outcome = native(self.core.outcome())?;
         if outcome.mode == 0 || self.saved.is_some() {
             return Ok(None);
@@ -116,7 +121,13 @@ impl Session {
 
     #[cfg(target_os = "emscripten")]
     pub fn apply_settlement(&mut self, reply: SettlementReply) -> Result<()> {
-        if let Some(paid) = reply.paid {
+        if let Some(power)=reply.god {
+            let state=native(self.core.god_view())?;
+            ensure!(state.pending!=0&&state.choice==i32::from(power),"神様の決済応答が不正です");
+            native(self.core.god_payment(reply.paid.ok_or_else(||anyhow::anyhow!("神様の決済結果なし"))?))?;
+            self.set_god_balance(reply.balance)?;
+            self.god_error=reply.error;
+        } else if let Some(paid) = reply.paid {
             native(self.core.continue_payment(paid))?;
             self.continue_balance = reply.balance;
             self.continue_error = reply.error.or_else(|| {
@@ -205,6 +216,7 @@ impl Session {
             request.control == 2
                 || request.control == 4
                 || request.control == 11
+                || (400..=407).contains(&request.control)
                 || request.control >= 1000,
             "戦闘キー操作が不正です"
         );

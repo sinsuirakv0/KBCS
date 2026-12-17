@@ -162,6 +162,7 @@ struct HostBattle {
     receipt: crate::battle_rewards::Receipt,
     replay: bool,
     payment: Option<(u32, crate::battle::runtime::SettlementReply)>,
+    god_costs: [i64;4],
 }
 
 // 予約の省略と空配列は別物。空の予約でも検証用の戦闘として扱う。
@@ -544,17 +545,25 @@ impl Service {
             ensure!(body.len() <= 4096, "スマホの戦闘結果が不正です");
             use crate::battle::runtime::{Settlement, SettlementReply};
             let reply = match serde_json::from_slice(body)? {
-                Settlement::Continue { attempt } => {
+                Settlement::God { attempt, .. } | Settlement::Continue { attempt } => {
+                    let requested: Settlement=serde_json::from_slice(body)?;
+                    let god=match requested { Settlement::God{power,..} =>Some(power),_=>None };
+                    let cost=god.map(|i| battle.god_costs.get(usize::from(i)).copied().unwrap_or(0));
+                    ensure!(cost.is_none_or(|n|n>0),"神様を使用できない戦闘です");
+
                     if let Some((last, reply)) = &battle.payment {
                         if *last == attempt {
+                            ensure!(reply.god==god,"決済の種別が一致しません");
                             return Reply::serialized(reply);
                         }
                         ensure!(last.checked_add(1) == Some(attempt), "復活要求の順番が不正です");
                     } else {
                         ensure!(attempt == 1, "復活要求の順番が不正です");
                     }
-                    let payment = battle.receipt.spend_continue_cat_food();
+                    let payment = if let Some(cost)=cost {battle.receipt.spend_god_cat_food(cost)}
+                        else {battle.receipt.spend_continue_cat_food()};
                     let reply = SettlementReply {
+                        god,
                         paid: Some(payment.as_ref().is_ok_and(|&paid| paid)),
                         balance: battle.receipt.cat_food_display().ok(),
                         error: payment.err().map(|error| format!("ネコカンを消費できませんでした。{error:#}")),
@@ -567,7 +576,7 @@ impl Service {
                 Settlement::Reward { outcome, rewards } => {
                     ensure!(outcome.mode != 0 && rewards.ready != 0, "戦闘結果が不正です");
                     battle.receipt.settle(&outcome, || Ok(rewards));
-                    SettlementReply { paid: None, balance: None, error: battle.receipt.error.clone(), receipt: battle.receipt.saved.clone() }
+                    SettlementReply { paid: None, god: None, balance: None, error: battle.receipt.error.clone(), receipt: battle.receipt.saved.clone() }
                 }
             };
             return Reply::serialized(&reply);
@@ -831,9 +840,10 @@ impl Service {
             )?;
             if replay {
                 // 記録・再生は毎回同じ公開可能な初期値。実ユーザーの所持品は参照しない。
-                receipt.initialize_replay_balance()?;
+                receipt.initialize_replay_balance(prepared.data.god_costs().iter().any(|&cost|cost>0))?;
             }
             let textures = prepared.scene.textures().to_vec();
+            let god_costs=prepared.data.god_costs();
             let title = prepared.data.title.clone();
             let active_combos = prepared.data.active_combo_ids();
             let inspection_assets = prepared.data.inspection_assets()?;
@@ -863,6 +873,9 @@ impl Service {
                     .set_plan_orders(&orders)
                     .map_err(|code| anyhow::anyhow!("出撃予約を登録できませんでした: {code}"))?;
             }
+            if let Some(session) = session.as_mut() {
+                session.set_god_balance(receipt.cat_food_display().ok())?;
+            }
             let checkpoint = if replay && let Some(session) = session.as_mut() {
                 session.set_replay_observation(true, false)?;
                 Some(session.replay_checkpoint()?)
@@ -880,7 +893,7 @@ impl Service {
             let mut reply = if let Some((generation, snapshot)) = phone_start {
                 self.phone.battle.register(generation, id.clone(), json!({"snapshot":snapshot,"textures":textures,"inspectionAssets":inspection_assets}), local)?;
                 if let Some(reply) = local_reply {
-                    battles.insert(id, Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, replay, payment: None})));
+                    battles.insert(id, Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, replay, payment: None, god_costs})));
                     return Ok(reply);
                 }
                 json!({"session":id,"textures":textures,"title":title,"audio":audio,"activeComboIds":active_combos})
@@ -891,7 +904,7 @@ impl Service {
             if let Some(checkpoint) = checkpoint {
                 reply["replayCheckpoint"] = serde_json::to_value(checkpoint)?;
             }
-            battles.insert(id, Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, replay, payment: None})));
+            battles.insert(id, Arc::new(Mutex::new(HostBattle {_snapshot: snapshot_lock, session, receipt, replay, payment: None, god_costs})));
             return Ok(Reply::json(reply));
         }
         if path == "/api/battle-session/plan" {

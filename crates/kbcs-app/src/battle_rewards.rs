@@ -331,11 +331,16 @@ impl Receipt {
             rules,
         ))
     }
-    pub fn initialize_replay_balance(&self) -> Result<()> {
-        self.store.grant_launch_cat_food()
+    pub fn initialize_replay_balance(&self, god:bool) -> Result<()> {
+        self.store.grant_launch_cat_food()?;
+        if god {self.store.set_replay_cat_food(120)?;}
+        Ok(())
     }
     pub fn cat_food_display(&self) -> Result<i64> {
         self.store.cat_food_display()
+    }
+    pub fn spend_god_cat_food(&self, amount: i64) -> Result<bool> {
+        self.store.spend_cat_food(amount)
     }
     pub fn spend_continue_cat_food(&self) -> Result<bool> {
         self.store.spend_continue_cat_food()

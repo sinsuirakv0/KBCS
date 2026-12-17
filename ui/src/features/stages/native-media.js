@@ -46,7 +46,7 @@ async function raster(canvas,result,direct,supplied,options={}){
   const active=direct||renderer;
   if(active.gl.isContextLost())return false;
   if(active.canvas.width!==canvas.width)active.canvas.width=canvas.width;if(active.canvas.height!==canvas.height)active.canvas.height=canvas.height;
-  active.beginFrame(options.logicalWidth??(result.layout.viewport_width||960),options.logicalHeight??(options.transparent?canvas.height:640),[0,0,0,options.transparent?0:1]);
+  active.beginFrame(options.logicalWidth??(result.layout.viewport_width||960),options.logicalHeight??(options.transparent?canvas.height:640),[0,0,0,options.transparent?0:1],options.viewport);
   drawStageCommands(active,result.commands,textureFor,options.projectPoint);
   if(!direct){const context=canvas.getContext('2d');context.clearRect(0,0,canvas.width,canvas.height);context.drawImage(active.canvas,0,0);}
   if(loaded)for(const [path,texture]of loaded)if(texture&&!decoded.has(path))active.releaseTexture(texture);
@@ -121,7 +121,7 @@ export function createStagePainter(canvas,onRestore,supplied,{transparent=false,
       }
       return bytes;
     },
-    paint:async result=>{if(disposed||active.gl.isContextLost())return false;return raster(canvas,result,active,supplied,{transparent,preloadedOnly});},
+    paint:async (result,viewport)=>{if(disposed||active.gl.isContextLost())return false;return raster(canvas,result,active,supplied,{transparent,preloadedOnly,viewport});},
     dispose:()=>{disposed=true;renderers.delete(active);active.dispose();canvas.removeEventListener('webglcontextlost',lost);canvas.removeEventListener('webglcontextrestored',restored);},
   };
 }

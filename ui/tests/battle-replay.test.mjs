@@ -116,3 +116,21 @@ test('固定編成の出撃種別を記録し、自由編成JSONとの混同を�
  file.boot.snapshot.formationMode='free';
  assert.throws(()=>parseBattleReplay(JSON.stringify(file),identity),/編成モード/);
 });
+
+test('固定内部画面は高さを保存し、途中変更と端末側の余白情報を拒否する',async()=>{
+ const base=await example(),fixed={...view,height:860};
+ base.boot.view=fixed;for(const item of base.calls)item.view={...fixed};
+ assert.equal(parseBattleReplay(JSON.stringify(base)).boot.view.height,860);
+ for(const invalid of [
+  f=>f.boot.view.height=0,
+  f=>f.boot.scene.safeLeft=1,
+  f=>f.calls[0].value.scene.safeLeft=30,
+  f=>f.calls[1].view.height=840,
+  f=>delete f.calls[2].view.height,
+  f=>f.calls[1].view.width=1400,
+  f=>f.calls[1].view.rightInset=2,
+ ]){
+  const changed=structuredClone(base);invalid(changed);
+  assert.throws(()=>parseBattleReplay(JSON.stringify(changed)),/固定|高さ|範囲/);
+ }
+});

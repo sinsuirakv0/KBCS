@@ -178,6 +178,10 @@ pub struct Scene {
     effect_setup: Option<EffectSetup>,
     actor: Option<Asset>,
     classic: i32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_weather: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_dust: bool,
     cuts: Vec<Cut>,
     common: Vec<Cut>,
     issues: usize,
@@ -319,6 +323,8 @@ impl Scene {
             effect_setup: None,
             actor: None,
             classic,
+            shared_weather: false,
+            shared_dust: false,
             cuts,
             common,
             issues: 0,
@@ -459,6 +465,25 @@ impl Scene {
             .transpose()
     }
 
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn has_retail_bg137(&self) -> bool {
+        self.source["files"]["Data/bg137.json"].as_str().is_some_and(|v|
+            kbcs_data::source::hash(v.as_bytes())
+                == "7ec9f3dcc596a26738fed1039457de8e06d183554207c0d45d403176050e6cf2"
+        )
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn set_shared_weather(&mut self, dust: bool) {
+        // Leave the JSON/model overlay intact, only disable its old private classic particles.
+        self.classic = -1;
+        self.shared_weather = !dust;
+        self.shared_dust = dust;
+    }
+
+    pub(crate) fn uses_shared_weather(&self) -> bool { self.shared_weather }
+    pub(crate) fn uses_shared_dust(&self) -> bool { self.shared_dust }
+
     pub fn restore_effects(&mut self) -> Result<()> {
         let Some(setup) = self.effect_setup.as_ref().filter(|_| self.runtime.is_none()) else {
             return Ok(());
@@ -484,7 +509,7 @@ impl Scene {
         if input.show_effects {
             self.prepare_effects(database, input)?;
         }
-        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default())
+        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default(), None, &[])
     }
 
     pub(crate) fn draw_with_castle_state(
@@ -492,6 +517,8 @@ impl Scene {
         input: &Input,
         castle_states: [i32; 2],
         metrics: &mut DrawMetrics,
+        shared_weather: Option<&[[i32; 3]]>,
+        shared_dust: &[kbcs_bridge::battle::Dust],
     ) -> Result<Frame<'_>> {
         let started = std::time::Instant::now();
         ensure!(
@@ -586,19 +613,39 @@ impl Scene {
         }
         metrics.background_commands = commands.len();
         if input.show_effects {
-            let particles = self
-                .runtime
-                .as_mut()
-                .context("演出状態なし")?
-                .frame_for_view(input.frame, input.viewport_width)
-                .map_err(core)?;
+            let particles = if self.shared_dust {
+                &[]
+            } else {
+                self.runtime.as_mut().context("演出状態なし")?
+                    .frame_for_view(input.frame, input.viewport_width).map_err(core)?
+            };
             let sizes = [
                 self.sizes[5][0],
                 self.sizes[5][1],
                 self.sizes[6][0],
                 self.sizes[6][1],
             ];
-            for particle in particles {
+            // The shared 33/58 particles are fixed at the last eligible outer update.
+            // Recording, resizing and extra paints only consume these stored values.
+            let classic = shared_weather.unwrap_or_default().iter().enumerate().map(|(i, p)| {
+                let front = i >= 30;
+                render_effects::Particle {
+                    asset: -1, kind: if front { 7 } else { 6 }, front: i32::from(front),
+                    x: f64::from(p[0]), y: f64::from(p[1]), alpha: f64::from(p[2]),
+                    angle: if front { 60. } else { 0. }, scale: 1., sx: 1., sy: 1.,
+                    color: [255; 3], ..Default::default()
+                }
+            });
+            let dust = shared_dust.iter().filter(|p| p.wait == 0).map(|p|
+                render_effects::Particle {
+                    asset: 0, front: 1, x: f64::from(p.x), y: f64::from(p.y),
+                    frame: f64::from(p.frame), scale: f64::from(p.scale),
+                    sx: 1., sy: 1., alpha: f64::from(p.alpha), color: [255; 3],
+                    ..Default::default()
+                }
+            );
+            for particle in particles.iter().copied().chain(classic).chain(dust) {
+                let particle = &particle;
                 if particle.kind != 0 {
                     let command =
                         render_effects::weather(&layout, particle, &self.cuts, &self.common, sizes)

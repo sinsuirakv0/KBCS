@@ -100,6 +100,7 @@ mod exports {
                     serde_json::from_value(start.metadata["replayMode"].clone())?;
                 let mut session = start.prepared.start()?;
                 session.set_continue_balance(start.continue_balance);
+                session.set_god_balance(start.continue_balance)?;
                 if replay_mode.is_some() {
                     session.set_replay_observation(true, false)?;
                     start.metadata["replayCheckpoint"] =
@@ -175,6 +176,10 @@ mod exports {
                         "スマホの再生時の決済要求が記録と一致しません"
                     );
                     match &value.request {
+                        Settlement::God {power,..} => ensure!(
+                            value.reply.god==Some(*power)&&value.reply.paid.is_some()&&value.reply.receipt.is_none(),
+                            "再生時の神様の応答が不正です"
+                        ),
                         Settlement::Continue { .. } => ensure!(
                             value.reply.paid.is_some() && value.reply.receipt.is_none(),
                             "再生時のコンテニュー応答が不正です"

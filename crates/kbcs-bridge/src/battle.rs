@@ -259,6 +259,15 @@ pub struct ContinueView {
 }
 
 #[repr(C)]
+#[derive(Default, serde::Serialize)]
+#[serde(rename_all="camelCase")]
+pub struct GodView {
+    pub available: i32, pub active: i32, pub opening: i32, pub choice: i32,
+    pub guard: i32, pub pending: i32, pub error: i32, pub caption: i32,
+    pub caption_frames: i32, pub effect_frame: i32, pub supported: i32, pub rush: i32, pub costs: [i32; 4],
+    pub heal: [[i32; 3];10], pub reserved: [i32;2],
+}
+#[repr(C)]
 pub struct HintContext {
     pub mode: i32,
     pub map_id: i32,
@@ -825,6 +834,23 @@ impl Battle {
             ContinuePolicy::Hint
         })
     }
+    pub fn god_configure(&mut self, enabled: bool, discount: bool, supported: i32) -> Result<(), u32> {
+        let code = unsafe { kbcs_core_battle_god_configure(self.0.as_ptr(), enabled.into(), discount.into(), supported) };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
+    pub fn god_balance(&mut self, balance: i32) -> Result<(), u32> {
+        let code = unsafe { kbcs_core_battle_god_balance(self.0.as_ptr(), balance) };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
+    pub fn god_view(&self) -> Result<GodView, u32> {
+        let mut view = GodView::default();
+        let code = unsafe { kbcs_core_battle_god_view(self.0.as_ptr(), &mut view) };
+        if code == 0 { Ok(view) } else { Err(code) }
+    }
+    pub fn god_payment(&mut self, paid: bool) -> Result<(), u32> {
+        let code = unsafe { kbcs_core_battle_god_payment(self.0.as_ptr(), paid.into()) };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
     pub fn continue_view(&self) -> Result<ContinueView, u32> {
         let mut out = ContinueView::default();
         let code = unsafe { kbcs_core_battle_continue_view(self.0.as_ptr(), &mut out) };
@@ -1105,6 +1131,30 @@ impl Battle {
         let code = unsafe { kbcs_core_battle_viewport(self.0.as_ptr(), width) };
         if code == 0 { Ok(()) } else { Err(code) }
     }
+    pub fn dust(&self, output: &mut [Dust; 30]) -> Result<usize, u32> {
+        let mut count = 0;
+        let code = unsafe { kbcs_core_battle_dust(self.0.as_ptr(), output.as_mut_ptr(), &mut count) };
+        if code != 0 { return Err(code); }
+        usize::try_from(count).ok().filter(|n| *n <= output.len()).ok_or(3)
+    }
+
+    pub fn enable_outer_rng(&mut self, background: i32) -> Result<(), u32> {
+        let code = unsafe { kbcs_core_battle_outer_rng(self.0.as_ptr(), background) };
+        if code == 0 { Ok(()) } else { Err(code) }
+    }
+
+    pub fn shared_weather(&self, output: &mut [[i32; 3]; 90]) -> Result<Option<usize>, u32> {
+        let mut count = -1;
+        let code = unsafe {
+            kbcs_core_battle_shared_weather(self.0.as_ptr(), output.as_mut_ptr(), &mut count)
+        };
+        if code != 0 {
+            Err(code)
+        } else {
+            Ok(usize::try_from(count).ok())
+        }
+    }
+
     pub fn cheats(&mut self, flags: u32) -> Result<(), u32> {
         let code = unsafe { kbcs_core_battle_cheats(self.0.as_ptr(), flags) };
         if code == 0 { Ok(()) } else { Err(code) }
@@ -1401,6 +1451,10 @@ unsafe extern "C" {
     fn kbcs_core_battle_ending_map(battle: *const RawBattle, out: *mut [i32; 4]) -> u32;
     fn kbcs_core_battle_allow_continue(battle: *mut RawBattle, policy: i32) -> u32;
     fn kbcs_core_battle_camera_limits(battle: *const RawBattle, out: *mut i32) -> u32;
+    fn kbcs_core_battle_god_configure(battle: *mut RawBattle, enabled: i32, discount: i32, supported: i32) -> u32;
+    fn kbcs_core_battle_god_balance(battle: *mut RawBattle, balance: i32) -> u32;
+    fn kbcs_core_battle_god_view(battle: *const RawBattle, out: *mut GodView) -> u32;
+    fn kbcs_core_battle_god_payment(battle: *mut RawBattle, paid: i32) -> u32;
     fn kbcs_core_battle_continue_view(battle: *const RawBattle, out: *mut ContinueView) -> u32;
     fn kbcs_core_battle_continue_payment(battle: *mut RawBattle, paid: i32) -> u32;
     fn kbcs_core_battle_hint_candidates(
@@ -1498,6 +1552,13 @@ unsafe extern "C" {
     fn kbcs_core_battle_error(battle: *const RawBattle, out: *mut i32) -> u32;
     fn kbcs_core_battle_viewport(battle: *mut RawBattle, width: i32) -> u32;
     fn kbcs_core_battle_cheats(battle: *mut RawBattle, flags: u32) -> u32;
+    fn kbcs_core_battle_outer_rng(battle: *mut RawBattle, background: i32) -> u32;
+    fn kbcs_core_battle_dust(battle: *const RawBattle, output: *mut Dust, count: *mut i32) -> u32;
+    fn kbcs_core_battle_shared_weather(
+        battle: *const RawBattle,
+        output: *mut [i32; 3],
+        count: *mut i32,
+    ) -> u32;
     fn kbcs_core_battle_slots(battle: *const RawBattle, count: *mut i32) -> u32;
     fn kbcs_core_battle_actor_refs(
         battle: *const RawBattle,
@@ -1532,4 +1593,16 @@ unsafe extern "C" {
         state: *mut production::State,
         seed: *mut u32,
     ) -> u32;
+}
+
+#[repr(C)]
+#[derive(Default, Clone, Copy, Debug)]
+pub struct Dust {
+    pub wait: i32,
+    pub frame: i32,
+    pub x: f32,
+    pub y: f32,
+    pub scale: f32,
+    pub alpha: f32,
+    pub vx: f32,
 }

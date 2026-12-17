@@ -4,6 +4,7 @@ mod combat_extras;
 mod ex_prompt;
 mod interference;
 mod replay_checkpoints;
+mod outer_rng;
 mod rogue_damage;
 mod surge_reflection;
 
@@ -2153,4 +2154,202 @@ fn jp161_certification_dummy_castle_does_not_abort_battle_start() {
     // 同じ行で盾がある合成個体は既存の盾API上限を回避しない。
     raw[87] = 1;
     assert!(matches!(Battle::new(&cfg, &[profile(&raw, 1, 712)], &[row]), Err(2)));
+}
+
+#[test]
+fn god_modal_keeps_logic_stopped_and_uses_shared_rng_in_display_order() {
+    let mut c = config();
+    c.seed = 1572;
+    c.state.intro = 24;
+    for speed in 0..=2 {
+        c.state.speed_mode = speed;
+        c.screen.speed = 3;
+        c.screen.items = 1;
+        c.state.items_on = i32::from(speed != 0);
+        let mut battle = Battle::new(&c, &[], &[]).unwrap();
+        battle.god_configure(true, speed == 2, 0).unwrap();
+        battle.god_balance(0).unwrap();
+        let tick = |battle: &mut Battle, ticks| {
+            for _ in 0..ticks {
+                battle.advance(&battle_screen::Input {ticks:1,..Default::default()}).unwrap();
+            }
+        };
+        let send = |battle: &mut Battle, control| {
+            battle.advance(&battle_screen::Input {control,..Default::default()}).unwrap()
+        };
+        assert_eq!(battle.god_view().unwrap().costs,
+                   if speed==2 {[6,3,2,27]}else{[20,10,5,90]});
+        send(&mut battle,400);
+        assert_eq!(battle.god_view().unwrap().active,0);
+        tick(&mut battle,5);
+        let held = battle.replay_checkpoint().unwrap();
+        assert_eq!(battle.god_view().unwrap().opening,85);
+        tick(&mut battle,85);
+        tick(&mut battle,299);
+        assert_eq!(battle.god_view().unwrap().caption_frames,1);
+        // 0tickの読み直しは描画用。入力なしでは見た目を何回取得しても乱数を止める。
+        for _ in 0..30 { send(&mut battle,0); }
+        assert_eq!(battle.replay_checkpoint().unwrap().seed,held.seed);
+        tick(&mut battle,1);
+        let after=battle.replay_checkpoint().unwrap();
+        let next = |mut seed: u32| {seed ^= seed << 13;seed ^= seed >> 17;seed ^= seed << 15;seed};
+        let expected = next(held.seed);
+        let caption = (expected % 33) as i32;
+        assert_eq!((after.frame,after.seed),(held.frame,expected));
+        assert_eq!(battle.god_view().unwrap().caption,caption);
+
+        // 選択を5表示後に認識。残数不足の選択中は台詞の時計を進めない。
+        send(&mut battle,403);tick(&mut battle,4);
+        assert_eq!(battle.god_view().unwrap().choice,-1);
+        tick(&mut battle,1);
+        assert_eq!(battle.god_view().unwrap().choice,2);
+        let frozen=battle.god_view().unwrap().caption_frames;
+        send(&mut battle,406);tick(&mut battle,20);
+        assert_eq!((battle.god_view().unwrap().pending,battle.god_view().unwrap().caption_frames),(0,frozen));
+        assert!(battle.god_payment(true).is_err());
+        send(&mut battle,405);tick(&mut battle,5);
+        assert_eq!(battle.god_view().unwrap().choice,-1);
+        let second = next(expected);
+        assert_eq!(battle.replay_checkpoint().unwrap().seed,second);
+        send(&mut battle,405);tick(&mut battle,5);
+        assert_eq!(battle.god_view().unwrap().active,0);
+        assert_eq!(battle.replay_checkpoint().unwrap().frame,held.frame);
+        tick(&mut battle,1);
+        assert!(battle.replay_checkpoint().unwrap().frame>held.frame);
+    }
+}
+
+#[test]
+fn god_miracles_use_their_asset_clock_and_shared_heal_rng() {
+    let mut c = config();
+    c.seed=1572;
+    c.state.intro=24;
+    for power in 0..4 {
+        let mut b=Battle::new(&c,&[],&[]).unwrap();
+        b.god_configure(true,false,15).unwrap();
+        b.god_balance(120).unwrap();
+        b.advance(&battle_screen::Input{control:400,..Default::default()}).unwrap();
+        let tick = |b:&mut Battle| b.advance(&battle_screen::Input{ticks:1,..Default::default()}).unwrap();
+        for _ in 0..90 {tick(&mut b);}
+        let held=b.replay_checkpoint().unwrap();
+        b.advance(&battle_screen::Input{control:401+power,..Default::default()}).unwrap();
+        for _ in 0..5 {tick(&mut b);}
+        assert_eq!(b.god_view().unwrap().choice,power);
+        b.advance(&battle_screen::Input{control:406,..Default::default()}).unwrap();
+        for _ in 0..5 {tick(&mut b);}
+        assert_eq!(b.god_view().unwrap().pending,1);
+        b.god_payment(true).unwrap();
+        assert!(b.god_payment(true).is_err());
+        let final_display = [351,391,394,481][power as usize];
+        let mut prior_seed=held.seed;
+        let mut draws=0;
+        for i in 1..=final_display {
+            let f=tick(&mut b);
+            let actual=b.replay_checkpoint().unwrap();
+            let view=b.god_view().unwrap();
+            assert_eq!(f.state.frame,held.frame,"power={power} tick={i}");
+            assert_eq!(view.active,i32::from(i<final_display));
+            if actual.seed!=prior_seed{
+                assert_eq!(power,2);
+                assert!((250..=295).contains(&i)&&(i-250)%5==0);
+                let mut expected=prior_seed;
+                let mut roll=||{expected^=expected<<13;expected^=expected>>17;expected^=expected<<15;(expected%20) as i32};
+                let index=((i-250)/5) as usize;
+                let pair=loop {
+                    let x=roll()-10;let y=roll()-5;
+                    if index==0||[x,y]!=view.heal[index-1][1..] {break [x,y];}
+                };
+                assert_eq!(view.heal[index][1..],pair);
+                assert_eq!(actual.seed,expected);
+                draws+=1;
+            }
+            prior_seed=actual.seed;
+        }
+        assert_eq!(draws,if power==2 {10}else{0});
+        let resumed=tick(&mut b);
+        assert_eq!(resumed.state.frame,held.frame+1);
+        if power==3 {
+            assert_eq!(resumed.state.worker,7);
+            assert_eq!(b.god_view().unwrap().rush,1799);
+            for _ in 0..1799 {tick(&mut b);}
+            assert_eq!(b.god_view().unwrap().rush,0);
+        }
+    }
+}
+
+#[test]
+fn god_short_funds_cancel_preserves_two_distinct_r33_draw_sites() {
+    let mut cfg=config();cfg.seed=4159154093;cfg.state.intro=24; // 出撃初期化1回後のシードを原本台座1572と揃える。
+    for (balance,elapsed,draws) in [(5,0,0),(4,0,1),(4,295,2)] {
+        let mut b=Battle::new(&cfg,&[],&[]).unwrap();
+        b.god_configure(true,false,15).unwrap();
+        b.god_balance(balance).unwrap();
+        let send=|b:&mut Battle,control|b.advance(&battle_screen::Input{control,..Default::default()}).unwrap();
+        let ticks=|b:&mut Battle,count|for _ in 0..count{b.advance(&battle_screen::Input{ticks:1,..Default::default()}).unwrap();};
+        send(&mut b,400);ticks(&mut b,90);
+        ticks(&mut b,elapsed);
+        send(&mut b,403);ticks(&mut b,5);
+        if elapsed>0 {assert_eq!(b.god_view().unwrap().caption_frames,1);}
+        let before=b.replay_checkpoint().unwrap();
+        send(&mut b,405);ticks(&mut b,5);
+        let god=b.god_view().unwrap();
+        assert_eq!((god.choice,god.pending,god.effect_frame),(-1,0,0));
+        let mut seed=before.seed;
+        let mut rolls=Vec::new();
+        for _ in 0..draws {seed^=seed<<13;seed^=seed>>17;seed^=seed<<15;rolls.push((seed%33) as i32);}
+        assert_eq!(b.replay_checkpoint().unwrap().seed,seed);
+        assert_eq!(god.caption,rolls.last().copied().unwrap_or(-1));
+        if draws==2 {assert_eq!(rolls,[4,27]);}
+    }
+}
+
+#[test]
+fn god_sneeze_matches_retail_motion_seed_and_battle_boundaries() {
+    // 原本ARM64 JP16.1.0/16.1.1の00723178、007231d8、00723640–00723698。
+    // 3初期seed × 163表示 × 7敵 × (位置・境界・経過・速度・遅延) と各表示直後seedを比較。
+    // シード左列は出撃初期化の1消費前、右隣は原本台座と揃えた戦闘中の値。
+    let fixtures=[(4159154093u32,1572u32,0xc0037348b4dec138u64),(655381u32,17u32,0xcf09b1bd0a28bb42u64),(1073741823u32,4294967295u32,0x0ffc72b5bcd9c34fu64)];
+    let actors=[
+        (1,0,135,130),(2,4,8000,28),(3,21,8000,28),(4,5,1490,950),
+        (5,1,11000,0),(17,0,100,110),(50,0,1200000,17),
+    ];
+    for (pre_seed,seed,expected) in fixtures {
+        let mut cfg=config();cfg.seed=pre_seed;cfg.state.intro=24;
+        let mut definitions=Vec::new();
+        for (i,&(_,_,_,bound)) in actors.iter().enumerate() {
+            let mut p=profile(&[0;113],1,i as i32+2);p.boundary=bound;definitions.push(p);
+        }
+        let mut b=Battle::new(&cfg,&definitions,&[]).unwrap();
+        b.god_configure(true,false,15).unwrap();
+        b.god_balance(120).unwrap();
+        let send=|b:&mut Battle,control|b.advance(&battle_screen::Input{control,..Default::default()}).unwrap();
+        let tick_one=|b:&mut Battle|b.advance(&battle_screen::Input{ticks:1,..Default::default()}).unwrap();
+        send(&mut b,400);for _ in 0..90{tick_one(&mut b);}
+        for (i,&(slot,state,x,bound)) in actors.iter().enumerate() {
+            edit(&mut b,1,slot,|w|{w[0]=i as i32+2;w[1]=state;w[3]=x;w[30]=bound;});
+            let mut data=std::ptr::null();let mut profiles=std::ptr::null();
+            assert_eq!(unsafe{kbcs_core_battle_actors(b.0.as_ptr(),&mut data,&mut profiles)},0);
+            unsafe{*profiles.cast_mut().add(51+slot)=i as i32;}
+        }
+        send(&mut b,402);for _ in 0..5{tick_one(&mut b);}
+        send(&mut b,406);for _ in 0..5{tick_one(&mut b);}
+        assert_eq!(b.god_view().unwrap().pending,1);
+        b.god_payment(true).unwrap();
+        for _ in 1..220{tick_one(&mut b);}
+        let prior=b.replay_checkpoint().unwrap();
+        assert_eq!(prior.seed,seed);
+        let mut digest=14695981039346656037u64;
+        let mut feed=|word:u32|for byte in word.to_le_bytes(){digest=(digest^u64::from(byte)).wrapping_mul(1099511628211);};
+        for _ in 0..163{
+            tick_one(&mut b);
+            let frame=b.replay_checkpoint().unwrap();
+            assert_eq!(frame.frame,prior.frame);
+            feed(frame.seed);
+            let (data,_)=b.actors().unwrap();
+            for &(slot,_,_,_) in &actors{
+                for w in [3,30,31,32,33]{feed(data[1][slot].words[w] as u32);}
+            }
+        }
+        assert_eq!(digest,expected,"seed={seed}");
+    }
 }

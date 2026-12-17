@@ -116,8 +116,12 @@ static uint32_t emitSecondaryAttacks(KbcsActor (*actors)[51],const KbcsActorEnvi
 }
 
 #include "battle_replay_trace.h"
+#include "actor_outer_rng.inc"
+
+#include "actor_god.inc"
 
 struct KbcsBattle {
+ GodState god;
  BattleInspector inspector;
  KbcsBattleRewardRules reward_rules=[]{KbcsBattleRewardRules r{};r.music[0]=-1;r.music[1]=-1;r.start_sound=-1;return r;}();KbcsBattleRewards rewards{};KbcsBattleEnding ending{};bool popup_release=false,ending_clicked=false,map_pressed=false,map_clicked=false;
  bool end_sound=false;int return_frame=-1,hint_id=-1,hint_fallback_lines=0;std::vector<int32_t> hint_ids,hint_lines;KbcsScoreDisplay score_display{0,0,0,0,100};
@@ -163,6 +167,7 @@ struct KbcsBattle {
  int32_t notice[2]{},kills=0,current_frame=0,preserve_castle=0,marker_frame=0;
  bool bonus_slots[51]{};
  uint32_t seed;
+ KbcsOuterRng outer_rng;
  bool failed=false;
  uint32_t cheats=0;
  static constexpr int order_limit=4096,frame_limit=1000000;
@@ -627,6 +632,7 @@ struct KbcsBattle {
   auto &words=actorAt(actors,side,slot).words;check(kbcs_core_actor_begin(actors,&config.environment,side,slot));
   if(!words[0])return;
   if(!slot){
+   godWrath(side,slot);
    const bool unit_castle=!side||(config.environment.unit_modes[side]&1);
    if(unit_castle)check(kbcs_core_actor_cannon_action(&cannon,actors,&config.cannon,side));
    // JP16.1.0 00717ac8 / 00719344。城の被弾時計を進める。破壊後は各論理Fに煙を1個。
@@ -650,6 +656,7 @@ struct KbcsBattle {
   }
   const auto &p=profile(side,slot);const bool unit_route=!side||(config.environment.unit_modes[side]&1);
   if(side&&!unit_route){int32_t count=0;check(kbcs_core_actor_sniper_hit(&sniper,actors,&config.environment,slot,&seed,&count));}
+  godWrath(side,slot);
   // 陣営0は006eb464、陣営1だけがunit-mode時に同経路へ委譲する。
   const int state=words[1];int32_t handled=0,sound= -1;
   if(state==0||(!unit_route&&state>=11&&state<=16)){
@@ -721,6 +728,7 @@ struct KbcsBattle {
  void logical(KbcsBattleScreenState &screen){
   if(continue_frame>=0||continue_pending)return;
   inspector.begin();
+  if(!result.mode)godLogicalStart(screen);
   current_frame=screen.frame;diagnostic[0]=screen.frame;diagnostic[1]=1;sniper_phase+=6.f;
   if(!result.mode&&config.rules.score_type==3){int32_t changed=0;check(kbcs_core_battle_point_fever(&config.rules.point,&points,&changed));if(changed>0)sound(screen.frame,194);}
   // 追加生産は制限時間より先。通常の可否/費用/回数/再生産/SEを通さない。
@@ -740,6 +748,7 @@ struct KbcsBattle {
    if(side){const KbcsSniperInput input{(screen.items_on>>5)&1,camera,640,sniper_phase,result.mode};int32_t fired= -1;check(kbcs_core_actor_sniper_step(&sniper,&input,actors,&config.environment,&fired));}
    for(int slot=0;slot<actorEnd();++slot){diagnostic[1]=4;diagnostic[2]=side;diagnostic[3]=slot;action(side,slot,screen);}
   }
+  god.completed=-1;if(god.rush)--god.rush;
   for(int slot=1;slot<actorEnd();++slot)if(bonusSlot(slot)){actorAt(actors,0,slot).words[243]=0;bonusSlot(slot)=false;}
   diagnostic[1]=5;int32_t burrow=0;check(battleIntent(actors,&config.environment,&burrow,seed));
   for(int side=0;side<2;++side)for(int slot=1;slot<actorEnd();++slot){
@@ -747,7 +756,7 @@ struct KbcsBattle {
    diagnostic[1]=6;diagnostic[2]=side;diagnostic[3]=slot;check(kbcs_core_actor_attack_wait(actors,&config.environment,side,slot,&p.motion,burrow,&handled));
    diagnostic[1]=7;KbcsActorAttackResult result{};check(kbcs_core_actor_attack(actors,&config.environment,side,slot,&p.motion,&seed,attack,this,&result));
   }
-  int32_t boss_sounds=0,boss_shakes=0;check(kbcs_core_actor_boss(actors,&config.environment,config.boss_frames,&boss_sounds,&boss_shakes));for(int i=0;i<boss_sounds;++i)sound(screen.frame,45);
+  int32_t boss_sounds=0,boss_shakes=0;check(kbcs_core_actor_boss(actors,&config.environment,config.boss_frames,&boss_sounds,&boss_shakes));if(boss_shakes)outer_rng.request_boss_shake();for(int i=0;i<boss_sounds;++i)sound(screen.frame,45);
   for(int phase=0;phase<2;++phase){diagnostic[1]=8+phase;int32_t sounds=0;check(kbcs_core_actor_waves_step(phase,&waves,&segments,actors,&config.environment,&config.waves,&seed,secondary,this,&sounds));for(int i=0;i<sounds;++i)sound(screen.frame,26);}
   for(int phase=0;phase<3;++phase){diagnostic[1]=10+phase;check(kbcs_core_actor_areas_step(&areas,phase,actors,&config.environment,&config.areas,&seed,secondary,this));for(const auto &event:areas.events)if(!event.kind){if(phase==1)sound(screen.frame,event.value);else battleSound(event.value);}}
   for(int side=0;side<2;++side){
@@ -848,6 +857,61 @@ struct KbcsBattle {
   return {log.events.data(),config.seed,int32_t(log.events.size()),log.truncated,
           int32_t(deploy_orders.size()),processed_orders,rejected_orders,used_cheats};
  }
+ void godDisplay(KbcsBattleScreenState &screen){
+  if(result.mode){god.close();return;}
+  if(screen.paused){god.open_guard=0;return;}
+  const int power=god.choice,clock=god.effect_frame;
+  const int event=god.display(seed);
+  if(event>=35&&event<=40)sound(screen.frame,event);
+  // 0072319c/007235a0: 登録済みの敵1..50。死亡4/21は抽選も変位もしない。
+  if(power==1&&clock>=GodState::effect_start[1]&&clock<GodState::effect_start[1]+163){
+   for(int slot=1;slot<51;++slot){
+    auto &w=actorAt(actors,1,slot).words;
+    if(!w[0]||w[1]==4||w[1]==21)continue;
+    // 00723178 -> .rodata 002c4b30 = 00 00 00 00 0a 00 00 00
+    // (JP16.1.0/16.1.1)。w31は経過、w32は変位、w33は低速の残りではなく境界時刻。
+    if(clock==GodState::effect_start[1]){w[31]=0;w[32]=10;w[33]=10+GodState::draw(seed,60);}
+    // 00af8c18/00af8cbcの直前に00af88ccが計算する限界を、既存の個体境界処理と揃える。
+    const auto &p=profile(1,slot);auto environment=config.environment;
+    Context boundary{p.definition,environment,actors,p.spawn,seed};boundary.boundary=&p.boundary;
+    n_00a9490c(boundary,0,1,slot);
+    if(w[3]>w[30])w[3]=std::max(w[30],w[3]-(w[31]<w[33]?1:w[32]));
+    if(w[31]>=w[33])w[32]=w[32]<50000?w[32]*2:1000000;
+    ++w[31];
+   }
+  }
+ }
+ void godLogicalStart(KbcsBattleScreenState &screen){
+  if(god.completed==2){
+   // 00703838..007038c4：自城と存在する生存味方のHPだけを全快し、蘇生は行わない。
+   actorAt(actors,0,0).words[8]=actorAt(actors,0,0).words[7];
+   for(int slot=1;slot<51;++slot){
+    auto &w=actorAt(actors,0,slot).words;
+    if(w[0]&&w[8])w[8]=w[7];
+   }
+  }
+  if(god.completed==3){
+   // 00723aa0..00723ae8：働きネコLv8と財布上限。次の1800論理Fは再生産待ちを0にする。
+   screen.worker=7;screen.wallet_flash=14;
+   KbcsBattleScreenInput idle{};KbcsBattleScreenState copy{};KbcsBattleScreenLayout view{};
+   check(kbcs_core_battle_screen_step(&config.screen,&screen,&idle,&copy,&view));
+   screen.money=view.wallet_max;god.rush=1800;
+  }
+  if(god.rush){
+   std::fill_n(production.wait,10,0);std::fill_n(production.maximum,10,0);
+  }
+ }
+ void godWrath(int side,int slot){
+  if(god.completed!=0||side!=1||slot>=51)return;
+  auto &w=actorAt(actors,side,slot).words;
+  // 007195f8..00719638: 待機・歩行・攻撃中および潜伏移行の6状態だけ。
+  if(!w[0]||!(w[1]==0||w[1]==1||w[1]==2||w[1]==11||w[1]==13||w[1]==16))return;
+  const int32_t power=int32_t(uint32_t(actorAt(actors,0,0).words[16])*3U);
+  if(power<0)return;
+  KbcsActorDamageContext damage{config.guard_enabled,{notice[0],notice[1]},rows.data(),states.data(),int32_t(rows.size())};
+  check(kbcs_core_actor_damage(actors,&config.environment,&damage,side,slot,power));
+  std::copy_n(damage.notice,2,notice);w[23]=1;
+ }
  bool deploy(KbcsBattleScreenState &screen,bool notify=true,bool planned=false){
   const int source=planned?2:notify?0:1;
   if(result.mode)return false;
@@ -871,7 +935,7 @@ struct KbcsBattle {
    return result.count>0;
   }
   production.money=(cheats&KBCS_BATTLE_MONEY)?std::max(screen.money,cost(*found)):screen.money;
-  if(cheats&KBCS_BATTLE_INSTANT)production.wait[slot]=0;
+  if((cheats&KBCS_BATTLE_INSTANT)||god.rush)production.wait[slot]=0;
   KbcsProductionInput input{};input.spawn=found->spawn;input.slot=slot;input.present=1;input.allowed=1;input.blocked=limits.blocked[slot]!=0;input.cost=cost(*found);input.recharge=recharge(*found);input.reduction= -1;input.recharge_enabled=1;input.notify_failure=notify;input.summon_mode=found->summon_mode;
   KbcsProductionOutput result{};check(kbcs_core_production_deploy(&input,&production,&seed,construct,this,&result));screen.money=production.money;sound(screen.frame,result.sound);
   if(result.slot>0){
@@ -885,7 +949,7 @@ struct KbcsBattle {
    if(config.rules.score_type==3){const int value=(config.rules.cost_chapter+2)*(found->definition.cells[6]/100)/2;const KbcsPointInput point{0,1,{value,0},this->result.timer,config.rules.time_limit};check(kbcs_core_battle_point_add(&config.rules.point,&points,&point));this->result.score=points.score;}
   }
   if(result.slot>0&&found->definition.cells[110]>=0){summons.active[slot]=1;summons.wait[slot]=15;summons.used[slot]=0;summon_age[slot]=0;}
-  if(cheats&KBCS_BATTLE_INSTANT)production.wait[slot]=production.maximum[slot]=0;
+  if((cheats&KBCS_BATTLE_INSTANT)||god.rush)production.wait[slot]=production.maximum[slot]=0;
   refill(screen);
   if(result.slot>0)recordDeploy(screen.frame,slot,source,0,1);
   return result.slot>0;
@@ -948,9 +1012,12 @@ struct KbcsBattle {
    if(event==0)battle.logical(*screen);else if(event==1)battle.deploy(*screen);
    else if(event==2)battle.fire(*screen);
    else if(event==3)battle.automatic(*screen);
-   else if(event==4){battle.display(*screen);if(battle.ending.action)screen->request_action=battle.ending.action;}
-   else if(event==5){if(!screen->paused)battle.musicDisplay();if(battle.config.rules.score_type==3)battle.check(kbcs_core_battle_point_render(&battle.config.rules.point,&battle.points));if(battle.config.rules.score_type==1)battle.check(kbcs_core_battle_score_display(battle.result.score,&battle.score_display));}
+   else if(event==4){battle.display(*screen);if(screen->intro<24)battle.outer_rng.clear_shake();if(battle.ending.action)screen->request_action=battle.ending.action;}
+   else if(event==5){if(screen->paused||screen->info_mode||screen->battle_mode)battle.outer_rng.clear_shake();if(!screen->paused)battle.musicDisplay();if(battle.config.rules.score_type==3)battle.check(kbcs_core_battle_point_render(&battle.config.rules.point,&battle.points));if(battle.config.rules.score_type==1)battle.check(kbcs_core_battle_score_display(battle.result.score,&battle.score_display));}
    else if(event==6){if(!battle.runDeployOrders(*screen))return 0;event=1;}
+   else if(event==KBCS_BATTLE_GOD_DISPLAY){const bool modal=battle.god.active;battle.godDisplay(*screen);if(modal||battle.god.active)battle.outer_rng.clear_shake();}
+   else if(event==KBCS_BATTLE_OUTER_BEGIN)battle.outer_rng.begin(battle.seed,screen->paused||screen->info_mode||screen->battle_mode||battle.continue_frame>=0||battle.continue_pending);
+   else if(event==KBCS_BATTLE_OUTER_WEATHER)battle.outer_rng.after(battle.seed,battle.config.environment.stage_width,battle.config.screen.viewport_width);
    else if(event==KBCS_BATTLE_SCREEN_SNIPER){if(!battle.result.mode)battle.plan_log.add({screen->frame,-1,0,3,1});}
    else if(event>=KBCS_BATTLE_SCREEN_SOUND)battle.sound(screen->frame,event-KBCS_BATTLE_SCREEN_SOUND);
 
@@ -1016,6 +1083,32 @@ extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t pro
   return 0;
  }catch(...){return 3;}
 }
+extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t background){
+ if(!battle||battle->failed||battle->advanced||battle->outer_rng.supported||
+    (background!=0&&background!=33&&background!=58&&background!=137))return 1;
+ if(background&&battle->config.environment.stage_width<9600)return 1;
+ if(background==137){
+  const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
+  if(battle->config.environment.stage_width!=16000||view<800||view>1920)return 1;
+  try{battle->outer_rng.dust.start(16000,view,[&](int32_t n){return KbcsOuterRng::draw(battle->seed,n);});}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
+ battle->outer_rng.supported=true;battle->outer_rng.classic=background;return 0;
+}
+extern "C" uint32_t kbcs_core_battle_shared_weather(const KbcsBattle *battle,int32_t out[90][3],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ const auto &state=battle->outer_rng;
+ *count=!state.classic||state.classic==137?-1:state.weather_updates?90:0;
+ for(int i=0;i<*count;++i)std::copy_n(state.weather[i].data(),3,out[i]);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_dust(const KbcsBattle *battle,KbcsBattleDust out[30],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ const auto &dust=battle->outer_rng.dust;
+ *count=dust.count;
+ for(int i=0;i<*count;++i){const auto &p=dust.particles[i];out[i]={p.wait,p.frame,p.x,p.y,p.scale,p.alpha,p.vx};}
+ return 0;
+}
 extern "C" uint32_t kbcs_core_battle_cheats(KbcsBattle *battle,uint32_t flags){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
  if(!battle||battle->failed||(flags&~31U))return 1;battle->cheats=flags;battle->used_cheats|=int32_t(flags);
@@ -1031,6 +1124,17 @@ extern "C" uint32_t kbcs_core_battle_advance(KbcsBattle *battle,const KbcsBattle
  InspectorScope inspector_scope(battle->inspector);
  battle->sounds.clear();battle->current_frame=battle->config.state.frame;BattleSoundScope sound_scope(battle->sounds,battle->current_frame);BattleRulesScope rules_scope(battle->config.rules,battle->result.mode);auto screen=battle->config.screen;
  auto resolved_input=*input;
+ const int god_key=input->control;
+ if(god_key>=400&&god_key<=407){
+  if(input->phase||input->ticks)return 1;
+  const auto &state=battle->config.state;
+  if(!battle->result.mode&&state.intro>=24&&!state.paused&&!state.guard)
+   battle->god.command(god_key);
+  resolved_input.control=0;input=&resolved_input;
+ }
+ if(battle->god.active&&resolved_input.control==10)resolved_input.control=0;
+ if(battle->god.active)input=&resolved_input;
+
  try{if(battle->result.mode){battle->endingInput(*input);resolved_input.phase=0;resolved_input.control=input->control==10?10:0;battle->config.state.paused=0;input=&resolved_input;}}catch(const AttackFailure &error){return error.code;}catch(...){return 3;}
  // 精霊の再召喚は通常の資金/再生産待ちを条件にしない。原本の別入口で再検査する。
  for(int i=0;i<10;++i)if(battle->summonActive(i))screen.costs[i]=0;
@@ -1038,8 +1142,9 @@ extern "C" uint32_t kbcs_core_battle_advance(KbcsBattle *battle,const KbcsBattle
  battle->advanced=true;
  const bool planned=size_t(battle->processed_orders)<battle->deploy_orders.size();
  const auto code=kbcs_battle_screen_advance_observed(&screen,&battle->config.state,input,out,view,KbcsBattle::hook,battle,
-  (battle->cheats&KBCS_BATTLE_INSTANT)!=0,planned,battle->replay_trace_on?KbcsBattle::replay_observe:nullptr);
+  (battle->cheats&KBCS_BATTLE_INSTANT)!=0,planned,battle->replay_trace_on?KbcsBattle::replay_observe:nullptr,battle->outer_rng.supported,&battle->god.active);
  if(code){battle->failed=true;return code;}
+ if(out->paused||out->info_mode||out->battle_mode)battle->outer_rng.clear_shake();
  const int wipe=battle->continue_frame>=0?battle->continue_frame:battle->return_frame;
  if(wipe>=0){const auto fade=kbcs_core_battle_screen_fade(screen.viewport_width,wipe,view);if(fade)return fade;}
  battle->config.state=*out;return 0;
@@ -1191,6 +1296,22 @@ extern "C" uint32_t kbcs_core_battle_ending_map(const KbcsBattle *battle,int32_t
  const auto button=battle->endingMapButton();
  std::copy(button.begin(),button.end(),out);
  return 0;
+}
+extern "C" uint32_t kbcs_core_battle_god_configure(KbcsBattle *battle,int32_t enabled,int32_t discount,int32_t supported){
+ if(!battle||battle->advanced||(enabled!=0&&enabled!=1)||(discount!=0&&discount!=1)||supported<0||supported>15||(supported&&!enabled))return 1;
+ battle->god.enabled=enabled;battle->god.discount=discount;battle->god.supported=supported;return 0;
+}
+extern "C" uint32_t kbcs_core_battle_god_balance(KbcsBattle *battle,int32_t balance){
+ if(!battle||balance<0)return 1;
+ battle->god.balance=balance;return 0;
+}
+extern "C" uint32_t kbcs_core_battle_god_view(const KbcsBattle *battle,KbcsBattleGod *out){
+ if(!battle||!out)return 1;
+ *out=battle->god.view();out->available=out->available&&!battle->result.mode;return 0;
+}
+extern "C" uint32_t kbcs_core_battle_god_payment(KbcsBattle *battle,int32_t paid){
+ if(!battle||!battle->god.pending||(paid!=0&&paid!=1))return 1;
+ battle->god.paid(paid!=0);return 0;
 }
 extern "C" uint32_t kbcs_core_battle_allow_continue(KbcsBattle *battle,int32_t policy){
  if(!battle||battle->config.state.frame||battle->result.mode||policy<0||policy>2)return 1;

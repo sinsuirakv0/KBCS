@@ -135,7 +135,7 @@ extern "C" uint32_t kbcs_core_battle_screen_advance_planned(const KbcsBattleScre
 }
 uint32_t kbcs_battle_screen_advance_observed(const KbcsBattleScreenConfig *config,const KbcsBattleScreenState *state,
  const KbcsBattleScreenInput *input,KbcsBattleScreenState *out,KbcsBattleScreenLayout *view,
- KbcsBattleScreenHook hook,void *user,int32_t immediate,int32_t planned,KbcsBattleReplayObserver observe) {
+ KbcsBattleScreenHook hook,void *user,int32_t immediate,int32_t planned,KbcsBattleReplayObserver observe,bool owned_outer,bool *owned_god) {
  if(!config||!state||!input||!out||!view||immediate<0||immediate>1||planned<0||planned>1)return 1;
  const auto &c=*config;auto s=*state;auto in=*input;
  // PCのキー入力も、同じrelease分岐・5表示tickの待機・生産判定を使う。
@@ -172,6 +172,8 @@ uint32_t kbcs_battle_screen_advance_observed(const KbcsBattleScreenConfig *confi
  for(int i=0;i<10;++i)if(c.costs[i]<0||c.costs[i]>10000000||c.present[i]<0||c.present[i]>1||c.blocked[i]<0||c.description_lines[i]<0||c.description_lines[i]>3)return 1;
  const bool second_page=has_second_page(c);
  if(!second_page)s.page=s.page_frame=0;
+ if(owned_god&&*owned_god){resetPointer();in.phase=0;in.control=0;}
+
  s.request_slot=-1;s.request_cannon=0;s.request_action=0;
  const auto sound=[&](int id){return hook?hook(user,KBCS_BATTLE_SCREEN_SOUND+id,&s):0;};
  if(in.control==1){if(s.info_mode){s.info_mode=0;s.rows=s.saved_rows?s.saved_rows:2;}s.paused=0;}
@@ -236,7 +238,14 @@ uint32_t kbcs_battle_screen_advance_observed(const KbcsBattleScreenConfig *confi
   if(!s.pointer_down&&!(tick==0&&(in.phase==1||in.phase==2))){s.hold_frames=0;if(s.hold_wait>0&&--s.hold_wait==0)s.holding=-1;}
   if(s.wallet_flash&&!s.paused)--s.wallet_flash;
   if(s.intro<24){++s.intro;if(observe)observe(user,2,&s);continue;}
+  if(owned_god&&hook){
+   const bool modal=*owned_god;
+   const auto code=hook(user,KBCS_BATTLE_GOD_DISPLAY,&s);if(code)return code;
+   // JP16.1 00707fec–0070807c: 神様を開いた表示も論理・外周を通らない。
+   if(modal||*owned_god){if(observe)observe(user,2,&s);continue;}
+  }
   if(s.battle_mode){resetPointer();s.guard=0;s.pending_control=-1;}
+  if(owned_outer&&!stepping&&hook){const auto code=hook(user,KBCS_BATTLE_OUTER_BEGIN,&s);if(code)return code;}
   if(s.page_frame&&!s.paused&&!(tick==0&&(in.control==4||in.control==8||in.control==9))){s.page_frame+=s.page_step?s.page_step:1;if(s.page_frame>5){s.page=1-s.page;s.page_frame=0;}else if(s.page_frame<1)s.page_frame=0;}
   if(tick==0&&in.phase){s.pointer_x=in.x;s.pointer_y=in.y;if(in.phase==1&&!s.guard&&!s.battle_mode)beginPointer();}
   // 006d6d04: 009f4a74と006ee6c8は論理更新の入口006d74dcより前。再生産残り1Fではまだ出撃できない。
@@ -265,6 +274,7 @@ uint32_t kbcs_battle_screen_advance_observed(const KbcsBattleScreenConfig *confi
     ++s.frame;if(hook){const auto code=hook(user,0,&s);if(code)return code;}else kbcs_core_battle_screen_economy(&c,&s);
     if(observe)observe(user,1,&s);
    }
+   if(owned_outer&&!stepping&&hook&&!s.battle_mode){const auto code=hook(user,KBCS_BATTLE_OUTER_WEATHER,&s);if(code)return code;}
   }
   // 006d6d04: 経済は論理更新、ボタンの待機は表示更新で一度だけ進める。
   if(s.guard){if(++s.guard>5){s.guard=0;const int target=s.pending_control;s.pending_control=-1;

@@ -1,3 +1,4 @@
+import {readBattleSettings} from './battle-settings.js';
 import {mountPlanSetup} from './battle-plan.js';
 import {exStageSettings} from './battle-ex.js';
 import {loadStageMapCatalog,loadStageVariant} from './src/shared/game/stages.js';
@@ -303,6 +304,7 @@ async function continueEx({target,previous},signal){
  return {schemaVersion:1,version:previous.version,buildId:previous.buildId,map,stage,crown,
   formationId:previous.formationId,formationRevision:previous.formationRevision,formation,
   fixedMoney:sortieFixedMoney(map),...sortieItemSelection(map,items,speed),
+  ...(Object.hasOwn(previous,'screenProfile')?{screenProfile:previous.screenProfile}:{}),
   cheats:previous.cheats,seed:target.seed,limits:applicableLimits(map,stage,crown),castle,deployment,frame:0};
 }
 async function depart(assigned,replay,ex){
@@ -327,7 +329,7 @@ async function depart(assigned,replay,ex){
     const snapshot=assigned||ex?current:planSetup.apply(current,{phone:phone||paired});
     if(paired){
       const {sendPhoneControl}=modules;
-      await sendPhoneControl({type:'launch',snapshot});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
+      await sendPhoneControl({type:'launch',snapshot:{...snapshot,screenProfile:readBattleSettings().fixedScreen}});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
     }
     entering=true;node('initial').hidden=false;node('setup').hidden=true;battleMode(true);node('blackout').hidden=false;node('load-info').hidden=false;report('ステージを準備中',0,1);
     if(phone)window.top.document.documentElement.classList.add('phone-playing');
