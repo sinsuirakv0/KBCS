@@ -89,16 +89,8 @@ fn form_value(form: &Form, search: bool, known_interference: bool) -> Value {
         .filter(|p| !p.key.starts_with("target-") || p.key == "target-only")
         .map(ability)
         .chain(
-            crate::support::unit_interference(&form.raw, known_interference).map(|values| {
-                crate::support::interference_ability(
-                    values,
-                    [27, 28].map(|i| {
-                        form.raw[i]
-                            .and_then(|v| i32::try_from(v).ok())
-                            .unwrap_or_default()
-                    }),
-                )
-            }),
+            crate::support::unit_interference(&form.raw, known_interference)
+                .map(crate::support::interference_ability),
         )
         .chain(crate::support::extension_abilities(&form.raw, width))
         .collect();

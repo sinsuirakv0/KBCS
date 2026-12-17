@@ -141,7 +141,7 @@ struct Context {
  int32_t interferenceValue(int side,int slot,InterferenceKind kind,int32_t base,bool duration=false) const {
   const auto *b=boost(side,slot);
   if(!b||!base||!b->matches(kind)||!b->active(actorAt(actors,side,slot)))return base;
-  return int32_t(uint32_t(base)+uint32_t(duration?b->frames:b->chance)); // ARM64 ADD W
+  return interferenceAmount(base,duration?b->frames:b->chance);
  }
  void selectAttack(int32_t side,int32_t slot,int32_t hit);
  int enemyCredit(int side,int slot){

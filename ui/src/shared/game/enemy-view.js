@@ -25,7 +25,7 @@ export function enemyAbilitiesHtml(database,enemy,settings,stats,compact=false) 
   return enemy.abilities.map(original=>{
     const ability=original.key==='aku-shield'?{...original,hp:stats.shield}:original;
     const pending=ability.support==='unsupported';
-    const values=pending?[]:ability.key==='interference-up'?[interferenceText(ability)]:
+    const values=pending?[]:ability.key==='interference-up'?[interferenceText(ability,settings.seconds)]:
       compact?[]:enemyAbilityValues(ability,settings.seconds);
     const name=pending?abilityText(ability,settings.seconds):ability.label;
     const label=name+(values.length?'：'+values.join(' / '):'');

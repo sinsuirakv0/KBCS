@@ -119,10 +119,9 @@ pub(crate) fn enemy(database: &Database, region: &str, input: EnemyInput) -> Res
         input.action.seed != 0
             && input.action.effects <= 31
             && input.action.targets.is_empty()
-            && input
-                .rates
-                .into_iter()
-                .all(|rate| (0..=1_000_000).contains(&rate))
+            // 行の体力・攻撃倍率は戦闘と同じ i32 の非負域。結果の範囲は native が検査。
+            && input.rates[..2].iter().all(|&rate| rate >= 0)
+            && (0..=1_000_000).contains(&input.rates[2])
             && input
                 .crystals
                 .into_iter()

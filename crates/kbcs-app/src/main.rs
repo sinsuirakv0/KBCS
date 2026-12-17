@@ -7,6 +7,7 @@ mod battle_wire;
 mod cache;
 #[cfg(any(windows, target_os = "macos"))]
 mod desktop;
+mod detail_interference;
 mod motion_pose;
 mod phone;
 mod recording;

@@ -230,6 +230,22 @@ pub fn stats(
     if code == 0 { Ok(out) } else { Err(code) }
 }
 
+/// Base status values in the same order/getters used by the battle engine.
+pub fn interference_base(
+    profile: &Profile,
+    environment: &actor::Environment,
+    conditions: &Conditions,
+) -> Result<[[i32; 2]; 7], u32> {
+    let mut rows = [[0; 2]; 7];
+    let code = unsafe { kbcs_core_detail_interference_base(profile, environment, conditions, &mut rows) };
+    if code == 0 { Ok(rows) } else { Err(code) }
+}
+
+/// The native battle's per-field add, including the zero base rule.
+pub fn interference_value(base: i32, bonus: i32) -> i32 {
+    unsafe { kbcs_core_detail_interference_value(base, bonus) }
+}
+
 pub fn table_stats(
     profile: &Profile,
     environment: &actor::Environment,
@@ -457,6 +473,13 @@ unsafe extern "C" {
         user: *mut std::ffi::c_void,
     ) -> u32;
 
+    fn kbcs_core_detail_interference_value(base: i32, bonus: i32) -> i32;
+    fn kbcs_core_detail_interference_base(
+        profile: *const Profile,
+        environment: *const actor::Environment,
+        conditions: *const Conditions,
+        output: *mut [[i32; 2]; 7],
+    ) -> u32;
     fn kbcs_core_unit_detail_stats(
         profile: *const Profile,
         environment: *const actor::Environment,

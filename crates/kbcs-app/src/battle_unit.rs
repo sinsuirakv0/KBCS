@@ -736,10 +736,10 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     equipment.selection(&equipment.eligibility(&member, &form, &talents)?);
                 let mut abilities = detail_abilities(&stats.abilities);
                 if let Some(values) = interference {
-                    abilities["interference-up"] = kbcs_data::support::interference_ability(
-                        values,
-                        [stats.abilities[2][0], stats.abilities[2][1]],
-                    );
+                    let mut boost = kbcs_data::support::interference_ability(values);
+                    let base = native(battle::detail::interference_base(&profile, &env, &conditions))?;
+                    crate::detail_interference::populate(&mut boost, base);
+                    abilities["interference-up"] = boost;
                 }
                 let targets: Vec<_> = equipment::TARGETS
                     .iter()

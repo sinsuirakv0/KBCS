@@ -1,10 +1,11 @@
 import {inheritSimulationSettings} from "../../../simulation-profile.js";
 export const defaultEnemySettings={health:100,attack:100,alien:600,starred:1500,god1:100,god2:100,god3:100,seconds:true,strengthen:false,critical:false,savage:false,accountingLevel:30,accountingTreasure:300};
 import {accountingMultiplier} from './game-settings.js';
+export const maxEnemyRowPercent=0x7fffffff;
 const bounded=(value,fallback,min,max)=>value==null||value===''||!Number.isFinite(Number(value))?fallback:Math.max(min,Math.min(max,Number(value)));
 export function readEnemySettings(params,defaults=defaultEnemySettings) {
   const base=Object.fromEntries(Object.entries(defaultEnemySettings).map(([key,fallback])=>[key,params.has('setup')?fallback:defaults[key]??fallback]));
-  return inheritSimulationSettings({...base,health:bounded(params.get('health'),base.health,0,1000000),attack:bounded(params.get('attack'),base.attack,0,1000000),alien:bounded(params.get('alien'),base.alien,0,600),starred:bounded(params.get('starred'),base.starred,0,1500),...Object.fromEntries(['god1','god2','god3'].map(key=>[key,bounded(params.get(key),base[key],0,100)])),accountingLevel:Math.trunc(bounded(params.get('accountingLevel'),base.accountingLevel,1,30)),accountingTreasure:Math.trunc(bounded(params.get('accountingTreasure'),base.accountingTreasure,0,300)),seconds:params.has('time')?params.get('time')!=='frames':base.seconds,...Object.fromEntries(['strengthen','critical','savage'].map(key=>[key,params.has(key)?params.get(key)==='true':base[key]]))},defaults);
+  return inheritSimulationSettings({...base,health:bounded(params.get('health'),base.health,0,maxEnemyRowPercent),attack:bounded(params.get('attack'),base.attack,0,maxEnemyRowPercent),alien:bounded(params.get('alien'),base.alien,0,600),starred:bounded(params.get('starred'),base.starred,0,1500),...Object.fromEntries(['god1','god2','god3'].map(key=>[key,bounded(params.get(key),base[key],0,100)])),accountingLevel:Math.trunc(bounded(params.get('accountingLevel'),base.accountingLevel,1,30)),accountingTreasure:Math.trunc(bounded(params.get('accountingTreasure'),base.accountingTreasure,0,300)),seconds:params.has('time')?params.get('time')!=='frames':base.seconds,...Object.fromEntries(['strengthen','critical','savage'].map(key=>[key,params.has(key)?params.get(key)==='true':base[key]]))},defaults);
 }
 export function writeEnemySettings(params,settings) {
   params.set('setup','1');

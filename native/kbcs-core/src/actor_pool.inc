@@ -9,6 +9,9 @@ struct ActorExtra {
 };
 // JP16.1.0 00afdc34 / 00afdf28 / 00afdf88。識別子は図鑑行の番号ではない。
 enum class InterferenceKind:int32_t {All=-1,Weaken=0,Stop=2,Slow=3,Knockback=12,Warp=31,Curse=60,Delay=83};
+int32_t interferenceAmount(int32_t base,int32_t bonus){
+ return base ? int32_t(uint32_t(base)+uint32_t(bonus)) : 0; // ARM64 ADD W, 不所持には加算しない。
+}
 struct InterferenceBoost {
  int32_t threshold=0,chance=0,frames=0,clock=0;
  InterferenceKind target=InterferenceKind::All;

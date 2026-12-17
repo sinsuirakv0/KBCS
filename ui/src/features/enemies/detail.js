@@ -1,3 +1,4 @@
+import {maxEnemyRowPercent} from '../../shared/game/enemy-stats.js';
 import {rawTraitsHtml} from '../../../effect-support.js';
 import {pictureBookHtml} from '../../../picture-book.js';
 import {readEnemySettings,writeEnemySettings,calculateEnemyStats,prepareEnemyStatistics,enemyCrystals} from '/native-enemy-statistics.js';
@@ -134,7 +135,7 @@ async function render() {
 function update(event) {
   const target=event?.target;
   same=element('enemy-same').checked;
-  const bound=id=>Math.max(0,Math.min(1000000,Number(element(id).value)||0));
+  const bound=id=>Math.max(0,Math.min(maxEnemyRowPercent,Number(element(id).value)||0));
   settings.health=bound('enemy-health');settings.attack=bound('enemy-attack');
   if(same&&target?.id==='enemy-health') {settings.attack=settings.health;element('enemy-attack').value=settings.attack;}
   else if(same) {settings.health=settings.attack;element('enemy-health').value=settings.health;}

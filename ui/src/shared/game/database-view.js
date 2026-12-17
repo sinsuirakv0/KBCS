@@ -46,12 +46,22 @@ export function abilityIconHtml(database,ability,seconds,size=18) {
   return propertyIconHtml(database,key,abilityText(ability,seconds),size);
 }
 
-export function interferenceText({threshold,target,targetLabel,before,after,baseFrames,afterFrames,chanceBonus,durationBonus}) {
-  const condition=`命中時のHP${threshold}%以下`;
+export function interferenceText({threshold,target,targetLabel,before,after,baseFrames,afterFrames,chanceBonus,durationBonus,effects},seconds=false) {
+  const condition=`攻撃側の残りHP${threshold}%以下`;
+  const describe=effect=>{
+    const rates=[`発動率 ${effect.before}%`+(effect.before===effect.after?'（変化なし）':`→${effect.after}%`)];
+    if(Number.isFinite(effect.baseFrames)){
+      const time=effect.afterFrames??effect.baseFrames;
+      rates.push(`基本時間 ${formatTime(effect.baseFrames,seconds)}`+(time===effect.baseFrames?'のまま':`→${formatTime(time,seconds)}`));
+    }
+    return `${effect.targetLabel}：${rates.join('／')}`;
+  };
+  if(Array.isArray(effects)){
+    return effects.length?condition+'で'+effects.map(describe).join('、'):`${condition}で判定（対応する基礎妨害なし）`;
+  }
+  // 旧カタログとの互換: 増加量を保持するが、発動結果をJSで再計算しない。
   if ((!target||target==='slow')&&[before,after,baseFrames].every(Number.isFinite)) {
-    const frames=afterFrames??baseFrames;
-    return condition+`で鈍足の発動率 ${before}%→${after}%／鈍足時間は基本${baseFrames}F`+
-      (frames===baseFrames?'のまま':`→${frames}F`);
+    return condition+'で'+describe({targetLabel:'鈍足',before,after,baseFrames,afterFrames});
   }
   const rates=[];
   if(chanceBonus>0)rates.push(`発動率 +${chanceBonus}ポイント`);
@@ -62,7 +72,7 @@ export function interferenceText({threshold,target,targetLabel,before,after,base
 
 export function abilityText(ability, seconds) {
   if(ability.support==='unsupported')return ability.label+'（詳細仕様未確認・未反映'+(ability.value!=null?' ／ 原本値 '+ability.value:'')+'）';
-  if(ability.key==='interference-up')return ability.label+'：'+interferenceText(ability);
+  if(ability.key==='interference-up')return ability.label+'：'+interferenceText(ability,seconds);
   const values = [];
   if (ability.probability != null) values.push(ability.probability + "%");
   if (ability.duration != null) values.push(formatTime(ability.duration, seconds));

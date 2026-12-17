@@ -9,7 +9,7 @@
   <div id="enemy-content" hidden>
     <div id="enemy-detail-settings"><div id="enemy-condition-controls"></div></div>
     <div class="detail-display-controls"><label><input id="enemy-detail-expanded" type="checkbox">詳細表示</label><label><input id="enemy-time" type="checkbox">F表示</label></div>
-    <div class="db-toolbar enemy-multipliers" id="enemy-multipliers"><label>体力 %<input id="enemy-health" type="number" min="0" max="1000000" value="100"></label><label>攻撃 %<input id="enemy-attack" type="number" min="0" max="1000000" value="100"></label><label><input id="enemy-same" type="checkbox" checked>倍率を揃える</label></div>
+    <div class="db-toolbar enemy-multipliers" id="enemy-multipliers"><label>体力 %<input id="enemy-health" type="number" min="0" max="2147483647" value="100"></label><label>攻撃 %<input id="enemy-attack" type="number" min="0" max="2147483647" value="100"></label><label><input id="enemy-same" type="checkbox" checked>倍率を揃える</label></div>
     <div id="enemy-sheet-output"></div>
     <details id="enemy-action-panel" class="unit-related unit-action-panel"><summary>キャラクター解析</summary></details>
     <details id="enemy-growth-panel" class="unit-related">
@@ -20,7 +20,7 @@
     <details class="unit-related" id="enemy-comparison"><summary>敵比較</summary>
       <div id="enemy-compare-settings">
         <label><input id="enemy-compare-enabled" type="checkbox">比較する敵を追加</label>
-        <fieldset id="enemy-compare-controls" hidden><legend>比較する敵</legend><div class="db-toolbar"><input id="enemy-compare-query" type="search" placeholder="名前・IDで探す" aria-label="比較する敵を検索"><select id="enemy-compare-id" aria-label="比較する敵"></select></div><label><input id="enemy-compare-same" type="checkbox" checked>条件を同じにする</label><div id="enemy-compare-conditions" hidden><div class="db-toolbar"><label>体力 %<input id="enemy-compare-health" type="number" min="0" max="1000000" value="100"></label><label>攻撃 %<input id="enemy-compare-attack" type="number" min="0" max="1000000" value="100"></label></div><div id="enemy-peer-condition-controls"></div></div></fieldset>
+        <fieldset id="enemy-compare-controls" hidden><legend>比較する敵</legend><div class="db-toolbar"><input id="enemy-compare-query" type="search" placeholder="名前・IDで探す" aria-label="比較する敵を検索"><select id="enemy-compare-id" aria-label="比較する敵"></select></div><label><input id="enemy-compare-same" type="checkbox" checked>条件を同じにする</label><div id="enemy-compare-conditions" hidden><div class="db-toolbar"><label>体力 %<input id="enemy-compare-health" type="number" min="0" max="2147483647" value="100"></label><label>攻撃 %<input id="enemy-compare-attack" type="number" min="0" max="2147483647" value="100"></label></div><div id="enemy-peer-condition-controls"></div></div></fieldset>
       </div>
       <div id="enemy-comparison-results" hidden><div class="db-toolbar"><button type="button" data-capture="enemy-comparison-output">画像保存</button></div><div id="enemy-comparison-output"></div></div>
     </details>

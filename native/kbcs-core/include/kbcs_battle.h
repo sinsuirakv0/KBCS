@@ -67,6 +67,8 @@ typedef struct {int64_t base;int32_t count;KbcsDetailStep steps[40];} KbcsDetail
 typedef struct {
  KbcsDetailFormula stats[4],outgoing[3],incoming,poison,metal[3];
 } KbcsUnitDetailBreakdown;
+int32_t kbcs_core_detail_interference_value(int32_t base,int32_t bonus);
+uint32_t kbcs_core_detail_interference_base(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t (*)[7][2]);
 uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t,KbcsUnitDetailStats*);
 uint32_t kbcs_core_unit_detail_table_stats(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,int32_t,int32_t*,KbcsUnitDetailStats*);
 uint32_t kbcs_core_unit_detail_damage(const KbcsBattleProfile*,const KbcsActorEnvironment*,const KbcsUnitDetailConditions*,const KbcsActorHitContext*,const KbcsUnitDetailHit*,KbcsUnitDetailDamage*);

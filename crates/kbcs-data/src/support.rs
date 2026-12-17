@@ -71,7 +71,7 @@ pub fn unit_interference(row: &[Option<i64>], known_schema: bool) -> Option<[i32
     interference_at(row, UNIT_WIDTH, known_schema)
 }
 
-pub fn interference_ability(values: [i32; 4], slow: [i32; 2]) -> serde_json::Value {
+pub fn interference_ability(values: [i32; 4]) -> serde_json::Value {
     let [threshold, target, chance, frames] = values;
     let (target, target_label) = match target {
         0 => ("weaken", "攻撃力ダウン"),
@@ -83,28 +83,10 @@ pub fn interference_ability(values: [i32; 4], slow: [i32; 2]) -> serde_json::Val
         83 => ("delay", "再生産遅延"),
         _ => ("all", "対象の妨害"),
     };
-    let mut ability = serde_json::json!({
+    serde_json::json!({
         "key":"interference-up", "label":"妨害効果アップ", "threshold":threshold,
         "target":target, "targetLabel":target_label, "chanceBonus":chance, "durationBonus":frames,
-    });
-    if target == "slow" {
-        let [before, base_frames] = slow;
-        ability["before"] = before.into();
-        ability["after"] = (if before == 0 {
-            0
-        } else {
-            before.saturating_add(chance)
-        })
-        .into();
-        ability["baseFrames"] = base_frames.into();
-        ability["afterFrames"] = (if base_frames == 0 {
-            0
-        } else {
-            base_frames.saturating_add(frames)
-        })
-        .into();
-    }
-    ability
+    })
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -286,24 +268,15 @@ fn interference_suffix_is_checked_per_actor_and_preserves_unknown_columns() {
 }
 
 #[test]
-fn interference_ability_preserves_rates_and_times_for_both_sides() {
-    for (base, bonus, frames, extra, chance, after) in [
-        (25, 25, 50, 0, 50, 50),
-        (50, 50, 50, 0, 100, 50),
-        (40, 25, 200, 15, 65, 215),
-        (0, 25, 0, 15, 0, 0),
-    ] {
-        let ability = interference_ability([50, 3, bonus, extra], [base, frames]);
-        assert_eq!(ability["before"], base);
-        assert_eq!(ability["after"], chance);
-        assert_eq!(ability["baseFrames"], frames);
-        assert_eq!(ability["afterFrames"], after);
-    }
-    let all = interference_ability([50, -1, 25, 15], [40, 50]);
-    assert_eq!(all["target"], "all");
-    assert_eq!(all["chanceBonus"], 25);
-    assert_eq!(all["durationBonus"], 15);
-    assert_eq!(all["before"], serde_json::Value::Null);
+fn interference_metadata_exposes_bonuses_without_predicting_native_values() {
+    let slow = interference_ability([50, 3, 25, 15]);
+    assert_eq!(slow["target"], "slow");
+    assert_eq!(slow["threshold"], 50);
+    assert_eq!(slow["chanceBonus"], 25);
+    assert_eq!(slow["durationBonus"], 15);
+    assert!(slow.get("after").is_none());
+    assert!(slow.get("afterFrames").is_none());
+    assert_eq!(interference_ability([50, -1, 25, 15])["target"], "all");
 }
 
 impl Precision {

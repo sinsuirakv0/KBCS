@@ -157,6 +157,29 @@ static uint32_t detailStats(const KbcsBattleProfile *profile,const KbcsActorEnvi
  }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
 }
 
+extern "C" int32_t kbcs_core_detail_interference_value(int32_t base,int32_t bonus){
+ return interferenceAmount(base,bonus);
+}
+
+extern "C" uint32_t kbcs_core_detail_interference_base(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,
+ const KbcsUnitDetailConditions *conditions,int32_t (*out)[7][2]){
+ if(!profile||!input||!conditions||!out||profile->spawn.side<0||profile->spawn.side>1
+    ||conditions->produced<0||conditions->produced>=INT32_MAX||profile->orb_count<0||profile->orb_count>8)return 1;
+ try{
+  auto env=*input;KbcsActor actors[2][51]{};uint32_t seed=1;
+  const auto side=profile->spawn.side;
+  const int slot=detailSpawn(*profile,env,*conditions,actors,seed);
+  Context ctx{profile->definition,env,actors,profile->spawn,seed};
+  const auto get=[&](auto fn){return int32_t(fn(ctx,side,slot));};
+  // 項目順: 弱体、停止、鈍足、ふっとばし、ワープ、呪い、遅延。各値は戦闘と同じ getter。
+  const int32_t rows[7][2]={{get(n_00a995c8),get(n_00a99654)},{get(n_00a99308),get(n_00a99394)},
+   {get(n_00a99468),get(n_00a994f4)},{get(n_00a97c00),0},{get(n_00a983e0),get(n_00a9846c)},
+   {get(n_00a997b4),get(n_00a99840)},{get(n_00a9af0c),0}};
+  std::memcpy(*out,rows,sizeof(rows));
+  return 0;
+ }catch(const AttackFailure &failure){return failure.code;}catch(...){return 3;}
+}
+
 extern "C" uint32_t kbcs_core_unit_detail_stats(const KbcsBattleProfile *profile,const KbcsActorEnvironment *input,const KbcsUnitDetailConditions *conditions,int32_t timing,KbcsUnitDetailStats *out){
  return detailStats(profile,input,conditions,timing,0,nullptr,out);
 }

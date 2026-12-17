@@ -1708,6 +1708,7 @@ impl Service {
             };
             if matches!(category, "units" | "enemies") {
                 pin_property_atlas(&mut value);
+                crate::detail_interference::populate_catalog(&mut value);
             }
             let bytes = serde_json::to_vec(&value)?;
             let bytes = if gzip {

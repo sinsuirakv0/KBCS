@@ -318,10 +318,7 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
             abilities.push(json!({"key":"self-destruct","label":"自爆"}));
         }
         if let Some(values) = crate::support::enemy_interference(&enemy.raw, known_interference) {
-            abilities.push(crate::support::interference_ability(
-                values,
-                [23, 24].map(|i| i32::try_from(get(i)).unwrap_or_default()),
-            ));
+            abilities.push(crate::support::interference_ability(values));
         }
         abilities.extend(crate::support::extension_abilities(&enemy.raw, width));
         for ability in &abilities {
