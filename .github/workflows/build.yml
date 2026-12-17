@@ -119,6 +119,7 @@ jobs:
             crates
             native
             scripts
+            ui
       - name: Check out Emscripten SDK 5.0.3
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
