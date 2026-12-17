@@ -27,14 +27,16 @@ struct ReplayHash {
   for(const auto &[key,values]:data){pod(key);list(values);}
  }
  void source(const KbcsBattleInspectionSource &s){fields(s.kind,s.actor_id,s.side,s.profile,s.detail,s.reserved);}
- void boost(const InterferenceBoost &b){fields(b.threshold,b.bonus,b.clock);}
+ void boost(const InterferenceBoost &b){fields(b.threshold,b.target,b.chance,b.frames,b.clock);}
  void visual(const KbcsBattleVisual &v){fields(v.kind,v.side,v.slot,v.phase,v.frame,v.x,v.y,v.layer,v.root);}
 };
 }
 
 uint64_t KbcsBattle::replay_assets() const{
  // 個体表と出現行は戦闘開始前から固定。観測開始時だけまとめて計算する。
- ReplayHash h;h.pod(uint32_t(1));h.list(definitions);h.list(rows);return h.value;
+ ReplayHash h;h.pod(uint32_t(2));h.list(definitions);h.list(rows);
+ h.count(pool.boost_profiles.size());for(const auto &b:pool.boost_profiles)h.boost(b);
+ return h.value;
 }
 
 KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenState &screen,int32_t kind) const{
@@ -53,8 +55,9 @@ KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenS
  }
  h.count(pool.rogue_damage.size());
  for(const auto &[key,values]:pool.rogue_damage)h.fields(key,values);
- h.count(pool.boost_profiles.size());for(const auto &b:pool.boost_profiles)h.boost(b);
- h.count(pool.boost_slots.size());for(const auto &b:pool.boost_slots)h.boost(b);
+ for(const auto &slots:pool.boost_slots){
+  h.count(slots.size());for(const auto &b:slots)h.boost(b);
+ }
 
  h.list(states);h.list(seen);h.list(extras);
  h.fields(stage,production,red_gauge,rogue_extra,summons,summon_age,invoke_age,invoke_seen,

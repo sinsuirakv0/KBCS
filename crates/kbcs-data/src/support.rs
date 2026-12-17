@@ -8,47 +8,103 @@ pub fn jp_1610(metadata: &BTreeMap<String, String>) -> bool {
         && metadata.get("version").is_some_and(|v| v == "16.1.0")
 }
 
+// 戦闘・図鑑の版判定は検定の版判定とは分離する。JP16.1.1 でも当該
+// CSV 群・図鑑行は 16.1.0 と同一。未知の版や非JPには自動で適用しない。
+pub fn jp_interference(metadata: &BTreeMap<String, String>) -> bool {
+    jp_1610(metadata)
+        || (metadata.get("region").is_some_and(|v| v == "jp")
+            && metadata.get("version_code").is_some_and(|v| v == "1601010")
+            && metadata.get("version").is_some_and(|v| v == "16.1.1"))
+}
+
 const INACTIVE_INTERFERENCE: [Option<i64>; 4] = [Some(0), Some(-1), Some(0), Some(0)];
+const UNIT_WIDTH: usize = 119;
+const ENEMY_WIDTH: usize = 113;
 
-pub fn enemy_extension_start<'a>(
-    current: bool,
-    mut rows: impl Iterator<Item = &'a [Option<i64>]>,
-) -> usize {
-    // 敵は全件が無効値の公開版だけを認識。実値・欠損を検出したら旧来の診断に戻す。
-    if current && rows.all(|row| row.get(113..117) == Some(&INACTIVE_INTERFERENCE)) {
-        117
-    } else {
-        113
+fn interference_at(row: &[Option<i64>], width: usize, known_schema: bool) -> Option<[i32; 4]> {
+    if !known_schema {
+        return None;
     }
-}
-
-pub fn unit_extension_start(row: &[Option<i64>], current: bool) -> usize {
-    if current
-        && (row.get(119..123) == Some(&INACTIVE_INTERFERENCE)
-            || unit_interference(row, current).is_some())
-    {
-        123
-    } else {
-        119
-    }
-}
-
-// 16.1.0で観測した鈍足強化だけを実装済みとする。未配信の対象・時間補正などは
-// 従来どおり列単位で表示し、元の確率や時間を上書きしない。
-pub fn unit_interference(row: &[Option<i64>], current: bool) -> Option<[i32; 4]> {
-    let [Some(50), Some(3), Some(bonus @ (25 | 50)), Some(0)] = row.get(119..123)? else {
+    let &[
+        Some(threshold @ 1..=100),
+        Some(target @ (-1 | 0 | 2 | 3 | 12 | 31 | 60 | 83)),
+        Some(chance @ 0..=100),
+        Some(frames @ 0..=32767),
+    ] = row.get(width..width + 4)?
+    else {
         return None;
     };
-    (current && row[27] == Some(*bonus) && row[28] == Some(50))
-        .then_some([50, 3, *bonus as i32, 0])
+    // JP 00712870: ふっとばし・遅延に加算時間の入口はない。
+    // 未確認範囲は未対応セルのまま保持し、値の丸めや意味の推測はしない。
+    (frames == 0 || !matches!(target, 12 | 83)).then_some([
+        threshold as i32,
+        target as i32,
+        chance as i32,
+        frames as i32,
+    ])
 }
 
-pub fn interference_ability(values: [i32; 4], before: i32) -> serde_json::Value {
-    serde_json::json!({
-        "key":"interference-up", "label":"妨害効果アップ", "threshold":values[0],
-        "target":"slow", "before":before, "baseFrames":50,
-        "after":if before == 0 { 0 } else { before + values[2] }
-    })
+fn interference_width(row: &[Option<i64>], width: usize, known_schema: bool) -> usize {
+    if known_schema
+        && (row.get(width..width + 4) == Some(&INACTIVE_INTERFERENCE)
+            || interference_at(row, width, known_schema).is_some())
+    {
+        width + 4
+    } else {
+        width
+    }
+}
+
+pub fn enemy_extension_start(row: &[Option<i64>], known_schema: bool) -> usize {
+    interference_width(row, ENEMY_WIDTH, known_schema)
+}
+
+pub fn unit_extension_start(row: &[Option<i64>], known_schema: bool) -> usize {
+    interference_width(row, UNIT_WIDTH, known_schema)
+}
+
+pub fn enemy_interference(row: &[Option<i64>], known_schema: bool) -> Option<[i32; 4]> {
+    interference_at(row, ENEMY_WIDTH, known_schema)
+}
+
+pub fn unit_interference(row: &[Option<i64>], known_schema: bool) -> Option<[i32; 4]> {
+    interference_at(row, UNIT_WIDTH, known_schema)
+}
+
+pub fn interference_ability(values: [i32; 4], slow: [i32; 2]) -> serde_json::Value {
+    let [threshold, target, chance, frames] = values;
+    let (target, target_label) = match target {
+        0 => ("weaken", "攻撃力ダウン"),
+        2 => ("stop", "停止"),
+        3 => ("slow", "鈍足"),
+        12 => ("knockback", "ふっとばし"),
+        31 => ("warp", "ワープ"),
+        60 => ("curse", "呪い"),
+        83 => ("delay", "再生産遅延"),
+        _ => ("all", "対象の妨害"),
+    };
+    let mut ability = serde_json::json!({
+        "key":"interference-up", "label":"妨害効果アップ", "threshold":threshold,
+        "target":target, "targetLabel":target_label, "chanceBonus":chance, "durationBonus":frames,
+    });
+    if target == "slow" {
+        let [before, base_frames] = slow;
+        ability["before"] = before.into();
+        ability["after"] = (if before == 0 {
+            0
+        } else {
+            before.saturating_add(chance)
+        })
+        .into();
+        ability["baseFrames"] = base_frames.into();
+        ability["afterFrames"] = (if base_frames == 0 {
+            0
+        } else {
+            base_frames.saturating_add(frames)
+        })
+        .into();
+    }
+    ability
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize)]
@@ -97,8 +153,8 @@ pub fn extension_abilities(
     row: &[Option<i64>],
     width: usize,
 ) -> impl Iterator<Item = serde_json::Value> + '_ {
-    // 診断や戦闘側は版・全行を含む厳密な条件を維持する。
-    // 表示では、別の行に新しい値があってもこの行の既知の無効組を列挙しない。
+    // 診断や戦闘側は版と使用する原本行を確認する。
+    // 表示では、既知の無効組を特性として列挙しない。
     let first = if matches!(width, 113 | 119)
         && row.get(width..width + 4) == Some(&INACTIVE_INTERFERENCE)
     {
@@ -162,68 +218,92 @@ fn new_nonzero_ability_cells_keep_source_index_and_value() {
 }
 
 #[test]
-fn jp1610_inactive_selector_requires_the_complete_known_suffix() {
-    let mut enemy = vec![Some(0); 113];
-    enemy.extend(INACTIVE_INTERFERENCE);
-    enemy.push(Some(19));
-    let mut other = enemy.clone();
-    let width = |current, second: &[Option<i64>]| {
-        enemy_extension_start(current, [enemy.as_slice(), second].into_iter())
-    };
-    assert_eq!(width(false, &other), 113);
-    assert_eq!(width(true, &other[..116]), 113);
-    assert_eq!(width(true, &other), 117);
-    let cells: Vec<_> = extension_cells(&enemy, width(true, &other)).collect();
-    assert_eq!(cells, [(117, 19)]);
-    other[116] = Some(1);
-    let mixed = width(true, &other);
-    assert_eq!(mixed, 113);
-    // 1体だけ既定外でも戦闘診断は安全側に戻すが、別個体の無効値を特性として見せない。
-    assert_eq!(extension_cells(&enemy, mixed).next(), Some((114, -1)));
-    let shown = |row: &[Option<i64>]| {
-        extension_abilities(row, mixed)
-            .map(|entry| entry["column"].as_u64().unwrap())
-            .collect::<Vec<_>>()
-    };
-    assert_eq!(shown(&enemy), [117]);
-    assert_eq!(shown(&other), [114, 116, 117]);
-    other[116] = None;
-    assert_eq!(width(true, &other), 113);
-    let mut unit = vec![Some(0); 119];
-    unit.extend(INACTIVE_INTERFERENCE);
-    unit.push(Some(-7));
-    assert_eq!(unit_extension_start(&unit, false), 119);
-    assert_eq!(unit_extension_start(&unit[..122], true), 119);
-    assert_eq!(unit_extension_start(&unit, true), 123);
-    assert_eq!(extension_cells(&unit, 123).next(), Some((123, -7)));
-    unit[119] = Some(1);
-    assert_eq!(unit_extension_start(&unit, true), 119);
+fn interference_recognizes_only_verified_jp_metadata() {
+    let mut metadata = BTreeMap::new();
+    for (v, code, region, expected) in [
+        ("16.1.0", "1601000", "jp", true),
+        ("16.1.1", "1601010", "jp", true),
+        ("16.1.1", "1601000", "jp", false),
+        ("16.1.1", "1601010", "en", false),
+        ("16.1.2", "1601020", "jp", false),
+        ("16.0.4", "1600040", "jp", false),
+    ] {
+        metadata.insert("version".into(), v.into());
+        metadata.insert("version_code".into(), code.into());
+        metadata.insert("region".into(), region.into());
+        assert_eq!(jp_interference(&metadata), expected, "{v}/{code}/{region}");
+    }
 }
 
 #[test]
-fn jp1610_interference_preserves_values_and_unknowns() {
-    for base in [25, 50] {
-        let mut row = vec![Some(0); 119];
-        row[27] = Some(base);
-        row[28] = Some(50);
-        row.extend([50, 3, base, 0, 7].map(Some));
-        assert_eq!(unit_extension_start(&row, false), 119);
-        assert_eq!(unit_extension_start(&row[..122], true), 119);
-        let values = unit_interference(&row, true).unwrap();
-        let ability = interference_ability(values, base as i32);
-        assert_eq!(ability["before"], base);
-        assert_eq!(ability["after"], 2 * base);
-        assert_eq!(interference_ability(values, 0)["after"], 0);
-        let width = unit_extension_start(&row, true);
-        assert_eq!(extension_cells(&row, width).collect::<Vec<_>>(), [(123, 7)]);
-        for i in [27, 28, 119, 120, 121, 122] {
-            let mut unknown = row.clone();
-            unknown[i] = Some(99);
-            assert_eq!(unit_extension_start(&unknown, true), 119);
-            unknown[i] = None;
-            assert_eq!(unit_extension_start(&unknown, true), 119);
+fn interference_suffix_is_checked_per_actor_and_preserves_unknown_columns() {
+    for (base, width, parse) in [
+        (
+            UNIT_WIDTH,
+            unit_extension_start as fn(&[Option<i64>], bool) -> usize,
+            unit_interference as fn(&[Option<i64>], bool) -> Option<[i32; 4]>,
+        ),
+        (ENEMY_WIDTH, enemy_extension_start, enemy_interference),
+    ] {
+        let mut row = vec![Some(0); base];
+        row.extend(INACTIVE_INTERFERENCE);
+        row.push(Some(7));
+        assert_eq!(width(&row, false), base);
+        assert_eq!(width(&row, true), base + 4);
+        assert_eq!(parse(&row, true), None);
+        assert_eq!(width(&row[..base + 3], true), base);
+
+        for id in [-1, 0, 2, 3, 12, 31, 60, 83] {
+            let bonus = if matches!(id, 12 | 83) { 0 } else { 25 };
+            let values = [50, id, 25, bonus];
+            row[base..base + 4].copy_from_slice(&values.map(|v| Some(i64::from(v))));
+            assert_eq!(parse(&row, true), Some(values));
+            assert_eq!(
+                extension_cells(&row, width(&row, true)).collect::<Vec<_>>(),
+                [(base + 4, 7)]
+            );
+            assert_eq!(parse(&row, false), None);
         }
+
+        for values in [
+            [101, 3, 25, 0],
+            [0, 3, 25, 0],
+            [50, 6, 25, 0],
+            [50, 83, 25, 1],
+            [50, 12, 25, 1],
+            [50, 3, -1, 0],
+            [50, 3, 25, 32768],
+            [50, 3, 101, 0],
+            [50, 3, 25, -1],
+        ] {
+            row[base..base + 4].copy_from_slice(&values.map(Some));
+            assert_eq!(width(&row, true), base);
+            assert!(parse(&row, true).is_none(), "{values:?}");
+        }
+        row[base + 3] = None;
+        assert_eq!(width(&row, true), base);
     }
+}
+
+#[test]
+fn interference_ability_preserves_rates_and_times_for_both_sides() {
+    for (base, bonus, frames, extra, chance, after) in [
+        (25, 25, 50, 0, 50, 50),
+        (50, 50, 50, 0, 100, 50),
+        (40, 25, 200, 15, 65, 215),
+        (0, 25, 0, 15, 0, 0),
+    ] {
+        let ability = interference_ability([50, 3, bonus, extra], [base, frames]);
+        assert_eq!(ability["before"], base);
+        assert_eq!(ability["after"], chance);
+        assert_eq!(ability["baseFrames"], frames);
+        assert_eq!(ability["afterFrames"], after);
+    }
+    let all = interference_ability([50, -1, 25, 15], [40, 50]);
+    assert_eq!(all["target"], "all");
+    assert_eq!(all["chanceBonus"], 25);
+    assert_eq!(all["durationBonus"], 15);
+    assert_eq!(all["before"], serde_json::Value::Null);
 }
 
 impl Precision {

@@ -853,7 +853,7 @@ void n_005ce03c(Context &ctx,int64_t param_1,int64_t param_2,...) {
         }
       }
       if (auto *boost = ctx.boost(lVar7,uVar8 & 0xffffffff)) {
-        if (boost->active(actorAt(ctx.actors,lVar7,uVar8 & 0xffffffff))) {
+        if (boost->visible(actorAt(ctx.actors,lVar7,uVar8 & 0xffffffff))) {
           boost->clock = int32_t(uint32_t(boost->clock) + 1U);
           n_006dde48(ctx,param_1,lVar7,uVar8 & 0xffffffff,6);
         } else {
@@ -2650,7 +2650,7 @@ LAB_006e65ac:
   if (param_7 == 1) {
     uVar21 = n_00a9b1e0(ctx,iVar1,param_4);
     if ((uVar21 & 1) == 0) {
-      iVar19 = n_00a99394(ctx,param_2,param_3);
+      iVar19 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Stop,n_00a99394(ctx,param_2,param_3),true);
       uVar21 = n_005c2710(ctx,param_1 + (int64_t)param_2 * 0x1f0 + 0x2678);
       if ((uVar21 & 1) == 0) {
         iVar17 = n_00a9dec4(ctx,iVar1,param_4);
@@ -2704,7 +2704,7 @@ LAB_006e65ac:
   if (param_8 == 1) {
     uVar21 = n_00a9b274(ctx,iVar1,param_4);
     if ((uVar21 & 1) == 0) {
-      iVar19 = n_00a994f4(ctx,param_2,param_3);
+      iVar19 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Slow,n_00a994f4(ctx,param_2,param_3),true);
       uVar21 = n_005c2710(ctx,param_1 + (int64_t)param_2 * 0x1f0 + 0x2678);
       if ((uVar21 & 1) == 0) {
         iVar17 = n_00a9df50(ctx,iVar1,param_4);
@@ -2759,7 +2759,7 @@ LAB_006e65ac:
   if (param_9 == 1) {
     uVar21 = n_00a9b308(ctx,iVar1,param_4);
     if ((uVar21 & 1) == 0) {
-      iVar19 = n_00a99654(ctx,param_2,param_3);
+      iVar19 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Weaken,n_00a99654(ctx,param_2,param_3),true);
       uVar21 = n_005c2710(ctx,param_1 + (int64_t)param_2 * 0x1f0 + 0x2678);
       if ((uVar21 & 1) == 0) {
         iVar17 = n_00a9de38(ctx,iVar1,param_4);
@@ -2815,7 +2815,7 @@ LAB_006e65ac:
   if ((param_10 & 1) != 0) {
     uVar21 = n_00a9b6fc(ctx,iVar1,param_4);
     if ((uVar21 & 1) == 0) {
-      iVar19 = n_00a9846c(ctx,param_2,param_3);
+      iVar19 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Warp,n_00a9846c(ctx,param_2,param_3),true);
       uVar21 = n_005c2710(ctx,param_1 + (int64_t)param_2 * 0x1f0 + 0x2678);
       if ((uVar21 & 1) == 0) {
         iVar17 = n_00a9e0f4(ctx,iVar1,param_4);
@@ -2846,7 +2846,7 @@ LAB_006e65ac:
   if ((param_11 & 1) != 0) {
     uVar21 = n_00a9b430(ctx,iVar1,param_4);
     if ((uVar21 & 1) == 0) {
-      iVar19 = n_00a99840(ctx,param_2,param_3);
+      iVar19 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Curse,n_00a99840(ctx,param_2,param_3),true);
       uVar21 = n_005c2710(ctx,param_1 + (int64_t)param_2 * 0x1f0 + 0x2678);
       if ((uVar21 & 1) == 0) {
         iVar15 = n_00a9e180(ctx,iVar1,param_4);
@@ -3457,23 +3457,23 @@ void n_006e9c88(Context &ctx,int64_t param_1,uint32_t param_2,uint32_t param_3,u
       n_00a9a0cc(ctx,param_2,param_3);
       n_00a9a0cc(ctx,param_2,param_3);
     }
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Knockback,n_00a97c00(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a97c00(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fb90 + param_1) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a97bb8(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {
       n_00a97c00(ctx,param_2,param_3);
       n_00a97c00(ctx,param_2,param_3);
     }
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Stop,n_00a99308(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a99308(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fb94 + param_1) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a992c0(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {
       n_00a99308(ctx,param_2,param_3);
       n_00a99308(ctx,param_2,param_3);
     }
-    iVar3 = ctx.slowChance(param_2,param_3,n_00a99468(ctx,param_2,param_3));
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Slow,n_00a99468(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
     ctx.u32((int64_t)0x0038fb94 + param_1 + 4) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a99420(ctx,param_2,param_3);
@@ -3481,8 +3481,8 @@ void n_006e9c88(Context &ctx,int64_t param_1,uint32_t param_2,uint32_t param_3,u
       n_00a99468(ctx,param_2,param_3);
       n_00a99468(ctx,param_2,param_3);
     }
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Weaken,n_00a995c8(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a995c8(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fb9c + param_1) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a99580(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {
@@ -3497,8 +3497,8 @@ void n_006e9c88(Context &ctx,int64_t param_1,uint32_t param_2,uint32_t param_3,u
       n_00a98658(ctx,param_2,param_3);
       n_00a98658(ctx,param_2,param_3);
     }
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Warp,n_00a983e0(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a983e0(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fba4 + param_1) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a98398(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {
@@ -3513,8 +3513,8 @@ void n_006e9c88(Context &ctx,int64_t param_1,uint32_t param_2,uint32_t param_3,u
       n_00a9a804(ctx,param_2,param_3);
       n_00a9a804(ctx,param_2,param_3);
     }
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Curse,n_00a997b4(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a997b4(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fba8 + param_1 + 4) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a9976c(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {
@@ -3537,8 +3537,8 @@ void n_006e9c88(Context &ctx,int64_t param_1,uint32_t param_2,uint32_t param_3,u
       n_00a9a8d8(ctx,param_2,param_3);
       n_00a9a8d8(ctx,param_2,param_3);
     }
+    iVar3 = ctx.interferenceValue(param_2,param_3,InterferenceKind::Delay,n_00a9af0c(ctx,param_2,param_3));
     iVar2 = n_0044a8d8(ctx,100);
-    iVar3 = n_00a9af0c(ctx,param_2,param_3);
     ctx.u32((int64_t)0x0038fbb8 + param_1) = (uint32_t)(iVar2 < iVar3);
     uVar4 = n_00a9aec4(ctx,param_2,param_3);
     if ((uVar4 & 1) != 0) {

@@ -631,7 +631,7 @@ impl Session {
             .find(|s| s["index"] == snapshot["stage"]["index"])
             .context("面が見つかりません")?;
         let mut precision = kbcs_data::support::Precision::checked();
-        let jp_1610 = kbcs_data::support::jp_1610(&metadata);
+        let known_interference = kbcs_data::support::jp_interference(&metadata);
         if metadata.get("version").map(String::as_str) != settings["version"].as_str() {
             precision.note("ruleset", kbcs_bridge::ruleset_version().into());
         }
@@ -671,7 +671,7 @@ impl Session {
         }
 
         let rogue = rogue::resolve(
-            &database, jp_1610, integer(&map["nativeId"])?, crown,
+            &database, kbcs_data::support::jp_1610(&metadata), integer(&map["nativeId"])?, crown,
             snapshot.get("roguelikeDamageBuffs"), &mut precision,
         )?;
         if rogue.is_some() {
@@ -1075,8 +1075,13 @@ impl Session {
                 icons,
                 ..
             } = unit_profile(
-                member, &form, &talents, &equipment, !fixed_formation && rogue.is_none(),
-                jp_1610, &mut precision,
+                member,
+                &form,
+                &talents,
+                &equipment,
+                !fixed_formation && rogue.is_none(),
+                known_interference,
+                &mut precision,
             )?;
             let mut bases = [definition.cells[6], definition.cells[7]];
             if let Some(mode) = &rogue {
@@ -1166,16 +1171,19 @@ impl Session {
             environment.castle_slot = 1;
         }
         let enemies = kbcs_data::enemies::read(&database.connection, region)?;
-        let enemy_width = kbcs_data::support::enemy_extension_start(
-            jp_1610,
-            enemies.iter().map(|enemy| enemy.raw.as_slice()),
-        );
         for id in ids {
             ensure!(id >= 0, "敵ID範囲外");
             let enemy = enemies
                 .iter()
                 .find(|e| e.id == id as u32)
                 .context("敵原本なし")?;
+            let enemy_width =
+                kbcs_data::support::enemy_extension_start(&enemy.raw, known_interference);
+            if let Some(values) =
+                kbcs_data::support::enemy_interference(&enemy.raw, known_interference)
+            {
+                interference.push((profiles.len(), values));
+            }
             for (column, _) in kbcs_data::support::extension_cells(&enemy.raw, enemy_width) {
                 precision.note("enemyColumn", column as i64);
             }
@@ -1333,7 +1341,7 @@ impl Session {
                     .is_some_and(|a| a.iter().any(|v| v["path"] == animation))
             };
             // 005d4824の陣営別モデル。敵側は味方用の画像グループへ代替しない。
-            let reflection_model = matches!(offset, "0x29d8" | "0x2a10")
+            let reflection_model = matches!(offset, "0x29d8" | "0x2a10" | "0x34c8" | "0x3500")
                 .then(|| animation.replace(".maanim", ".mamodel"));
             let entry = entries
                 .iter()
@@ -1363,9 +1371,17 @@ impl Session {
             add_clock("0x2638", "ImageData/skill_guard_e.maanim")?;
             add_clock("0x2670", "ImageData/skill_guard_e_breaker.maanim")?;
         }
-        if !interference.is_empty() {
-            // JP16.1.0 009e0500。生成個体の時計を使うため旧46件の固定ABIに追加しない。
-            add_clock("0x34c8", "ImageData/skill_interference_up.maanim")?;
+        // JP16.1.0 009e0500: 0x34c8 + side*0x38。時計は個体に属し、固定ABIには加えない。
+        for (side, offset, animation) in [
+            (0, "0x34c8", "ImageData/skill_interference_up.maanim"),
+            (1, "0x3500", "ImageData/skill_interference_up_e.maanim"),
+        ] {
+            if interference
+                .iter()
+                .any(|(index, _)| profiles[*index].spawn.side == side)
+            {
+                add_clock(offset, animation)?;
+            }
         }
         ensure!(
             !start.require_exact || precision.issues.is_empty(),

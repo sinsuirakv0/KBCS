@@ -293,11 +293,9 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
     let mut options: Vec<Value> = Vec::new();
     let records = read(&database.connection, region)?;
     let book = crate::picture_book::load(database)?;
-    let width = crate::support::enemy_extension_start(
-        crate::support::jp_1610(&metadata),
-        records.iter().map(|enemy| enemy.raw.as_slice()),
-    );
+    let known_interference = crate::support::jp_interference(&metadata);
     for enemy in records {
+        let width = crate::support::enemy_extension_start(&enemy.raw, known_interference);
         let get = |column| enemy.raw.get(column).copied().flatten().unwrap_or(0);
         let mut attributes: Vec<_> = definitions
             .attributes
@@ -318,6 +316,12 @@ pub fn catalog(database: &Database, region: &str) -> Result<Value> {
         let self_destruct = get(52) == 2;
         if self_destruct {
             abilities.push(json!({"key":"self-destruct","label":"自爆"}));
+        }
+        if let Some(values) = crate::support::enemy_interference(&enemy.raw, known_interference) {
+            abilities.push(crate::support::interference_ability(
+                values,
+                [23, 24].map(|i| i32::try_from(get(i)).unwrap_or_default()),
+            ));
         }
         abilities.extend(crate::support::extension_abilities(&enemy.raw, width));
         for ability in &abilities {

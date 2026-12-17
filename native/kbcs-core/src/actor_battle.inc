@@ -554,11 +554,12 @@ struct KbcsBattle {
   std::copy_n(environment.spawned,2,battle.config.environment.spawned);
   if(slot>0){
    battle.profileIndex(request->side,slot)=index;
-   if(!request->side&&!battle.pool.boost_profiles.empty()){
-    auto &slots=battle.pool.boost_slots;
-    if(slots.size()<=size_t(slot))slots.resize(size_t(slot)+1);
-    // 枠再利用時は強化なしの別キャラも含め、個体ごとに時計を初期化する。
-    slots[slot]=battle.pool.boost_profiles[index];
+   if(!battle.pool.boost_profiles.empty()){
+    auto &slots=battle.pool.boost_slots[request->side];
+    const auto &boost=battle.pool.boost_profiles[index];
+    if(boost.threshold&&slots.size()<=size_t(slot))slots.resize(size_t(slot)+1);
+    // 陣営別に、既に使われた枠には強化なしの別キャラも上書きする。
+    if(size_t(slot)<slots.size())slots[slot]=boost;
    }
    if(slot<51)battle.config.clock.forms[request->side][slot]=request->form;else battle.pool.extra[slot-51].forms[request->side]=request->form;
    if(!request->side){if(slot<51)battle.config.clock.kill_orb[slot]=p.definition.orb_present[18];else battle.pool.extra[slot-51].kill_orb=p.definition.orb_present[18];}
@@ -999,13 +1000,19 @@ extern "C" uint32_t kbcs_core_battle_create(const KbcsBattleConfig *config,const
 extern "C" void kbcs_core_battle_destroy(KbcsBattle *battle){delete battle;}
 extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t profile,const int32_t values[4]){
  if(!battle||battle->failed||battle->current_frame||!values||profile<0||size_t(profile)>=battle->definitions.size())return 1;
- const auto &p=battle->definitions[profile];
- if(p.spawn.side||values[0]!=50||values[1]!=3||(values[2]!=25&&values[2]!=50)||values[3]!=0||
-    p.definition.cells[27]!=values[2]||p.definition.cells[28]!=50)return 1;
+ const auto target=InterferenceKind(values[1]);
+ switch(target){
+  case InterferenceKind::All:case InterferenceKind::Weaken:case InterferenceKind::Stop:
+  case InterferenceKind::Slow:case InterferenceKind::Warp:case InterferenceKind::Curse:break;
+  case InterferenceKind::Knockback:case InterferenceKind::Delay:if(values[3])return 1;break;
+  default:return 1;
+ }
+ if(values[0]<1||values[0]>100||values[2]<0||values[2]>100||values[3]<0||values[3]>32767)return 1;
  try{
   auto &profiles=battle->pool.boost_profiles;
   if(profiles.empty())profiles.resize(battle->definitions.size());
-  profiles[profile]={values[0],values[2],0};
+  profiles[profile]={values[0],values[2],values[3],0,target};
+  battle->replay_assets_cached=false;
   return 0;
  }catch(...){return 3;}
 }
@@ -1366,7 +1373,7 @@ extern "C" uint32_t kbcs_core_battle_visuals(KbcsBattle *battle,const KbcsBattle
    // JP16.1.0 0070b24c/0070bef8: 全員5枠。味方は右、敵は左。非表示の枠も詰めない。
    const auto *boost=battle->pool.boost(side,slot);
    if(w[1]!=14&&w[1]!=15&&w[1]!=18&&w[1]!=19&&w[1]!=20)for(int i=0;i<5;++i){const int px=x+i*(side?-60:60);switch(n_00a9cafc(context,side,slot,i)){
-    case 6:if(boost)draw(0x34c8,boost->clock,px,y);break;
+    case 6:if(boost)draw(0x34c8+0x38*side,boost->clock,px,y);break;
     case 1:if(int(n_00a9bfcc(context,side,slot))>0&&w[66]>0)draw(side?0x1d08:0x16e8,w[66]-n_00a9bfcc(context,side,slot),px,y);else if(int(n_00a9c1c4(context,side,slot))>0&&w[67]>0)draw(side?0x1c28:0x1608,w[67]-n_00a9c1c4(context,side,slot),px,y);break;
     case 2:if(int(n_00a9c3bc(context,side,slot))>0&&int(n_00a9c49c(context,side,slot))>0)draw(side?0x1ec8:0x18a8,n_00a9c49c(context,side,slot)-n_00a9c3bc(context,side,slot),px,y);else if(n_00a999e4(context,side,slot)>0)draw(side?0x1b48:0x1528,w[80],px,y);break;
     case 3:if(w[77]>0)draw(side?0x1de8:0x17c8,w[78],px,y);break;

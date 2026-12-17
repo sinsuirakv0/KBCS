@@ -2,6 +2,7 @@ use super::*;
 use serde_json::Value;
 mod combat_extras;
 mod ex_prompt;
+mod interference;
 mod replay_checkpoints;
 mod rogue_damage;
 mod surge_reflection;
@@ -156,9 +157,11 @@ fn interference_battle(seed: u32, chance: i32, boosted: bool) -> Battle {
     let mut battle = Battle::new(&c, &profiles, &rows).unwrap();
     if boosted {
         let values = [50, 3, chance, 0];
-        assert_eq!(battle.interference(1, values), Err(1));
         assert_eq!(battle.interference(3, values), Err(1));
-        for invalid in [[0, 3, chance, 0], [50, 2, chance, 0], [50, 3, chance, 1]] {
+        for invalid in [
+            [0, 3, chance, 0], [50, 4, chance, 0], [50, 83, chance, 1],
+            [101, 3, chance, 0], [50, 3, 101, 0], [50, 3, chance, -1], [50, 3, chance, 32768],
+        ] {
             assert_eq!(battle.interference(0, invalid), Err(1));
         }
         battle.interference(0, values).unwrap();

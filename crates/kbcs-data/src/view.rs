@@ -70,7 +70,7 @@ fn ability(property: &Property) -> Value {
     value
 }
 
-fn form_value(form: &Form, search: bool, jp_1610: bool) -> Value {
+fn form_value(form: &Form, search: bool, known_interference: bool) -> Value {
     let pre = form
         .attacks
         .iter()
@@ -82,15 +82,24 @@ fn form_value(form: &Form, search: bool, jp_1610: bool) -> Value {
         .filter(|property| property.key.starts_with("target-") && property.key != "target-only")
         .map(|p| p.key.trim_start_matches("target-"))
         .collect();
-    let width = crate::support::unit_extension_start(&form.raw, jp_1610);
+    let width = crate::support::unit_extension_start(&form.raw, known_interference);
     let abilities: Vec<_> = form
         .properties
         .iter()
         .filter(|p| !p.key.starts_with("target-") || p.key == "target-only")
         .map(ability)
-        .chain(crate::support::unit_interference(&form.raw, jp_1610).map(|values| {
-            crate::support::interference_ability(values, form.raw[27].unwrap_or_default() as i32)
-        }))
+        .chain(
+            crate::support::unit_interference(&form.raw, known_interference).map(|values| {
+                crate::support::interference_ability(
+                    values,
+                    [27, 28].map(|i| {
+                        form.raw[i]
+                            .and_then(|v| i32::try_from(v).ok())
+                            .unwrap_or_default()
+                    }),
+                )
+            }),
+        )
         .chain(crate::support::extension_abilities(&form.raw, width))
         .collect();
     let raw = |index| form.raw.get(index).copied().flatten();
@@ -149,7 +158,7 @@ pub fn search_index(database: &Database, region: &str) -> Result<Value> {
 
 fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value> {
     let metadata = database.metadata()?;
-    let jp_1610 = crate::support::jp_1610(&metadata);
+    let known_interference = crate::support::jp_interference(&metadata);
     let equipment = if search {
         BTreeMap::new()
     } else {
@@ -181,7 +190,7 @@ fn catalog_view(database: &Database, region: &str, search: bool) -> Result<Value
             if (form.icon_path.is_none() && !form.is_spirit) || form.animation_length.is_none() {
                 continue;
             }
-            let value = form_value(&form, search, jp_1610);
+            let value = form_value(&form, search, known_interference);
             for ability in value["abilities"].as_array().into_iter().flatten() {
                 abilities.insert(
                     ability["key"].as_str().unwrap_or_default().to_owned(),

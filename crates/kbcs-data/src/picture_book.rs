@@ -80,7 +80,7 @@ pub(crate) fn load(database: &Database) -> anyhow::Result<PictureBook> {
         &text("res/nyankoPictureBook2_ja.csv"),
         &text("res/EnemyPictureBook2_ja.csv"),
         atlas.as_ref(),
-        crate::support::jp_1610(&meta),
+        crate::support::jp_interference(&meta),
     );
     Ok(PictureBook {
         entries,

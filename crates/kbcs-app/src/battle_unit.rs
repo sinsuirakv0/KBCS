@@ -28,10 +28,10 @@ pub(super) fn unit_profile(
     talents: &[Talent],
     equipment: &equipment::Catalog,
     use_equipment: bool,
-    jp_1610: bool,
+    known_interference: bool,
     precision: &mut Precision,
 ) -> Result<UnitProfile> {
-    let width = kbcs_data::support::unit_extension_start(&form.raw, jp_1610);
+    let width = kbcs_data::support::unit_extension_start(&form.raw, known_interference);
     for (column, _) in kbcs_data::support::extension_cells(&form.raw, width) {
         precision.note("unitColumn", column as i64);
     }
@@ -116,7 +116,7 @@ pub(super) fn unit_profile(
         &mut definition,
     ))?;
     Ok(UnitProfile {
-        interference: kbcs_data::support::unit_interference(&form.raw, jp_1610),
+        interference: kbcs_data::support::unit_interference(&form.raw, known_interference),
         definition,
         orbs,
         orb_count,
@@ -639,7 +639,7 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
             &talents,
             &equipment,
             true,
-            kbcs_data::support::jp_1610(&metadata),
+            kbcs_data::support::jp_interference(&metadata),
             &mut level_precision,
         )?;
         if input.assume_orb_effects && form.index >= 2 {
@@ -736,8 +736,10 @@ pub(crate) fn detail(database: &Database, region: &str, input: DetailInput) -> R
                     equipment.selection(&equipment.eligibility(&member, &form, &talents)?);
                 let mut abilities = detail_abilities(&stats.abilities);
                 if let Some(values) = interference {
-                    abilities["interference-up"] =
-                        kbcs_data::support::interference_ability(values, stats.abilities[2][0]);
+                    abilities["interference-up"] = kbcs_data::support::interference_ability(
+                        values,
+                        [stats.abilities[2][0], stats.abilities[2][1]],
+                    );
                 }
                 let targets: Vec<_> = equipment::TARGETS
                     .iter()

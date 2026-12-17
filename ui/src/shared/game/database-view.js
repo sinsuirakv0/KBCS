@@ -46,8 +46,18 @@ export function abilityIconHtml(database,ability,seconds,size=18) {
   return propertyIconHtml(database,key,abilityText(ability,seconds),size);
 }
 
-export function interferenceText({threshold, before, after, baseFrames}) {
-  return `命中時のHP${threshold}%以下で鈍足の発動率 ${before}%→${after}%／鈍足時間は基本${baseFrames}Fのまま`;
+export function interferenceText({threshold,target,targetLabel,before,after,baseFrames,afterFrames,chanceBonus,durationBonus}) {
+  const condition=`命中時のHP${threshold}%以下`;
+  if ((!target||target==='slow')&&[before,after,baseFrames].every(Number.isFinite)) {
+    const frames=afterFrames??baseFrames;
+    return condition+`で鈍足の発動率 ${before}%→${after}%／鈍足時間は基本${baseFrames}F`+
+      (frames===baseFrames?'のまま':`→${frames}F`);
+  }
+  const rates=[];
+  if(chanceBonus>0)rates.push(`発動率 +${chanceBonus}ポイント`);
+  if(durationBonus>0)rates.push(`基本時間 +${durationBonus}F`);
+  const name=targetLabel||'対象の妨害';
+  return rates.length?condition+`で${name}：${rates.join('／')}（元の値が0なら加算なし）`:condition+`で${name}を判定（加算なし）`;
 }
 
 export function abilityText(ability, seconds) {
