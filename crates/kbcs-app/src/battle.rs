@@ -11,7 +11,7 @@ use kbcs_data::inventory::CONTINUE_CAT_FOOD_COST as CONTINUE_COST;
 #[cfg(target_os = "emscripten")]
 const CONTINUE_COST: i64 = 30;
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
-use crate::scene::DrawMetrics;
+use crate::scene::{DrawMetrics, SharedWeather};
 #[path = "battle_inspector.rs"]
 pub(super) mod inspector;
 #[path = "battle_runtime.rs"]
@@ -1711,7 +1711,15 @@ impl Session {
             None
         };
         let mut frame = self.scene.draw_with_castle_state(
-            input, [actors[0][0].words[1], actors[1][0].words[1]], &mut metrics, shared_weather, &dust[..dust_count], &snow[..snow_count], &rain[..rain_count],
+            input,
+            [actors[0][0].words[1], actors[1][0].words[1]],
+            &mut metrics,
+            SharedWeather {
+                classic: shared_weather,
+                dust: &dust[..dust_count],
+                snow: &snow[..snow_count],
+                rain: &rain[..rain_count],
+            },
         )
             .context("戦闘背景の描画")?;
         let projection = BattleProjection::new(&frame.layout);

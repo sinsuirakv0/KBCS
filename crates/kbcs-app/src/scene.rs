@@ -131,6 +131,14 @@ pub struct Frame<'a> {
     pub(crate) replay_scene_digest: Option<u64>,
 }
 
+#[derive(Default)]
+pub(crate) struct SharedWeather<'a> {
+    pub(crate) classic: Option<&'a [[i32; 3]]>,
+    pub(crate) dust: &'a [kbcs_bridge::battle::Dust],
+    pub(crate) snow: &'a [[i32; 5]],
+    pub(crate) rain: &'a [[i32; 7]],
+}
+
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DrawMetrics {
@@ -530,7 +538,12 @@ impl Scene {
         if input.show_effects {
             self.prepare_effects(database, input)?;
         }
-        self.draw_with_castle_state(input, [0; 2], &mut DrawMetrics::default(), None, &[], &[], &[])
+        self.draw_with_castle_state(
+            input,
+            [0; 2],
+            &mut DrawMetrics::default(),
+            SharedWeather::default(),
+        )
     }
 
     pub(crate) fn draw_with_castle_state(
@@ -538,11 +551,14 @@ impl Scene {
         input: &Input,
         castle_states: [i32; 2],
         metrics: &mut DrawMetrics,
-        shared_weather: Option<&[[i32; 3]]>,
-        shared_dust: &[kbcs_bridge::battle::Dust],
-        shared_snow: &[[i32; 5]],
-        shared_rain: &[[i32; 7]],
+        shared: SharedWeather<'_>,
     ) -> Result<Frame<'_>> {
+        let SharedWeather {
+            classic: shared_weather,
+            dust: shared_dust,
+            snow: shared_snow,
+            rain: shared_rain,
+        } = shared;
         let started = std::time::Instant::now();
         ensure!(
             (0..=1000000).contains(&input.frame),
