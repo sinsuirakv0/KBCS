@@ -125,6 +125,7 @@ struct KbcsBattle {
  int continue_pressed=0,continue_choice=0,continue_frame=-1,continues=0;
  KbcsBattleMusic music{-1,0,0,0,0,0};
  KbcsBattleEndCamera end_camera{};KbcsExTransitionOutput ex{};
+ KbcsBattleExPrompt ex_prompt{};int ex_release=0;
  KbcsBattleConfig config;
  std::vector<KbcsBattleProfile> definitions;
  std::vector<KbcsStageRow> rows;
@@ -405,7 +406,46 @@ struct KbcsBattle {
   }
   return view;
  }
+ // JP16.1.0 008bbea0 / 008bce38。exstage_text1～3の3行、論理高さ640。
+ bool exVisible() const {return ex_prompt.resolved_seed&&ex_prompt.phase<3;}
+ void layoutExPrompt(){
+  const int center=(config.screen.viewport_width?config.screen.viewport_width:960)/2;
+  for(int i=0;i<2;++i){
+   auto &b=ex_prompt.buttons[i];b[0]=center+(i?50:-218);b[1]=378;b[2]=168;b[3]=72;
+  }
+ }
+ // JP16.1.0 008bd3ac→006208b4。決定更新で待ちを1にし、5で閉じる。
+ void advanceExPrompt(){
+  auto &p=ex_prompt;
+  if(!p.phase){if(p.scale_frame<4)++p.scale_frame;else p.phase=1;return;}
+  if(p.phase==1){
+   p.flash=(p.flash+1)%4;
+   if(!ex_release)return;
+   p.choice=ex_release;ex_release=p.pressed=0;p.phase=2;p.wait=1;
+   sound(current_frame,11);
+   if(p.choice==1)return_frame=0;
+  }else if(++p.wait>=5){p.phase=3;p.wait=0;}
+ }
+ void exInput(const KbcsBattleScreenInput &input){
+  auto &p=ex_prompt;
+  if(p.phase!=1||ex_release||!input.phase)return;
+  int target=0;
+  for(int i=0;i<2;++i){
+   const auto &b=p.buttons[i];
+   if(input.x>=b[0]&&input.x<b[0]+b[2]&&input.y>=b[1]&&input.y<b[1]+b[3])target=i+1;
+  }
+  if(input.phase==1||input.phase==4){
+   if(target&&p.pressed!=target)sound(current_frame,10);
+   p.pressed=target;
+  }else if(input.phase==2){p.pressed=0;ex_release=target;}
+  else if(input.phase==3)p.pressed=0;
+ }
  void advanceEnding(){
+  if(exVisible()){
+   const bool already_leaving=return_frame>=0;
+   advanceExPrompt();
+   if(!already_leaving)return;
+  }
   // 結果のrelease待ちを終えたら、006994e8の前半で覆い切ってから画面を戻す。
   if(return_frame>=0){return_frame=std::min(11,return_frame+1);if(return_frame==11)ending.action=302;return;}
   if(result.mode==2&&ending.phase==3){
@@ -431,7 +471,10 @@ struct KbcsBattle {
   if(ending.phase==3&&ending.frame+1>=30&&ending.popup.index<ending.popup.count){ending.phase=8;ending.frame=0;sound(current_frame,29);return;}
   // 005bc00cが終了カメラの完了を返すまで、phase0を進めない。
   if(!ending.phase&&ending.frame>=19&&end_camera.moving){++ending.frame;return;}
-   const int previous=ending.phase;check(kbcs_core_battle_ending_step(result.mode,config.rules.score_type==3,&ending));if(result.mode==2&&previous==4&&ending.frame==1)sound(current_frame,42);if(ending_clicked){ending.guard=1;ending_clicked=false;}if(ending.action==302){return_frame=0;ending.action=0;}if(previous==6&&ending.phase==7&&result.mode==1)check(kbcs_core_stage_ex(&reward_rules.ex,reward_rules.ex_choices,reward_rules.ex_count,&seed,&ex));
+   const int previous=ending.phase;check(kbcs_core_battle_ending_step(result.mode,config.rules.score_type==3,&ending));if(result.mode==2&&previous==4&&ending.frame==1)sound(current_frame,42);if(ending_clicked){ending.guard=1;ending_clicked=false;}if(ending.action==302){return_frame=0;ending.action=0;}if(previous==6&&ending.phase==7&&result.mode==1){
+    check(kbcs_core_stage_ex(&reward_rules.ex,reward_rules.ex_choices,reward_rules.ex_count,&seed,&ex));
+    if(ex.source>0){ex_prompt.resolved_seed=seed;layoutExPrompt();}
+   }
    if(result.mode==2&&previous!=4&&ending.phase==4){
     if(continue_allowed)ending.phase=3;
     else if(continue_forbidden)ending.phase=5;
@@ -445,6 +488,7 @@ struct KbcsBattle {
   return {width-81,10,71,71};
  }
  void endingInput(const KbcsBattleScreenInput &input){
+  if(exVisible()){exInput(input);return;}
   if(result.mode==2&&ending.phase==3){
    if(continue_pending||continue_frame>=0||ending.guard)return;
    const auto view=continueView();int target=0;
@@ -1073,6 +1117,10 @@ extern "C" uint32_t kbcs_core_battle_music(const KbcsBattle *battle,KbcsBattleMu
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);if(!battle||!out)return 1;*out=battle->music;return 0;}
 extern "C" uint32_t kbcs_core_battle_ex(const KbcsBattle *battle,KbcsExTransitionOutput *out){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);if(!battle||!out)return 1;*out=battle->ex;return 0;}
+extern "C" uint32_t kbcs_core_battle_ex_prompt(const KbcsBattle *battle,KbcsBattleExPrompt *out){
+ if(!battle||!out)return 1;
+ *out=battle->ex_prompt;return 0;
+}
 extern "C" uint32_t kbcs_core_battle_end_camera(const KbcsBattle *battle,KbcsBattleEndCamera *out){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);if(!battle||!out)return 1;*out=battle->end_camera;return 0;}
 extern "C" uint32_t kbcs_core_battle_defeat_boss_hp(const KbcsBattle *battle,int32_t *percent){
@@ -1163,7 +1211,9 @@ extern "C" uint32_t kbcs_core_battle_prices(const KbcsBattle *battle,int32_t out
 
 extern "C" uint32_t kbcs_core_battle_viewport(KbcsBattle *battle,int32_t width){
  ActorPoolScope pool_scope(battle?&battle->pool:nullptr);
- if(!battle||battle->failed||width<960||width>3840)return 1;battle->config.screen.viewport_width=width;return 0;
+ if(!battle||battle->failed||width<960||width>3840)return 1;battle->config.screen.viewport_width=width;
+ if(battle->exVisible())battle->layoutExPrompt();
+ return 0;
 }
 
 extern "C" uint32_t kbcs_core_battle_error(const KbcsBattle *battle,int32_t out[4]){

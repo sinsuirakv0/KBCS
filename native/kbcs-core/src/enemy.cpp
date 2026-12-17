@@ -2,7 +2,9 @@
 #include "arm_arithmetic.h"
 
 extern "C" uint32_t kbcs_core_enemy_stat(const KbcsEnemyStatInput *input, KbcsEnemyStatOutput *output) {
-  if (!input || !output || input->base < 0 || input->row_percent < 0 || input->row_percent > 1000000 ||
+  // JP 16.1.0: 特殊城も符号付きの出現倍率を64bit積に使う。100万％では切らず、
+  // 各段の結果がint32_tに収まるかで検査する。最大の非負int32_t同士の積もint64_tに収まる。
+  if (!input || !output || input->base < 0 || input->row_percent < 0 ||
       input->crown_percent < 0 || input->crown_percent > 1000000 || input->crystal_max < 0 ||
       input->crystal_max > 10000 || input->crystal_treasure < 0 || input->crystal_treasure > input->crystal_max ||
       input->castle_attack < 0 || input->castle_attack > 1) return 1;

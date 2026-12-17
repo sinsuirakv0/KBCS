@@ -364,6 +364,7 @@ fn phone_route(method: &str, path: &str) -> bool {
                 | "/api/stage-scene"
                 | "/api/deployment"
                 | "/api/battle-support"
+                | "/api/battle-fixed-formation"
                 | "/api/battle-info"
                 | "/api/battle-popup"
                 | "/api/formations"
@@ -378,6 +379,16 @@ fn phone_route(method: &str, path: &str) -> bool {
         "DELETE" => path == "/api/battle-session",
         _ => false,
     }
+}
+
+#[test]
+fn phone_fixed_formation_allows_only_preview_post() {
+    let path = "/api/battle-fixed-formation";
+    assert!(phone_route("POST", path));
+    for method in ["GET", "PUT", "DELETE", "PATCH"] {
+        assert!(!phone_route(method, path));
+    }
+    assert!(!phone_route("POST", "/api/battle-fixed-formation/save"));
 }
 
 #[test]

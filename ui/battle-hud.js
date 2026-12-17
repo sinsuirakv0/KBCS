@@ -62,12 +62,14 @@ export function createBattleHudTiles(context,resources,makeCanvas=()=>document.c
   }
   context.drawImage(surface,x,y);
  }
- function nineSlice(name,index,centerIndex,x,y,width,height){
-  tile(name+':'+index+':'+centerIndex+':'+width+':'+height,width,height,ctx=>{
+ function nineSlice(name,index,centerIndex,x,y,width,height,borderScale=1){
+  tile(name+':'+index+':'+centerIndex+':'+width+':'+height+':'+borderScale,width,height,ctx=>{
    const atlas=resources.atlas.atlases[name],border=atlas.rects[index],center=atlas.rects[centerIndex],image=resources.images.get(atlas.image);
    const left=center[0]-border[0],top=center[1]-border[1],right=border[2]-left-center[2],bottom=border[3]-top-center[3];
    const sx=[border[0],center[0],center[0]+center[2]],sy=[border[1],center[1],center[1]+center[3]],sw=[left,center[2],right],sh=[top,center[3],bottom];
-   const dx=[0,left,width-right],dy=[0,top,height-bottom],dw=[left,width-left-right,right],dh=[top,height-top-bottom,bottom];
+   // EX選択枠だけは008be0ecの1.5倍。切出しサイズは変えず、描画先の縁だけ拡げる。
+   const [l,t,r,b]=[left,top,right,bottom].map(value=>Math.trunc(value*borderScale));
+   const dx=[0,l,width-r],dy=[0,t,height-b],dw=[l,width-l-r,r],dh=[t,height-t-b,b];
    for(let row=0;row<3;++row)for(let col=0;col<3;++col)ctx.drawImage(image,sx[col],sy[row],sw[col],sh[row],dx[col],dy[row],dw[col],dh[row]);
   },x,y);
  }

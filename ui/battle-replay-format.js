@@ -130,7 +130,8 @@ function validateStart(boot, identity) {
  const label='開始状態';
  object(boot,['snapshot','config','state','scene','view'],[],label);
  const s=boot.snapshot;
- object(s,['version','buildId','map','stage','crown','formation','items','speed','fixedMoney','cheats','seed'],['battleOrders','battleOrdersVersion'],label);
+ object(s,['version','buildId','map','stage','crown','formation','items','speed','fixedMoney','cheats','seed'],['battleOrders','battleOrdersVersion','formationMode'],label);
+ if(Object.hasOwn(s,'formationMode'))choice(s.formationMode,['fixed'],label+'・編成モード');
  if(s.version!==identity.dataVersion||s.buildId!==identity.buildId)issue(label,'データ識別が不一致です');
  object(s.map,['key'],[],label+'・マップ');
  string(s.map.key,21,label+'・マップ',/^[A-Z][A-Z0-9_-]{1,20}$/);
@@ -247,7 +248,7 @@ function stripScene(scene){
 }
 export function replayBoot(start,view){
  const snapshot=start.snapshot, s={};
- for(const key of ['version','buildId','crown','formation','items','speed','fixedMoney','cheats','seed','battleOrders','battleOrdersVersion'])
+ for(const key of ['version','buildId','crown','formation','items','speed','fixedMoney','cheats','seed','battleOrders','battleOrdersVersion','formationMode'])
   if(Object.hasOwn(snapshot,key))s[key]=snapshot[key];
  s.fixedMoney??=null;
  s.items=Object.fromEntries(['speedup','radar','rich','computer','okame','sniper'].map(key=>[key,!!s.items[key]]));

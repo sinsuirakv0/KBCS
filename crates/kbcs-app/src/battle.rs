@@ -21,6 +21,9 @@ pub mod runtime;
 #[path = "battle_roguelike.rs"]
 mod rogue;
 #[cfg(not(target_os = "emscripten"))]
+#[path = "battle_fixed.rs"]
+pub(crate) mod fixed;
+#[cfg(not(target_os = "emscripten"))]
 #[path = "battle_unit.rs"]
 mod unit;
 #[cfg(not(target_os = "emscripten"))]
@@ -197,6 +200,8 @@ pub struct BattleData {
     boss_hp: Option<String>,
     continue_notice: Option<String>,
     continue_text: Option<(Vec<String>, String)>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    ex_messages: Vec<(i32, i32, String)>,
     cannon_clips: BTreeMap<i32, Clip>,
     cannon_cuts: Vec<render::Cut>,
     cannon_texture: i32,
@@ -606,10 +611,6 @@ impl Session {
         );
         let mut document: Document = serde_json::from_value(snapshot["formation"].clone())?;
         let equipment = equipment::Catalog::read(&database)?;
-        document.validate_with_equipment(region, &equipment)?;
-        for member in document.slots.iter_mut().flatten() {
-            member.form = member.effective_form(&database, region)?.index as u8;
-        }
         let map_key = snapshot["map"]["key"].as_str().context("マップIDなし")?;
         let data = if let Some(path) = snapshot["stage"]["patternSource"].as_str() {
             kbcs_data::stages::variant_catalog(
@@ -652,6 +653,23 @@ impl Session {
         let kind = integer(&map["nativeMode"])?;
         let crown = integer(&snapshot["crown"])?;
         ensure!(crown > 0 && map["stars"].get((crown - 1) as usize).is_some(), "冠が範囲外です");
+        let fixed_sortie = match snapshot.get("formationMode") {
+            None => false,
+            Some(value) if value == "fixed" => true,
+            _ => anyhow::bail!("出撃編成のモードが不正です"),
+        };
+        if fixed_sortie {
+            let supplied = serde_json::to_value(&document)?;
+            document = fixed::resolve(&database, stage, crown, document, &settings)?;
+            ensure!(serde_json::to_value(&document)? == supplied, "固定編成を出撃準備から読み直してください");
+        }
+        document.validate_with_equipment(region, &equipment)?;
+        for member in document.slots.iter_mut().flatten() {
+            if !fixed_sortie {
+                member.form = member.effective_form(&database, region)?.index as u8;
+            }
+        }
+
         let rogue = rogue::resolve(
             &database, jp_1610, integer(&map["nativeId"])?, crown,
             snapshot.get("roguelikeDamageBuffs"), &mut precision,
@@ -735,6 +753,21 @@ impl Session {
         }
         let mut screen = start.config;
         let mut state = start.state;
+        if fixed_sortie {
+            screen.worker_level = facility("worker")?;
+            screen.wallet_level = facility("wallet")?;
+            screen.attack_level = facility("cannonAttack")?;
+            screen.charge_level = facility("cannonCharge")?;
+            screen.income_treasure = environment.treasures[3];
+            screen.wallet_treasure = environment.treasures[4];
+            screen.charge_treasure = environment.treasures[1];
+            screen.speed_treasure = environment.treasures[17];
+            screen.income_combo = global[8];
+            screen.wallet_combo = global[9];
+            screen.charge_combo = global[7];
+            screen.charge_start_combo = global[3];
+            screen.present = std::array::from_fn(|i| i32::from(document.slots[i].is_some()));
+        }
         set_sortie_items(native_kind, global[4], snapshot, &mut screen, &mut state);
         let mut scene = crate::scene::Scene::new(&database, &start.scene)?;
         let mut sniper_cuts = [Vec::new(), Vec::new()];
@@ -980,7 +1013,7 @@ impl Session {
         }
         // 008cfcf0はマップ・冠・面が固定編成の行と一致する場合に集計値を抑止する。
         let fixed_formation = stage["formation"]["selected"].as_i64() == Some(i64::from(crown) - 1);
-        if fixed_formation {
+        if fixed_formation && !fixed_sortie {
             // 00907a78 / 005b22a8: 固定編成では施設などの値も別。自由編成を強制変更しない。
             precision.note("fixedFormation", i64::from(integer(&map["nativeId"])?));
         }
@@ -1186,6 +1219,7 @@ impl Session {
             models.push(model);
         }
         apply_speed_rule(&mut profiles, rule(10), &mut precision)?;
+        let castle_treasure_bonus = environment.treasures[0];
         let config = battle::Config {
             environment,
             screen,
@@ -1195,7 +1229,16 @@ impl Session {
             areas,
             waves,
             castle_hp: [
-                integer(&snapshot["castle"]["maximum"])?,
+                if fixed_sortie {
+                    native(kbcs_bridge::battle_support::castle(&kbcs_bridge::battle_support::CastleInput {
+                        facility_level: facility("castle")? + 1,
+                        development_level: i32::from(document.cannon.development_level),
+                        treasure_bonus: castle_treasure_bonus,
+                        combo_percent: global[10],
+                    }))?.maximum
+                } else {
+                    integer(&snapshot["castle"]["maximum"])?
+                },
                 integer(&stage["castleHealth"])?,
             ],
             enemy_max: integer(&stage["maxEnemies"])?.clamp(1, 50),
@@ -1504,6 +1547,7 @@ impl Session {
             combos: active_combos.into_iter().map(serde_json::to_value).collect::<Result<_, _>>()?,
             defeat_hints,
             boss_hp: receipt.text("boss_hp").ok().map(str::to_owned),
+            ex_messages: receipt.ex_messages(&database, region, &reward_rules)?,
             continue_notice,
             continue_text,
             cannon_clips,
@@ -2057,9 +2101,27 @@ impl Session {
         } else {
             Value::Null
         };
+        let ex = native(self.core.ex())?;
+        let ex_prompt = if ex.source > 0 {
+            let message = self
+                .data
+                .ex_messages
+                .iter()
+                .find(|(map, stage, _)| (*map, *stage) == (ex.map_index, ex.stage))
+                .map_or(
+                    "EXステージ<br>この編成で出撃しますか？<br>スピードアップのみ持ち越します",
+                    |(_, _, value)| value.as_str(),
+                );
+            // 申込み待ち中も共有乱数は動く。通常・スマホ両方へ、覆い切った時点の値だけを渡す。
+            let handoff = (ending.action == 302).then_some(seed);
+            json!({"layout": native(self.core.ex_prompt())?, "message": message, "handoffSeed": handoff})
+        } else {
+            Value::Null
+        };
         let mut view = json!({
             "defeatHint": {"layout":hint,"lines":hint_lines},
-            "ex": native(self.core.ex())?,
+            "ex": ex,
+            "exPrompt": ex_prompt,
             "endingHudSlide": camera_limits.slide,
             "endCameraActive": camera_limits.automatic,
             "cameraMaximum": camera_limits.maximum,

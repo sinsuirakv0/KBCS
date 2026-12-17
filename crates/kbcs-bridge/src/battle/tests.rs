@@ -1,6 +1,7 @@
 use super::*;
 use serde_json::Value;
 mod combat_extras;
+mod ex_prompt;
 mod replay_checkpoints;
 mod rogue_damage;
 mod surge_reflection;
@@ -2124,4 +2125,29 @@ fn status_icons_survive_in_fifth_slot_without_interference_boost() {
         let expected = (action == 0).then_some((1506, 12));
         assert_eq!(actual, expected.into_iter().collect::<Vec<_>>(), "{action}");
     }
+}
+
+#[test]
+fn jp161_certification_dummy_castle_does_not_abort_battle_start() {
+    // G008・第1面の城ID/HP倍率。盾のない特殊城。モーションは既存テストの代用品。
+    let mut cfg = config();
+    cfg.environment.castle_slot = 1;
+    cfg.environment.special_castle = 712; // データID 710 + 2
+    cfg.castle_hp[1] = 700_000;
+    let mut raw = [0; 113];
+    raw[0] = 10;
+    raw[1] = 1;
+    raw[3] = 1;
+    let prof = profile(&raw, 1, 712);
+    let row = stage::Row([712, 1, 1, 1, 1, 100, 0, 0, 0, 7_000_000, 0, 0, 0, 0]);
+    let battle = Battle::new(&cfg, &[prof], &[row]).unwrap();
+    let (actors, _) = battle.actors().unwrap();
+    assert_eq!(actors[1][0].words[8], 700_000);
+    let special = &actors[1][1].words;
+    assert_eq!([special[0], special[7], special[8]], [712, 700_000, 700_000]);
+    assert_eq!([special[190], special[191]], [0, 0]);
+
+    // 同じ行で盾がある合成個体は既存の盾API上限を回避しない。
+    raw[87] = 1;
+    assert!(matches!(Battle::new(&cfg, &[profile(&raw, 1, 712)], &[row]), Err(2)));
 }

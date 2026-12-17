@@ -107,7 +107,7 @@ export function rewardItemHtml(database,units,reward){
 }
 const orbHtml=(database,item)=>'<span class="unit-orb-image" role="img" aria-label="'+escapeHtml(item.name)+'" style="width:32px;height:32px">'+item.layers.map(layer=>{const [x,y,width,height]=layer.rect,scale=32/width;return '<span class="unit-property-image" style="width:32px;height:'+height*scale+'px"><img src="'+escapeHtml(database.imageBase+layer.path)+'" alt="" loading="lazy" style="width:'+layer.width*scale+'px;height:'+layer.height*scale+'px;left:'+(-x*scale)+'px;top:'+(-y*scale)+'px"></span>';}).join('')+'</span>';
 
-export const formationChoice=formation=>formation?.choices.find(choice=>choice.index===formation.selected)??formation?.choices[0];
+export const formationChoice=formation=>formation?.choices[0];
 export const cannonName=choice=>choice.cannon===0?'ノーマル砲':'砲ID '+choice.cannon;
 export function formationUnitsHtml(choice,units){
   return '<div class="stage-formation">'+choice.units.map(entry=>{const unit=units.units.find(unit=>unit.id===entry.id),form=unit?.forms.find(form=>form.index===entry.form)||unit?.forms[0];return unit?'<a href="/pages/unit-detail/?id='+entry.id+'&form='+(form?.code||'f')+(entry.level!=null?'&level='+(entry.level+entry.plus):'')+'" title="'+escapeHtml(form.name)+'">'+imageHtml(units,form,44,34)+'<span>'+escapeHtml(form.name)+'</span><small>'+(entry.level==null?'Lv指定なし':'Lv'+entry.level+(entry.plus?'+'+entry.plus:''))+(entry.form==null?' / 形態指定なし':' / 第'+(entry.form+1)+'形態')+'</small></a>':'ID '+entry.id;}).join('')+'</div>';

@@ -105,3 +105,14 @@ test('同時に並んだ65,001件は、上限通知と有効な65,000件の部�
  assert.equal(replay.calls.length,65000);
  assert.equal(replay.calls.at(-1).seq,64999);
 });
+
+test('固定編成の出撃種別を記録し、自由編成JSONとの混同を防ぐ',async()=>{
+ const bootFixed=replayBoot({snapshot:{...snapshot,formationMode:'fixed'},config,state,scene},view);
+ const recorder=createBattleReplayRecorder(identity,bootFixed,cp());
+ recorder.watch('input',key,{replayCheckpoint:cp()},view);
+ const file=parseBattleReplay(await recorder.file(),identity);
+ assert.equal(file.boot.snapshot.formationMode,'fixed');
+ assert.ok(!Object.hasOwn(boot.snapshot,'formationMode'));
+ file.boot.snapshot.formationMode='free';
+ assert.throws(()=>parseBattleReplay(JSON.stringify(file),identity),/編成モード/);
+});

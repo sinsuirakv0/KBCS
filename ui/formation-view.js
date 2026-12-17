@@ -57,7 +57,7 @@ function actionSvg(label,action,content){
   const [x,y,w,h]={menu:[layout.badgeX,61,147,36],previous:[layout.leftX,134,62,97],next:[layout.rightX,134,62,97],cannon:[layout.width-65,80,66,51],clear:[-7,220,80,80]}[action];
   return content+'<rect role="button" tabindex="0" aria-label="'+escape(label)+'" data-action="'+action+'" x="'+x+'" y="'+y+'" width="'+w+'" height="'+h+'" fill="transparent"/>';
 }
- return (doc,{index=1,selected=-1,floating=null,shifts=Array.from({length:10},()=>({x:0,y:0})),deployment=null,preview=false,tray=false,ghost=false,hiddenSlot=-1}={})=>{
+ return (doc,{index=1,selected=-1,floating=null,shifts=Array.from({length:10},()=>({x:0,y:0})),deployment=null,preview=false,navigation=true,tray=false,ghost=false,hiddenSlot=-1}={})=>{
   const layout=formationLayout();
   let body='<rect width="1188" height="278" fill="#d4b15f"/>'+sprite('img008_ja',0,0,0,1188,55)+sprite('img008_ja',3,8,3,297,46)+'<path d="M0 55H1188V79H0Z" fill="#ffe290"/><path d="M0 79H1188" stroke="#706241"/>';
   if(!tray&&!ghost){
@@ -73,8 +73,8 @@ function actionSvg(label,action,content){
   // 00a71320 / 00a82394: 名前欄はcut120/121、中央揃え、原本param.tsvの余白。
   const parameters=manifest.parameters.values;
   if(doc.slotName)body+=panel(120,121,layout.badgeX,parameters.slot_bg_y,147,27)+'<text data-slot-name x="'+(layout.badgeX+73)+'" y="'+(parameters.slot_bg_y+parameters.slot_name_margin_top)+'" text-anchor="middle" dominant-baseline="text-before-edge" fill="white" font-size="'+parameters.slot_font_size+'">'+escape(doc.slotName)+'</text>';
-  body+=actionSvg('前の編成','previous',sprite('img006_ja',8,layout.leftX,134,62,97));
-  body+=actionSvg('次の編成','next','<g transform="translate('+(2*layout.rightX+62)+' 0) scale(-1 1)">'+sprite('img006_ja',8,layout.rightX,134,62,97)+'</g>');
+  if(navigation)body+=actionSvg('前の編成','previous',sprite('img006_ja',8,layout.leftX,134,62,97));
+  if(navigation)body+=actionSvg('次の編成','next','<g transform="translate('+(2*layout.rightX+62)+' 0) scale(-1 1)">'+sprite('img006_ja',8,layout.rightX,134,62,97)+'</g>');
   body+=sprite('img029_ja',7,layout.pageX,110+manifest.parameters.values.slot_page_y_offset)+sprite('img029_ja',8,layout.pageX,205+manifest.parameters.values.slot_page_y_offset);
   body+='<rect x="290" y="160" width="696" height="4" fill="#9b8247"/><rect x="290" y="255" width="696" height="4" fill="#9b8247"/>';
   }else if(tray)body='<rect x="288" y="88" width="698" height="89" fill="#d4b15f"/>';

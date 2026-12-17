@@ -453,7 +453,7 @@ impl Extras {
                             choices.push(json!({"index":key.parse::<i64>().unwrap_or(0),"cannon":integer(&slot["cannon"]).unwrap_or(0),"units":units}));
                         }
                     }
-                    result["formation"] = json!({"selected":row.get(1).and_then(|v|v.parse::<i64>().ok()).unwrap_or(0),"choices":choices});
+                    result["formation"] = json!({"selected":row.get(1).and_then(|v|v.parse::<i64>().ok()).unwrap_or(0),"choices":choices,"presetFile":file});
                 }
             }
         }

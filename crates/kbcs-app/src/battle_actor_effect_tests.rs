@@ -142,6 +142,7 @@ fn actor_local_boss_scenario(
         boss_hp: None,
         continue_notice: None,
         continue_text: None,
+        ex_messages: Vec::new(),
         cannon_clips: BTreeMap::new(),
         cannon_cuts: Vec::new(),
         cannon_texture: -1,

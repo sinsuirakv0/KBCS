@@ -1102,6 +1102,11 @@ impl Service {
                 .map_err(|code| anyhow::anyhow!("コンボ自動セット: {code}"))?;
             return Ok(Reply::json(serde_json::to_value(result)?));
         }
+        if path == "/api/battle-fixed-formation" {
+            ensure!(method == "POST" && body.len() <= 65536, "固定編成の入力が不正です");
+            let db = Database::open(&self.root, &self.region)?;
+            return Ok(Reply::json(crate::battle::fixed::preview(&db, &self.region, &serde_json::from_slice(body)?)?));
+        }
         if path == "/api/battle-support" {
             ensure!(
                 method == "POST" && body.len() <= 4096,

@@ -90,6 +90,7 @@ KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenS
  // 勝敗・精算・継続UIの時計、演出と音のキューも、共通seedが一致するだけでは比較できない。
  h.fields(ending,music,end_camera,ex,rewards,score_display,return_frame,hint_id,hint_fallback_lines,
   continue_pressed,continue_choice,continue_frame,continues);
+ if(ex_prompt.resolved_seed)h.fields(ex_prompt,ex_release);
  const auto &r=reward_rules;
  h.fields(r.enabled,r.mode,r.count,r.acquired,r.radar,r.chances,r.material_enabled);
  h.float32(r.material.count);h.float32(r.material.multiplier);h.fields(r.material.miss,r.material.weights,

@@ -52,7 +52,7 @@ export function createResultPopup(reportError,{pixel8TextPreview=false,loadLayou
      for(const texture of textures){context.drawImage(texture.canvas,Math.trunc(layout.textX[index]+offset*scale),layout.textY+index*36-Math.trunc(texture.h/2),Math.trunc(texture.w*scale),texture.h);offset+=texture.w;}
     }
    }
-   context.restore();
+   context.restore();return true;
   },
   stop(){closed=true;prepared=null;},
  };

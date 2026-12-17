@@ -77,3 +77,53 @@ fn native_enemy_stat_witnesses() {
         assert!(matches!(stat(&input), Err(1)));
     }
 }
+
+#[test]
+fn special_castle_rows_accept_official_percent_above_one_million() {
+    // JP 16.1.0 special castle ID 710. Base 10, no crystals, crown 1.
+    for (row, hp) in [(1_100_000, 110_000), (7_000_000, 700_000), (22_000_000, 2_200_000)] {
+        let mut input = Input {
+            base: 10,
+            row_percent: row,
+            crown_percent: 100,
+            crystal_max: 0,
+            crystal_treasure: 0,
+            castle_attack: 0,
+        };
+        assert_eq!(stat(&input).unwrap().stages, [hp; 3]);
+        input.base = 1;
+        input.row_percent += 50;
+        input.crown_percent = 150;
+        assert_eq!(stat(&input).unwrap().stages, [
+            i64::from(row) / 100 + 1,
+            (i64::from(row) / 100 + 1) * 150 / 100,
+            (i64::from(row) / 100 + 1) * 150 / 100,
+        ]);
+        input.castle_attack = 1;
+        assert_eq!(stat(&input).unwrap().stages, [i64::from(row) / 100 + 1; 3]);
+    }
+    let mut input = Input {
+        base: 100,
+        row_percent: i32::MAX,
+        crown_percent: 100,
+        crystal_max: 0,
+        crystal_treasure: 0,
+        castle_attack: 0,
+    };
+    assert_eq!(stat(&input).unwrap().stages, [i64::from(i32::MAX); 3]);
+    for (base, percent, crown, crystal) in [
+        (101, i32::MAX, 100, 0),   // 行段階で範囲外
+        (100, i32::MAX, 101, 0),   // 冠段階で範囲外
+        (100, i32::MAX, 100, 1),   // クリスタル段階で範囲外
+    ] {
+        input.base = base;
+        input.row_percent = percent;
+        input.crown_percent = crown;
+        input.crystal_max = crystal;
+        let mut out = Output { stages: [-1; 3] };
+        assert_eq!(unsafe { kbcs_core_enemy_stat(&input, &mut out) }, 2);
+        assert_eq!(out.stages, [-1; 3]);
+    }
+    input.row_percent = -1;
+    assert!(matches!(stat(&input), Err(1)));
+}

@@ -199,3 +199,5 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .battle-replay-panel{position:relative;flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:var(--space-2);max-width:100%;padding:var(--space-1) var(--space-2);background:var(--color-surface);color:var(--color-text);border:var(--table-line)}
 .battle-replay-panel>output{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .phone-surface .battle-replay-panel{padding-inline:max(var(--space-2),env(safe-area-inset-left)) max(var(--space-2),env(safe-area-inset-right));padding-bottom:max(var(--space-1),env(safe-area-inset-bottom))}
+
+#sortie-formation-fixed-group[hidden]{display:none}

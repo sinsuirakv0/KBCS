@@ -169,6 +169,12 @@ uint32_t kbcs_core_battle_music(const KbcsBattle*,KbcsBattleMusic*);
 uint32_t kbcs_core_battle_end_camera(const KbcsBattle*,KbcsBattleEndCamera*);
 uint32_t kbcs_core_battle_defeat_boss_hp(const KbcsBattle*,int32_t*);
 uint32_t kbcs_core_battle_ex(const KbcsBattle*,KbcsExTransitionOutput*);
+/* 当選時のみ。phase 0:開く 1:選択 2:決定中 3:終了。choice 1:承認 2:辞退。 */
+typedef struct {
+ uint32_t resolved_seed;
+ int32_t phase,scale_frame,flash,wait,pressed,choice,buttons[2][4];
+} KbcsBattleExPrompt;
+uint32_t kbcs_core_battle_ex_prompt(const KbcsBattle*,KbcsBattleExPrompt*);
 uint32_t kbcs_core_battle_end_camera_step(KbcsBattleEndCamera*);
 uint32_t kbcs_core_battle_camera_limits(const KbcsBattle*,int32_t out[4]);
 uint32_t kbcs_core_battle_music_cross(const KbcsBattleRewardRules*,int32_t previous,int32_t current,int32_t maximum,KbcsBattleMusic*);

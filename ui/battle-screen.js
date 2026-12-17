@@ -10,6 +10,7 @@ import {createSessionId} from './src/shared/browser/session-id.js';
 import {battleAspects,battleViewportWidth,phoneCanvasSize,phoneHudInsets,phoneHudPoint,battleCameraView,battlePlaybackRate,battleFpsLimits,battlePresentationClock,accumulateBattleTicks} from './battle-view.js';
 import {audioBlobUrl} from './src/shared/browser/audio-preview.js';
 import {createBattleResults} from './battle-results.js';
+import {activeExPrompt,acceptedEx} from './battle-ex.js';
 import {createBattleSounds} from './battle-audio.js';
 import {readBattleJson,battleItems,battleItemsAllowed,prepareBattleImages} from './battle-support.js';
 import {catalog} from './simulation-profile.js';
@@ -161,6 +162,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  }
  const sounds=createBattleSounds(resources.audioErrors,resources.atlas.sounds,{preloadedOnly:phone,version:resources.mediaVersion}),tints=new Map();
  const pixel8TextPreview=!phone&&new URLSearchParams(globalThis.location?.search).get('text-preview')==='pixel8';
+ const battleLabel=canvas.getAttribute('aria-label');let exFocus=0,exActive=false;
  const results=createBattleResults(controls,{summary:!phone,pixel8TextPreview,loadLayouts:input=>localBattle?localBattle.popupLayouts(input):requestPopupLayouts(input)});
  let leftInset=0,rightInset=0;
  if(!phone)sounds.preload([8,9,10,11,15,19,20,21,22,23,24,25,26,27,28,29,36,37,42,44,45,50,57,59,60,61,65,70,71,72,73,74,83,84,85,86,90,105,106,110,111,112,124,137,138,139,159,162,167,168,169,188,189,194]);
@@ -293,6 +295,11 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   }
   persistOptions();
   results.update(runtime,screenWidth,resources.atlas);
+  const prompt=activeExPrompt(runtime);
+  if(!!prompt!==exActive){
+   exActive=!!prompt;exFocus=0;
+   canvas.setAttribute('aria-label',prompt?prompt.message.replaceAll('<br>',' ')+(playing?'':' 左右で選択、Enterで決定、Escで辞退'):battleLabel);
+  }
   inspector?.update(runtime.inspection,state.frame);
   sounds.update(runtime.sounds||[],state.se_level,state.speed_mode+1,playbackPaused&&!stepping,!!runtime.result.mode);
   const result=runtime.result,finished=!!result.mode;
@@ -327,7 +334,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  function paint(){
   if(!view)return;
   ++paints;context.clearRect(0,0,screenWidth,640);
-  if(runtime.result?.mode&&runtime.ending.phase){results.paint(context,screenWidth,sprite,number,resources.atlas,resources.images);paintFade();return;}
+  if(runtime.result?.mode&&runtime.ending.phase){results.paint(context,screenWidth,sprite,number,resources.atlas,resources.images,nineSlice,exFocus);paintFade();return;}
   // 005d0044 / 005d0a68 / 005d1f2c / 005d2408 / 006e21c0。背景と同じ終了時計を使う。
   const slide=runtime.endingHudSlide??0,moneyY=10-slide;
   const rightEdge=screenWidth-rightInset;
@@ -416,6 +423,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   const {x,y}=coordinates(event);
   const inside=rect=>rect?.[2]>0&&x>=rect[0]&&x<=rect[0]+rect[2]&&y>=rect[1]&&y<=rect[1]+rect[3];
   if(runtime.result?.mode){
+   if(activeExPrompt(runtime))return false;
    const ending=runtime.ending;
    return ending.phase!==5&&ending.phase!==8&&!inside(runtime.continuePrompt?.layout.panel)&&!inside(runtime.defeatHint?.layout.panel)&&!inside(runtime.endingMap)&&!(ending.ready&&inside(ending.button));
   }
@@ -514,6 +522,16 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  function key(event,remoteAction){
   if(playing)return;
   if(event.isComposing||event.ctrlKey||event.altKey||event.metaKey||editableKeyTarget(event.target,remoteAction?undefined:event.code)||document.querySelector('dialog:modal'))return;
+  const ex=activeExPrompt(runtime);
+  if(ex&&['ArrowLeft','ArrowRight','Enter','Space','Escape'].includes(event.code)){
+   event.preventDefault();event.stopPropagation();
+   if(event.repeat||ex.layout.phase!==1||!runtime.receipt||stopped||error||playbackPaused)return;
+   if(event.code==='ArrowLeft'||event.code==='ArrowRight'){exFocus=event.code==='ArrowLeft'?1:2;return;}
+   const choice=event.code==='Escape'?2:exFocus;
+   if(!choice)return;
+   const [left,top,w,h]=ex.layout.buttons[choice-1];
+   sendInput({control:11,phase:2,x:left+w/2,y:top+h/2});return;
+  }
   if(large&&!phone&&event.code==='Escape'){event.preventDefault();event.stopPropagation();if(!event.repeat)display.leave();return;}
   // 2段で切替操作が無効でも、Spaceでフォーカス中の段数ボタンを押さない。
   const bindings=remoteAction?{[remoteAction]:event.code}:keyBindings;
@@ -558,7 +576,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  function animate(now){
   if(stopped)return;
   // 暗転を提示した描画機会を1回通してから準備画面へ戻る。
-  if(returnAfterPaint&&!--returnAfterPaint){void returnBattle();return;}
+  if(returnAfterPaint&&!--returnAfterPaint){void returnBattle(playing?null:acceptedEx(runtime,state));return;}
   if(lastCameraTime&&!document.hidden){
    const moved=cameraMotion.step(cameraView(),(now-lastCameraTime)/1000);if(moved){camera={...camera,...moved};++cameraVersion;}
   }lastCameraTime=now;
@@ -566,7 +584,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
   if(!error&&!stopped)raf=requestAnimationFrame(animate);
  }
  window.addEventListener('pagehide',stop);
- async function returnBattle(){
+ async function returnBattle(exTarget=null){
   if(leavingReplay||stopped)return;
   leavingReplay=true;
   if(replayRecorder){
@@ -580,7 +598,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
     replayRecorder=null;leavingReplay=false;return;
    }
   }
-  stop();onReturn();
+  stop();onReturn(exTarget);
  }
  function closeBattleSession(){
   if(!sessionCreated)return;
@@ -589,6 +607,7 @@ function fail(e){if(!stopped&&!error){error=true;resources.onFailure?.(e.message
  }
  function stop(){
   if(stopped)return;stopped=true;
+  if(exActive)canvas.setAttribute('aria-label',battleLabel);
   display.stop();
   replayPanel.dispose();controls.inert=false;detailsRoot.inert=false;menu.inert=false;
   inspector?.stop();inspector=null;details?.stop();pendingScene=null;

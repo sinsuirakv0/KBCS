@@ -233,6 +233,20 @@ pub struct Ending {
 
 #[repr(C)]
 #[derive(Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ExPrompt {
+    pub resolved_seed: u32,
+    pub phase: i32,
+    pub scale_frame: i32,
+    pub flash: i32,
+    pub wait: i32,
+    pub pressed: i32,
+    pub choice: i32,
+    pub buttons: [[i32; 4]; 2],
+}
+
+#[repr(C)]
+#[derive(Default, serde::Serialize)]
 pub struct ContinueView {
     pub ready: i32,
     pub pending: i32,
@@ -788,6 +802,11 @@ impl Battle {
     pub fn ex(&self) -> Result<crate::transition::Output, u32> {
         let mut out = crate::transition::Output::default();
         let code = unsafe { kbcs_core_battle_ex(self.0.as_ptr(), &mut out) };
+        if code == 0 { Ok(out) } else { Err(code) }
+    }
+    pub fn ex_prompt(&self) -> Result<ExPrompt, u32> {
+        let mut out = ExPrompt::default();
+        let code = unsafe { kbcs_core_battle_ex_prompt(self.0.as_ptr(), &mut out) };
         if code == 0 { Ok(out) } else { Err(code) }
     }
     pub fn ending_map(&self) -> Result<[i32; 4], u32> {
@@ -1377,6 +1396,7 @@ unsafe extern "C" {
     fn kbcs_core_battle_end_camera(battle: *const RawBattle, out: *mut EndCamera) -> u32;
     fn kbcs_core_battle_defeat_boss_hp(battle: *const RawBattle, percent: *mut i32) -> u32;
     fn kbcs_core_battle_ex(battle: *const RawBattle, out: *mut crate::transition::Output) -> u32;
+    fn kbcs_core_battle_ex_prompt(battle: *const RawBattle, out: *mut ExPrompt) -> u32;
     fn kbcs_core_battle_ending(battle: *const RawBattle, out: *mut Ending) -> u32;
     fn kbcs_core_battle_ending_map(battle: *const RawBattle, out: *mut [i32; 4]) -> u32;
     fn kbcs_core_battle_allow_continue(battle: *mut RawBattle, policy: i32) -> u32;

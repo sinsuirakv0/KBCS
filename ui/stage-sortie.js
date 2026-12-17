@@ -1,4 +1,5 @@
 import {mountPlanSetup} from './battle-plan.js';
+import {exStageSettings} from './battle-ex.js';
 import {loadStageMapCatalog,loadStageVariant} from './src/shared/game/stages.js';
 import {battleReplayCapabilities,mountReplaySetup} from './battle-replay.js';
 import {replayEqual,verifyReplayIdentity} from './battle-replay-format.js';
@@ -27,6 +28,24 @@ if(phone)node('enemies').inert=true;
 let artwork,battleArtwork,paintFormation,formationIndex=1,deployment,deployVersion=0,battle;
 let database,enemies,units,map,stages=[],stage,entry,health,choiceVersion=0,controller,loadedAssets,prepared;
 let reorder,formationSaving=false,formationSelected=-1,choiceLoading=false;
+const fixedMode=node('formation-fixed'),fixedControl=node('formation-fixed-group');
+let fixedDocument=null;
+const fixedAvailable=()=>database?.gameVersion==='16.1.0'&&(units?.region??enemies?.region)==='jp'&&
+ /^G[0-9]{3}$/.test(map?.key)&&stage?.formation?.selected===crown-1&&
+ /^Certification[0-9]{3}\.preset$/.test(stage.formation.presetFile);
+const useFixed=()=>fixedMode.checked&&fixedAvailable();
+const activeFormation=()=>useFixed()?fixedDocument:entry?battleFormation(units,entry.document):null;
+async function requestFixedFormation(document,targetMap,targetStage,targetCrown,signal){
+  const {formation}=await readBattleJson('/api/battle-fixed-formation',{
+    method:'POST',headers:{'Content-Type':'application/json'},signal,
+    body:JSON.stringify({buildId:database.buildId,map:targetMap.key,stage:targetStage.index,crown:targetCrown,document})
+  });
+  return formation;
+}
+function resolvedFormation(saved,signal){
+  const document=battleFormation(units,saved);
+  return useFixed()?requestFixedFormation(document,map,stage,crown,signal):document;
+}
 if(phone)window.addEventListener('kbcs:phone-leave',()=>{
  stopPhonePolling();controller?.abort();
  battle?.stop();
@@ -48,7 +67,10 @@ node('enemies').addEventListener('error',event=>{
   const icon=event.target.closest?.('.enemy-icon');
   if(icon){icon.nextElementSibling.hidden=false;icon.remove();}
 },true);
-function status(message,error=false){node('message').textContent=message;node('message').classList.toggle('sortie-status-error',error);}
+function status(message,error=false){
+  node('message').textContent=message;node('message').classList.toggle('sortie-status-error',error);
+  if(error&&useFixed()&&!fixedDocument)node('formation-preview').textContent='固定編成を読み込めません';
+}
 function store(){saved={...saved,formation:entry?.id??saved.formation,items,speed};try{for(const storage of [localStorage,sessionStorage])storage.setItem('kbcs:sortie',JSON.stringify(saved));}catch{}}
 largeStart.onchange=()=>{saved.large=largeStart.checked;store();};
 const moneyControls=document.createElement('label');moneyControls.className='sortie-fixed-money';moneyControls.hidden=true;
@@ -58,25 +80,30 @@ const moneyInput=moneyControls.querySelector('input');
 moneyInput.addEventListener('change',()=>{try{const value=sortieFixedMoney(map,moneyInput.valueAsNumber);saved.fixedMoney={...saved.fixedMoney,[map.key]:value};moneyInput.setCustomValidity('');store();}catch(error){moneyInput.setCustomValidity(error.message);moneyInput.reportValidity();}});
 moneyControls.querySelector('button').onclick=()=>{if(saved.fixedMoney)delete saved.fixedMoney[map.key];moneyInput.value=sortieFixedMoney(map);moneyInput.setCustomValidity('');store();};
 function ready(){
+  fixedMode.disabled=!!controller||!entry||choiceLoading||formationSaving||!!reorder?.active;
   if(phoneDisconnect)phoneDisconnect.disabled=phoneChecking||!!controller;
   node('launch').disabled=!!controller||phoneChecking||phoneLoading||!!phoneMirror||choiceLoading||formationSaving||!!reorder?.active||!entry||!health||!deployment||!stage||variantRequests.has(stage.index)||!!(stage.variants?.length&&!stage.patternSource)||!(stage.width>0)||stage.background==null;
 }
 function drawFormation(){
   if(!paintFormation)return;
   const preview=node('formation-preview'),edit=node('formation-edit');
-  edit.hidden=!entry;
+  edit.hidden=!entry||useFixed();
   if(!entry){preview.innerHTML=phone?'PCで編成を作成してください':'<a href="/pages/formation/">編成を作成</a>';return;}
-  const document=battleFormation(units,entry.document);
+  const document=activeFormation();
+  if(!document){preview.textContent='固定編成を確認中…';return;}
   edit.href='/pages/formation/?'+new URLSearchParams({id:entry.id,map:map.key,stage:stage.index,crown});
   const focus=preview.contains(preview.ownerDocument.activeElement)?preview.ownerDocument.activeElement.dataset:null;
-  preview.innerHTML=paintFormation(document,{index:formationIndex,selected:formationSelected,deployment,preview:true,...reorder?.view});
+  preview.innerHTML=paintFormation(document,{index:formationIndex,selected:formationSelected,deployment,preview:true,navigation:!useFixed(),...reorder?.view});
   fitFormationName(preview,artwork);reorder?.renderFloating();ready();
   if(focus?.action)preview.querySelector('[data-action="'+focus.action+'"]')?.focus({preventScroll:true});
   else if(focus?.slot)preview.querySelector('[data-slot="'+focus.slot+'"]')?.focus({preventScroll:true});
 }
 async function refreshFormationStats(version){
-  const current=entry,value=await castleHealth(units,battleFormation(units,current.document));
-  if(version!==choiceVersion||entry!==current)return;
+  const current=entry,target=stage,level=crown,fixed=useFixed();
+  const document=await resolvedFormation(current.document),value=await castleHealth(units,document);
+  // 自由編成の城HPは面・冠で変わらない。取得中に面を移っても、現在の面で制限だけ計算し直す。
+  if(version!==choiceVersion||entry!==current||fixed!==useFixed()||(fixed&&(target!==stage||level!==crown)))return;
+  fixedDocument=fixed?document:null;
   health=value;node('health-breakdown').innerHTML=[['施設',value.facility],['城開発',value.development],['お宝',value.beforeCombo-value.facility-value.development],['コンボ加算',value.maximum-value.beforeCombo]].map(([name,amount])=>'<tr><th scope="row">'+name+'</th><td class="data-align-right">'+formatNumber(amount)+'</td></tr>').join('');
   const castle=formatNumber(value.maximum),sniper=formatNumber(value.sniper);
   node('castle-health').textContent=castle;node('sniper-damage').textContent=sniper;
@@ -100,10 +127,10 @@ async function saveFormationOrder(before){
   }finally{formationSaving=false;node('formation-edit').inert=false;ready();}
 }
 async function refreshDeployment(){
-  if(!entry||!stage||!artwork)return;
+  if(!entry||!stage||!artwork||!health||!activeFormation())return;
   const version=++deployVersion;deployment=null;ready();
   try{
-    const value=await stageDeployment(units,map,stage,crown,battleFormation(units,entry.document));
+    const value=await stageDeployment(units,map,stage,crown,activeFormation());
     if(version!==deployVersion)return;deployment=value;drawFormation();
     const count=value.slots.filter(slot=>slot.reasons).length;
     node('restricted').textContent=count?count+'枠が出撃不可':'';
@@ -117,11 +144,14 @@ function readFormation(id,direction=0){
 }
 async function chooseFormation(id,direction=0,loaded){
   if(formationSaving)return;reorder?.cancel();formationSelected=-1;
-  const version=++choiceVersion;++deployVersion;choiceLoading=true;health=null;deployment=null;ready();status('編成を読み込み中');
+  const version=++choiceVersion;choiceLoading=true;clearFormationStats();status('編成を読み込み中');
   try{
     const result=loaded??await readFormation(id,direction);
-    if(version!==choiceVersion)return;entry=result.entry;formationIndex=result.index;
-    drawFormation();
+    if(version!==choiceVersion)return;
+    entry=result.entry;formationIndex=result.index;choiceLoading=false;ready();
+    fixedControl.hidden=!fixedAvailable();
+    if(fixedControl.hidden)fixedMode.checked=false;
+    fixedDocument=null;drawFormation();
     if(entry)await refreshFormationStats(version);
     else status('使用する編成を作成してください');
   }catch(error){if(version===choiceVersion)status(error.message,true);}
@@ -143,7 +173,24 @@ function refreshStageDetails(){
   void sidebar.render({database:sidebarDatabase,map,stage,stages,crown,units,enemies})
     .catch(error=>showSidebarMessage(error.message));
 }
+function clearFormationStats(){
+  fixedDocument=null;health=null;deployment=null;++deployVersion;ready();
+  for(const id of ['castle-health','sniper-damage','sniper-castle-health','sniper-formula'])node(id).textContent='—';
+  node('health-breakdown').replaceChildren();node('restricted').textContent='';
+}
+function refreshMode(){
+  reorder?.cancel();clearFormationStats();
+  if(entry){
+    const version=++choiceVersion;
+    void refreshFormationStats(version).catch(error=>{if(version===choiceVersion)status(error.message,true);});
+  }
+}
+fixedMode.addEventListener('change',()=>{refreshMode();drawFormation();});
 function renderStage(){
+  const selectedFixed=fixedMode.checked;
+  fixedControl.hidden=!fixedAvailable();
+  if(fixedControl.hidden)fixedMode.checked=false;
+  if(selectedFixed&&!choiceLoading)refreshMode();
   const fixed=sortieFixedMoney(map,saved.fixedMoney?.[map.key]);moneyControls.hidden=fixed===null;moneyInput.value=fixed??'';moneyInput.setCustomValidity('');
   node('title').textContent=stage.name;document.title=stage.name+' 出撃準備 | KBCS';node('map').textContent=map.key+'-'+stage.index+' '+map.name;
   node('stages').innerHTML=stages.map(value=>'<button type="button" data-stage="'+value.index+'" aria-current="'+(value.index===stage.index)+'">'+(value.index+1)+'. '+esc(value.name)+'</button>').join('');
@@ -171,11 +218,11 @@ function battleMode(active){
 }
 // 編成の再取得に加え、スマホ接続確認・画面モジュールの読み込み中の操作も照合する。
 function watchSelection(){
-  const selected=entry,revision=entry.revision,selectedStage=stage,selectedCrown=crown,selectedDeployment=deployment;
+  const selected=entry,revision=entry.revision,selectedStage=stage,selectedCrown=crown,selectedDeployment=deployment,fixed=useFixed();
   const options=JSON.stringify(items),rate=speed,money=moneyInput.value,flags=readBattleCheats(cheatOptions),plan=planSetup.revision;
   return ()=>{
     if(selected!==entry||revision!==entry?.revision||selectedStage!==stage||selectedCrown!==crown||
-       selectedDeployment!==deployment||variantRequests.has(stage.index)||options!==JSON.stringify(items)||
+       selectedDeployment!==deployment||fixed!==useFixed()||variantRequests.has(stage.index)||options!==JSON.stringify(items)||
        rate!==speed||money!==moneyInput.value||flags!==readBattleCheats(cheatOptions)||plan!==planSetup.revision)
       throw Error('出撃条件が変更されました。現在の設定を確認してください。');
   };
@@ -184,10 +231,11 @@ async function sortieSnapshot(signal,checkSelection=watchSelection()){
   const latest=await readBattleJson('/api/formations?current='+entry.id,{signal});
   checkSelection();
   if(latest.entry?.id!==entry.id||latest.entry.revision!==entry.revision){await chooseFormation(entry.id,0,latest);throw Error('編成が更新されました。設定を確認してから出撃してください');}
-  const formation=battleFormation(units,entry.document),currentHealth=await castleHealth(units,formation);
+  const formation=await resolvedFormation(entry.document,signal),currentHealth=await castleHealth(units,formation);
   checkSelection();
   const seed=new Uint32Array(1);while(!seed[0])crypto.getRandomValues(seed);
   const snapshot={schemaVersion:1,version:database.gameVersion,buildId:database.buildId,stage:structuredClone(stage),map:structuredClone(map),crown,formationId:entry.id,formationRevision:entry.revision,formation,fixedMoney:sortieFixedMoney(map,saved.fixedMoney?.[map.key]),...sortieItemSelection(map,items,speed),cheats:readBattleCheats(cheatOptions),seed:seed[0],limits:applicableLimits(map,stage,crown),castle:currentHealth,deployment:structuredClone(deployment),frame:0};
+  if(useFixed())snapshot.formationMode="fixed";
   snapshot.stage.musicTracks=(stage.musicTracks||[]).map(track=>({...track,loop:database.musicCatalog?.tracks?.[track.id]?.loop!==false}));
   return snapshot;
 }
@@ -228,7 +276,9 @@ async function resolveBattleReplay(file,signal){
  if(!replayEqual(selected.items,input.items)||selected.speed!==input.speed||
      sortieFixedMoney(targetMap,input.fixedMoney)!==input.fixedMoney)
   throw Error('記録時のアイテム・速度・所持金が使えません。');
- const formation=battleFormation(units,input.formation);
+ const formation=input.formationMode==='fixed'
+  ?await requestFixedFormation(input.formation,targetMap,target,input.crown,signal)
+  :battleFormation(units,input.formation);
  if(!replayEqual(formation,input.formation))throw Error('記録時の編成と現在のデータが一致しません。');
  const [castle,deployment]=await Promise.all([
   castleHealth(units,formation),stageDeployment(units,targetMap,target,input.crown,formation),
@@ -239,25 +289,42 @@ async function resolveBattleReplay(file,signal){
   formation,castle,deployment,limits:applicableLimits(targetMap,target,input.crown),frame:0};
  return {snapshot,display:target.name,identity};
 }
-async function depart(assigned,replay){
-  if(controller||battle||phoneMirror||(!assigned&&(node('launch').disabled||!moneyInput.reportValidity())))return;
-  if(phone&&!assigned)void enterPhoneFullscreen();
+async function continueEx({target,previous},signal){
+ const detail=await loadStageMapCatalog(target.map);
+ signal.throwIfAborted();
+ checkStageSnapshot(detail,database);
+ const {map,stage,crown,items,speed}=exStageSettings(target,detail,previous);
+ const formation=structuredClone(previous.formation);
+ const [castle,deployment]=await Promise.all([
+  castleHealth(units,formation),stageDeployment(units,map,stage,crown,formation),
+ ]);
+ signal.throwIfAborted();
+ // 勝利後の城煙等も共有乱数を進める。抽選直後の値へ巻き戻さず、遷移時の値で次面を初期化。
+ return {schemaVersion:1,version:previous.version,buildId:previous.buildId,map,stage,crown,
+  formationId:previous.formationId,formationRevision:previous.formationRevision,formation,
+  fixedMoney:sortieFixedMoney(map),...sortieItemSelection(map,items,speed),
+  cheats:previous.cheats,seed:target.seed,limits:applicableLimits(map,stage,crown),castle,deployment,frame:0};
+}
+async function depart(assigned,replay,ex){
+  if(controller||battle||phoneMirror||(!assigned&&!ex&&(node('launch').disabled||!moneyInput.reportValidity())))return;
+  if(phone&&!assigned&&!ex)void enterPhoneFullscreen();
   const active=new AbortController();controller=active;ready();
   let entering=false;
   try{
-    const checkSelection=assigned?null:watchSelection();
+    const checkSelection=assigned||ex?null:watchSelection();
+    if(ex)status('EXステージを準備中…');
     if(!assigned&&replaySetup.recording)replay={mode:'record',identity:await battleReplayCapabilities(active.signal)};
-    const paired=!replay&&phoneLinked&&(await phoneConnection()).paired;
+    const paired=!ex&&!replay&&phoneLinked&&(await phoneConnection()).paired;
     checkSelection?.();
     if(phone&&assigned&&Object.hasOwn(assigned,'battleOrders'))throw Error('スマホ出撃ではプランを使えません。');
     // PC/スマホで必要な側だけを、編成の再照合と並行して読み込む。
     const [current,modules]=await Promise.all([
-      assigned??sortieSnapshot(active.signal,checkSelection),
+      ex?continueEx(ex,active.signal):assigned??sortieSnapshot(active.signal,checkSelection),
       paired?import('./phone-battle.js'):Promise.all([import('./src/features/stages/native-media.js'),import('./battle-screen.js')]),
     ]);
     active.signal.throwIfAborted();
     checkSelection?.();
-    const snapshot=assigned??planSetup.apply(current,{phone:phone||paired});
+    const snapshot=assigned||ex?current:planSetup.apply(current,{phone:phone||paired});
     if(paired){
       const {sendPhoneControl}=modules;
       await sendPhoneControl({type:'launch',snapshot});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
@@ -271,7 +338,13 @@ async function depart(assigned,replay){
     loadedAssets=phone?{images:new Map()}:await prepareBattleAssets(snapshot.stage,snapshot.formation,scene,report,active.signal);
     const screen=await prepareBattleScreen(units,snapshot,loadedAssets,active.signal,report,enemies,battleArtwork,{phone,onFailure:phone?phoneFailure:undefined});active.signal.throwIfAborted();
     prepared=snapshot;
-    battle=await startBattleScreen(node('initial'),node('canvas'),scene,snapshot,screen,returnToPreparation,replay?.mode==='play'?undefined:recording,active.signal,phone||largeStart.checked,replay);active.signal.throwIfAborted();status('');
+    const leave=target=>{
+      returnToPreparation();
+      // 再生終了・手動終了・辞退では別の試合を起動しない。入場経路をURLに残さない。
+      if(target&&replay?.mode!=='play'&&!phonePolling.signal.aborted)
+        void depart(undefined,undefined,{target,previous:snapshot});
+    };
+    battle=await startBattleScreen(node('initial'),node('canvas'),scene,snapshot,screen,leave,replay?.mode==='play'?undefined:recording,active.signal,phone||largeStart.checked,replay);active.signal.throwIfAborted();status('');
   }catch(error){
     if(entering)returnToPreparation();
     if(phone&&!phonePolling.signal.aborted)void phoneFailure(error.name==='AbortError'?'スマホで出撃を取り消しました':error.message);
@@ -311,7 +384,7 @@ node('pattern').addEventListener('change',async event=>{
   finally{select.disabled=false;}
 });
 node('formation-preview').addEventListener('click',event=>{
- if(formationSaving||reorder?.active||reorder?.suppressClick)return;
+ if(useFixed()||formationSaving||reorder?.active||reorder?.suppressClick)return;
  const target=event.target.closest('[data-action],[data-slot]');if(!target)return;
  const action=target.dataset.action;
  if(action==='previous'||action==='next'){
@@ -343,7 +416,7 @@ async function load(){
     paintFormation=createFormationView(units,artwork);
     reorder=createFormationReorder(node('formation-preview'),{
       getDocument:()=>entry?.document,getDeployment:()=>deployment,paint:paintFormation,allowRemove:false,
-      canStart:()=>!!(entry&&health&&deployment&&!controller&&!formationSaving),
+      canStart:()=>!!(entry&&health&&deployment&&!controller&&!formationSaving&&!useFixed()),
       onSelect:slot=>{formationSelected=slot;},onDraw:drawFormation,onCommit:saveFormationOrder
     });
     node('items').innerHTML=sortieItemsHtml(battleArtwork.atlas,items,speed,map);node('launch').innerHTML=sortieLaunchHtml(battleArtwork.atlas);

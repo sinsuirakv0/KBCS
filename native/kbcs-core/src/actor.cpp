@@ -336,7 +336,8 @@ int32_t n_00a9f9fc(Context &c,int32_t,int32_t,int32_t){
  return int32_t(speed);
 }
 int32_t n_00aa68ec(Context &c,int32_t,int32_t,int32_t,int32_t){
- if(c.unit())return 0;
+ // シールドなしの特殊城を、シールド計算の倍率検査に通さない。
+ if(c.unit()||!c.definition.cells[87])return 0;
  const auto &env=c.environment;
  KbcsEnemyShieldInput input{c.definition.cells[87],env.hp_percent,env.stage_kind==3?env.crown:100,
      env.stage_kind<3&&!env.zombie?env.chapter_rate:-1};

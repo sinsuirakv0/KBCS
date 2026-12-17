@@ -1,6 +1,34 @@
 // 005e97d8 / 005ecde0 / 005ee758 / 005efbac。時計と座標はC++が返す。
 import {createResultPopup} from './battle-result-popup.js';
 import {battleFont} from './native-font.js';
+import {activeExPrompt} from './battle-ex.js';
+
+// JP16.1.0 008bd878。img005_1の素材は既存の戦闘マニフェストで参照する。
+function paintExPrompt(context,width,prompt,popup,atlas,images,nineSlice,sprite,focus){
+ const {layout:p,message}=prompt;
+ context.save();
+ context.fillStyle='rgba(0,0,0,'+(178/255)+')';context.fillRect(0,0,width,640);
+ const shown=popup.paint(context,{...p,index:0},atlas,images,280);
+ if(p.phase===0){context.restore();return;}
+ const center=Math.trunc(width/2);
+ // 配置の取得が遅延・失敗しても選択だけを表示してしまわない。
+ if(!shown){
+  context.fillStyle='#162337';context.fillRect(center-427,190,854,180);
+  context.font=battleFont(30);context.fillStyle='#fff';context.textAlign='center';context.textBaseline='middle';
+  for(const [i,line] of message.split('<br>').entries())context.fillText(line,center,244+i*36,800);
+ }
+ const name='img005_1',rects=atlas.atlases[name].rects;
+ for(const [i,[x,y,w,h]] of p.buttons.entries()){
+  const selected=p.choice===i+1,z=selected?[0,0,6,-10,0][p.wait]??0:0;
+  const left=x-z/2,top=y-z/2,cut=5-i,[,,cw,ch]=rects[cut];
+  nineSlice(name,1,7,left,top,w+z,h+z);
+  sprite(name,cut,left+w/2-Math.trunc(cw/2),top+h/2-Math.trunc(ch/2),cw+z,ch+z);
+  if(selected||p.pressed===i+1||focus===i+1){
+   const flash=Math.trunc(p.flash/2)%2;nineSlice(name,2+flash,9+flash,left-1,top-1,w+z+2,h+z+2,1.5);
+  }
+ }
+ context.restore();
+}
 export function createBattleResults(controls,{drawing=true,summary=true,pixel8TextPreview=false,loadLayouts}={}){
  const panel=document.createElement('section');panel.className='battle-receipt';panel.hidden=true;panel.setAttribute('aria-label','戦闘結果');
  const host=document.querySelector('.workspace-right .workspace-panel-content');(host||controls).append(panel);
@@ -30,13 +58,15 @@ export function createBattleResults(controls,{drawing=true,summary=true,pixel8Te
   panel.append(list);
   if(!receipt.rewards.length){const empty=document.createElement('p');empty.textContent=receipt.mode===1?'今回の報酬はありません':'報酬なし';panel.append(empty);}
   if(receipt.radarBlocked){const note=document.createElement('p');note.textContent='レーダー対象の報酬は取得済みです';panel.append(note);}
-  const link=document.createElement('a');link.href='/pages/inventory/';link.textContent='持ち物を開く';panel.append(link);if(runtime.ex?.source>0){const next=document.createElement('a');next.href='/pages/stage-sortie/?'+new URLSearchParams({map:'EX'+String(runtime.ex.mapIndex).padStart(3,'0'),stage:runtime.ex.stage,crown:1});next.textContent='EXステージへ';panel.append(document.createElement('br'),next);}
+  const link=document.createElement('a');link.href='/pages/inventory/';link.textContent='持ち物を開く';panel.append(link);
  }
  if(summary)fetch('/api/inventory/catalog').then(r=>r.json()).then(value=>{for(const item of value.items||[])metadata.set(item.id,item);if(runtime?.receipt)render();}).catch(()=>{});
  return {
   update(value,width,atlas){runtime=value;
    // phase0から準備し、勝利文字/経験値の演出中に通知の配置を取得する。
-   if(runtime.result.mode===2&&runtime.continueNotice){
+   const ex=activeExPrompt(runtime);
+   if(ex)popup?.prepare([ex.message],width,atlas);
+   else if(runtime.result.mode===2&&runtime.continueNotice){
     popup?.prepare([[runtime.continueNotice,runtime.defeatBossHp].filter(Boolean).join('<br>')],width,atlas);
    }
    else if(runtime.receipt)popup?.prepare(runtime.receipt.notifications||[],width,atlas);
@@ -44,7 +74,7 @@ export function createBattleResults(controls,{drawing=true,summary=true,pixel8Te
    const visible=!!(runtime.result.mode&&(runtime.receipt||runtime.receiptError||runtime.continuePrompt?.error));button.hidden=!visible;panel.hidden=!visible;if(!visible){last=undefined;return;}
    const key=runtime.receipt?'saved':runtime.receiptError||runtime.continuePrompt?.error;if(key!==last||lastEx!==runtime.ex?.source){last=key;lastEx=runtime.ex?.source;render();}
   },
-  paint(context,width,sprite,number,atlas,images){
+  paint(context,width,sprite,number,atlas,images,nineSlice,focus){
    if(!runtime?.result.mode)return;
    const e=runtime.ending,r=runtime.result,dojo=r.mode===4,name=dojo?'img004_DOJO_ja':'img004_ja';
    if(e.title[2]>=0)sprite(name,e.title[2],e.title[0],e.title[1]);
@@ -87,6 +117,8 @@ export function createBattleResults(controls,{drawing=true,summary=true,pixel8Te
     const b=e.visualButton,buttons=runtime.rules.scoreType===1?'img101_nekoDojo':'img101';sprite(buttons,3,...b);sprite('img006_ja',1,...e.label);if(e.pressed||e.guard)sprite(buttons,e.guard&&Math.trunc(e.guard/2)%2?5:4,...b);
    }
    if(runtime.receipt&&e.phase===8)popup.paint(context,e.popup,atlas,images);
+   const ex=activeExPrompt(runtime);
+   if(ex)paintExPrompt(context,width,ex,popup,atlas,images,nineSlice,sprite,focus);
   },
   stop(){popup?.stop();panel.remove();button.remove();},
  };

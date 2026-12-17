@@ -608,6 +608,67 @@ impl Receipt {
         self.error = None;
         Ok(())
     }
+    // JP16.1.0 00609614…00609828。抽選はC++だけで行う。候補の原文は出撃時に
+    // 同じDBから解決しておき、端末上で動作するセッションにも同じ内容を渡す。
+    pub(crate) fn ex_messages(
+        &self,
+        db: &Database,
+        region: &str,
+        rules: &battle::RewardRules,
+    ) -> Result<Vec<(i32, i32, String)>> {
+        if rules.ex.chance == 0 && rules.ex_count == 0 {
+            return Ok(Vec::new());
+        }
+        let mut result = Vec::new();
+        let mut statement = db.connection.prepare_cached(
+            "SELECT name FROM stage WHERE region=?1 AND map_id=?2 AND stage_index=?3",
+        )?;
+        let mut add = |map: i32, stage: i32| -> Result<()> {
+            if result.iter().any(|(m, s, _)| (*m, *s) == (map, stage)) {
+                return Ok(());
+            }
+            let mut rows = statement.query((region, 4000 + map, stage))?;
+            let name = rows
+                .next()?
+                .and_then(|row| row.get::<_, String>(0).ok())
+                .filter(|text| !text.trim().is_empty())
+                .unwrap_or_else(|| format!("EX{map:03}-{stage}"));
+            let original = || -> Result<String> {
+                let title = format_native(self.text("exstage_text1")?, &[&name])?;
+                Ok([
+                    &title,
+                    self.text("exstage_text2")?,
+                    self.text("exstage_text3")?,
+                ]
+                .join("<br>"))
+            };
+            let message = original().unwrap_or_else(|_| {
+                format!(
+                    "EX：{name}<br>この編成で出撃しますか？<br>持ち越すのはスピードアップのみです"
+                )
+            });
+            result.push((map, stage, message));
+            Ok(())
+        };
+        if rules.ex.chance > 0
+            && (0..=999).contains(&rules.ex.map_index)
+            && (0..=99).contains(&rules.ex.minimum)
+            && rules.ex.maximum <= 99
+        {
+            for stage in rules.ex.minimum..=rules.ex.maximum {
+                add(rules.ex.map_index, stage)?;
+            }
+        }
+        for choice in rules.ex_choices.iter().take(rules.ex_count as usize) {
+            if choice.group >= 0
+                && (0..=999).contains(&choice.map_index)
+                && (0..=99).contains(&choice.stage)
+            {
+                add(choice.map_index, choice.stage)?;
+            }
+        }
+        Ok(result)
+    }
     pub(crate) fn text(&self, key: &str) -> Result<&str> {
         self.text
             .get(key)
