@@ -123,6 +123,26 @@ class ReleaseTest(unittest.TestCase):
 
 
 class PublisherTest(unittest.TestCase):
+    def test_new_tag_pending_404_is_retried_read_only(self):
+        temporary = subprocess.CompletedProcess([], 1, "", "gh: Not Found (HTTP 404)")
+        found = subprocess.CompletedProcess([], 0, '{"object":{"sha":"fixture"}}', "")
+        with patch.object(publisher, "gh", side_effect=[temporary, temporary, found]) as gh, \
+             patch.object(publisher.time, "sleep") as sleep:
+            self.assertIs(publisher.read_new_tag("refs/tags/kbcs-v0.1.74"), found)
+        self.assertEqual(len(gh.call_args_list), 3)
+        self.assertTrue(all(c.args == ("api", "refs/tags/kbcs-v0.1.74")
+                            and c.kwargs == {"check": False} for c in gh.call_args_list))
+        self.assertEqual([c.args for c in sleep.call_args_list], [(1,), (2,)])
+
+    def test_new_tag_stops_on_non_404_or_exhausted_reads(self):
+        url = "refs/tags/kbcs-v0.1.74"
+        for message, count in [("gh: Forbidden (HTTP 403)", 1), ("gh: Not Found (HTTP 404)", 7)]:
+            with self.subTest(message=message), \
+                 patch.object(publisher, "gh", return_value=subprocess.CompletedProcess([], 1, "", message)) as gh, \
+                 patch.object(publisher.time, "sleep"), self.assertRaisesRegex(RuntimeError, message.split(" (")[0]):
+                publisher.read_new_tag(url)
+            self.assertEqual(gh.call_count, count)
+
     def setUp(self):
         temporary = tempfile.TemporaryDirectory(prefix="kbcs-publish-")
         self.addCleanup(temporary.cleanup)
@@ -148,17 +168,28 @@ class PublisherTest(unittest.TestCase):
         self.tag_commit, self.created, self.draft = None, False, True
         self.assets, self.uploads, self.deleted = {}, [], []
         self.corrupt = ""
+        self.calls = []
+        self.after_tag_create = []
+        self.tag_create_error = None
+        self.created_tag_target = self.commit
 
     def gh(self, *args, check=True):
+        self.calls.append(args)
         output, code = {}, 0
         if args[0] == "api":
             url = args[1]
             if "/git/ref/tags/" in url:
+                if self.tag_commit and self.after_tag_create:
+                    error = self.after_tag_create.pop(0)
+                    return subprocess.CompletedProcess(args, 1, "", error)
                 code = 0 if self.tag_commit else 1
                 output = {"object": {"type": "commit", "sha": self.tag_commit}}
             elif url.endswith("/git/refs"):
                 self.assertIn("sha=" + self.commit, args)
-                self.tag_commit = self.commit
+                if self.tag_create_error:
+                    self.assertTrue(check)
+                    raise RuntimeError(self.tag_create_error)
+                self.tag_commit = self.created_tag_target
             else:
                 output = {"assets": list(self.assets.values())}
         elif args[1] == "view":
@@ -196,6 +227,64 @@ class PublisherTest(unittest.TestCase):
                 patch.object(publisher.subprocess, "check_output", return_value=self.commit), \
                 patch.dict(publisher.os.environ, environment), patch("builtins.print"):
             publisher.main()
+
+    def assert_tag_trace(self, expected):
+        operations = [("create" if call[1].endswith("/git/refs") else "read")
+                      for call in self.calls if call[0] == "api" and "/git/ref" in call[1]]
+        self.assertEqual(operations, expected)
+        for call in self.calls:
+            if call[0] == "api" and call[1].endswith("/git/refs"):
+                self.assertEqual(call[2:4], ("--method", "POST"))
+
+    def test_publish_waits_for_visibility_before_touching_the_release(self):
+        self.after_tag_create = ["gh: Not Found (HTTP 404)"] * 2
+        with patch.object(publisher.time, "sleep") as sleep:
+            self.publish("macos-arm64")
+        self.assert_tag_trace(["read", "create", "read", "read", "read"])
+        self.assertEqual([call.args for call in sleep.call_args_list], [(1,), (2,)])
+        first_release = next(i for i, call in enumerate(self.calls) if call[0] == "release")
+        self.assertEqual(first_release, 5)
+        self.assertEqual(len(self.uploads), 3)
+
+    def test_publish_tag_visibility_timeout_never_creates_or_uploads_release(self):
+        self.after_tag_create = ["gh: Not Found (HTTP 404)"] * 7
+        with patch.object(publisher.time, "sleep") as sleep, self.assertRaisesRegex(RuntimeError, "反映"):
+            self.publish("macos-arm64")
+        self.assert_tag_trace(["read", "create"] + ["read"] * 7)
+        self.assertEqual(sum(args.args[0] for args in sleep.call_args_list), 63)
+        self.assertFalse(any(call[0] == "release" for call in self.calls))
+
+    def test_publish_stops_on_post_create_rate_limit_after_one_404(self):
+        self.after_tag_create = ["gh: Not Found (HTTP 404)", "gh: Too Many Requests (HTTP 429)"]
+        with patch.object(publisher.time, "sleep") as sleep, self.assertRaisesRegex(RuntimeError, "HTTP 429"):
+            self.publish()
+        self.assert_tag_trace(["read", "create", "read", "read"])
+        sleep.assert_called_once_with(1)
+        self.assertFalse(any(call[0] == "release" for call in self.calls))
+
+    def test_publish_checks_target_after_visibility_without_overwriting(self):
+        self.after_tag_create = ["gh: Not Found (HTTP 404)"]
+        self.created_tag_target = "b" * 40
+        with patch.object(publisher.time, "sleep"), self.assertRaisesRegex(ValueError, "コミット"):
+            self.publish()
+        self.assert_tag_trace(["read", "create", "read", "read"])
+        self.assertFalse(any(call[0] == "release" for call in self.calls))
+
+    def test_publish_does_not_retry_post_after_duplicate_reference(self):
+        self.tag_create_error = "gh: Reference already exists (HTTP 422)"
+        with patch.object(publisher.time, "sleep") as sleep, self.assertRaisesRegex(RuntimeError, "HTTP 422"):
+            self.publish()
+        self.assert_tag_trace(["read", "create"])
+        sleep.assert_not_called()
+        self.assertFalse(any(call[0] == "release" for call in self.calls))
+
+    def test_publish_existing_tag_has_no_read_delay_or_write(self):
+        self.tag_commit = self.commit
+        with patch.object(publisher.time, "sleep") as sleep:
+            self.publish()
+        self.assert_tag_trace(["read"])
+        sleep.assert_not_called()
+        self.assertEqual(len(self.uploads), 3)
 
     def test_platforms_publish_independently_and_retry_without_overwriting(self):
         for index, platform in enumerate(publisher.TARGETS, 1):

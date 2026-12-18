@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import time
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -58,6 +59,18 @@ def not_found(result, *, release=False):
     raise RuntimeError(message or "GitHubの既存データを確認できません")
 
 
+def read_new_tag(reference_url):
+    # 作成直後だけAPIの反映待ちを許可する。POSTの再送や既存タグの変更はしない。
+    for delay in (0, 1, 2, 4, 8, 16, 32):
+        if delay:
+            time.sleep(delay)
+        reference = gh("api", reference_url, check=False)
+        if not not_found(reference):
+            return reference
+    raise RuntimeError("作成済みタグがGitHubの参照APIに反映されませんでした: "
+                       + (reference.stderr.strip() or reference_url))
+
+
 def main():
     version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8-sig"))["workspace"]["package"]["version"]
     tag = os.environ.get("KBCS_RELEASE_TAG") or os.environ["GITHUB_REF_NAME"]
@@ -83,7 +96,7 @@ def main():
         if os.environ["GITHUB_REF"] != "refs/heads/main":
             raise ValueError("指定された既存タグが見つからないため、再作成せず中止します")
         gh("api", f"repos/{repository}/git/refs", "--method", "POST", "-f", "ref=refs/tags/" + tag, "-f", "sha=" + commit)
-        reference = gh("api", ref_url)
+        reference = read_new_tag(ref_url)
     target = json.loads(reference.stdout)["object"]
     while target["type"] == "tag":
         target = json.loads(gh("api", f"repos/{repository}/git/tags/{target['sha']}").stdout)["object"]
