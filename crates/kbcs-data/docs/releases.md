@@ -30,7 +30,7 @@ JP 16.0.0から16.0.3（`integrated-jp-1600030-7-1`）の配布マニフェス�
 
 `releases::lock`はstd::fs::File::try_lockによるOS排他。取得に成功したときだけ返す`FileLock`が、スコープ終了時に[明示解除](https://doc.rust-lang.org/std/fs/struct.File.html#method.unlock)してからファイルを閉じる。closeだけに頼ると、並行起動した子プロセスなどが複製した記述子の寿命まで排他が残り、次の更新が一時的に拒否され得る。download.lock/update.lock/apply.lockは削除しない。保持中の他プロセスは待機・再試行せず従来どおり拒否し、中間フォルダの削除は排他取得後だけ行う。
 
-2026-12-14: [Intel Macの失敗](https://github.com/sinsuirakv0/KBCS/actions/runs/49130145583/job/151138058983)を受け、Linux・Rust 1.98.1・releaseの`kbcs-data --test import`全8件を反復。修正前は通常並列100回中20回、直列25回中0回失敗。完成DBの再利用と破損再構築の入口で排他に失敗し得ることを確認した。進捗試験は同サイズの破損に対して対象ファイルのSHA不一致も検査する。複製した記述子を残すUnix回帰試験を追加し、修正後は並列200回・直列25回とも失敗なし。元のMac実行で記述子を保持したプロセスは未特定。
+2026-12-14: [Intel Macの失敗](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/49130145583/job/151138058983)を受け、Linux・Rust 1.98.1・releaseの`kbcs-data --test import`全8件を反復。修正前は通常並列100回中20回、直列25回中0回失敗。完成DBの再利用と破損再構築の入口で排他に失敗し得ることを確認した。進捗試験は同サイズの破損に対して対象ファイルのSHA不一致も検査する。複製した記述子を残すUnix回帰試験を追加し、修正後は並列200回・直列25回とも失敗なし。元のMac実行で記述子を保持したプロセスは未特定。
 
 新しいデータの採用は、15.7.2の保存済みARM64と15.7.4の全戦闘分岐が一致することの証明ではない。ネイティブ関数の参照版を自動で15.7.4へ変更しない。
 

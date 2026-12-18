@@ -33,13 +33,13 @@ OS別Clippyが失敗した場合に限り、`git status --porcelain` が空で�
 
 ### 所要時間の比較
 
-2026-12-14: [#60](https://github.com/sinsuirakv0/KBCS/actions/runs/49101823674)で採番のcheckoutが93秒、直列の公開用checkoutが各272〜285秒、Intelのキャッシュ復元は約2,080 MB。共通検査・各OSとも必要なソースだけを取得し、採番は各Cargo.toml・lock・README・説明・採番スクリプト、公開はCargo.toml・説明・公開スクリプトだけに限定した。元の[比較実行](https://github.com/sinsuirakv0/KBCS/actions/runs/44514066952)でも研究用の資料の除外でIntel Macのcheckoutが112秒から10秒になった。
+2026-12-14: [#60](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/49101823674)で採番のcheckoutが93秒、直列の公開用checkoutが各272〜285秒、Intelのキャッシュ復元は約2,080 MB。共通検査・各OSとも必要なソースだけを取得し、採番は各Cargo.toml・lock・README・説明・採番スクリプト、公開はCargo.toml・説明・公開スクリプトだけに限定した。元の[比較実行](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/44514066952)でも研究用の資料の除外でIntel Macのcheckoutが112秒から10秒になった。
 
 同じLinux環境（Rust 1.98.1、3並列、x86_64、依存の取得済みキャッシュあり）でClippy・全116テスト・ビルドを1回ずつ測定。空のtargetで74.4秒・163.9秒・58.8秒、作業中の3クレートを除いた依存再利用で22.4秒・144.5秒・50.9秒。Actionsの転送・WASM・Mac/Windowsの梱包は含まず、実CIの短縮幅を示す値ではない。
 
-2026-11-16から11-18の成功6回では、Intel Macのreleaseテスト工程が約3分40秒〜6分40秒。実行ログ上のテスト実行は約10秒で、大半がテストバイナリのコンパイルとリンクだった。[実験前のログ](https://github.com/sinsuirakv0/KBCS/actions/runs/44310737153/job/134824322876)
+2026-11-16から11-18の成功6回では、Intel Macのreleaseテスト工程が約3分40秒〜6分40秒。実行ログ上のテスト実行は約10秒で、大半がテストバイナリのコンパイルとリンクだった。[実験前のログ](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/44310737153/job/134824322876)
 
-同じソース・Intel機種で、テスト専用プロファイルが `release` を継承し `lto = "off"` とした場合を比較した。計測にはClippy・全テスト・配布用releaseバイナリのビルドを含む。取得と配布前起動検査は区間外とした。初回は通常449秒、テスト専用763秒。依存だけを再利用した計測では通常239秒、テスト専用314秒だった。テスト専用では依存成果物を配布ビルドと共有できず、計測後のtarget容量も637 MBから約1 GBに増えた。通常CIでは同じreleaseプロファイルを使う。[比較ログ](https://github.com/sinsuirakv0/KBCS/actions/runs/44514066952)
+同じソース・Intel機種で、テスト専用プロファイルが `release` を継承し `lto = "off"` とした場合を比較した。計測にはClippy・全テスト・配布用releaseバイナリのビルドを含む。取得と配布前起動検査は区間外とした。初回は通常449秒、テスト専用763秒。依存だけを再利用した計測では通常239秒、テスト専用314秒だった。テスト専用では依存成果物を配布ビルドと共有できず、計測後のtarget容量も637 MBから約1 GBに増えた。通常CIでは同じreleaseプロファイルを使う。[比較ログ](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/44514066952)
 
 ## 部分公開と再実行
 
@@ -55,9 +55,9 @@ publish-release.pyは公式リポジトリの明示的な手動公開・対象re
 
 ## 原因と検証範囲
 
-0.1.50の[Apple Siliconジョブ](https://github.com/sinsuirakv0/KBCS/actions/runs/44301918627/job/134793954449)では、コンパイルと署名検証の後、非表示のWKWebViewが起動検査の結果を返さず40秒で終了した。配布前の検査ではWKWebViewのバックグラウンド制限を無効にし、各確認項目が完了するたびにCIログへ出す。結果なしのタイムアウトは新規プロファイルで一度だけ再試行する。検査項目が失敗を返した場合や、再試行でも結果がない場合は公開を止める。
+0.1.50の[Apple Siliconジョブ](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/44301918627/job/134793954449)では、コンパイルと署名検証の後、非表示のWKWebViewが起動検査の結果を返さず40秒で終了した。配布前の検査ではWKWebViewのバックグラウンド制限を無効にし、各確認項目が完了するたびにCIログへ出す。結果なしのタイムアウトは新規プロファイルで一度だけ再試行する。検査項目が失敗を返した場合や、再試行でも結果がない場合は公開を止める。
 
-[run 41013298009](https://github.com/sinsuirakv0/KBCS/actions/runs/41013298009)はWindows成功・Mac両CPU失敗。Darwin libc 0.2.191のstatvfsはfsblkcnt_tがu32、f_frsizeがu64であり、storage::spaceのsaturating_mulが型不一致だった。ブロック数をu64へ広げてから乗算する。フレーム計算・ゲーム仕様の変更ではない。
+[run 41013298009](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/41013298009)はWindows成功・Mac両CPU失敗。Darwin libc 0.2.191のstatvfsはfsblkcnt_tがu32、f_frsizeがu64であり、storage::spaceのsaturating_mulが型不一致だった。ブロック数をu64へ広げてから乗算する。フレーム計算・ゲーム仕様の変更ではない。
 
 最小回帰試験はローカルbare Gitで採番/同じrun再利用/古いmainの拒否、GitHub模擬応答で一環境だけの公開・後続OS追加・同一成果物再実行・別ソース/CPU/不足物拒否・配布済み成果物の不変性・付属情報破損・中断・失敗時の他OS保持を確認する。外部GitHubへ書き込んで試験しない。Rustは部分公開時のOS別選択・Mac ZIP追加・ドラフト/不正SHA除外を確認する。
 

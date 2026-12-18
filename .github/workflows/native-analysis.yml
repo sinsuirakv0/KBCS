@@ -75,7 +75,7 @@ jobs:
   arrival:
     name: Verify JP handoff
     if: >-
-      github.repository == 'sinsuirakv0/KBCS' && github.event.repository.private == false && github.ref == 'refs/heads/main' &&
+      github.repository == 'sinsuirakv0/Kenkou-Battle-Cats-Simulator' && github.event.repository.private == false && github.ref == 'refs/heads/main' &&
       github.run_attempt == '1' && (vars.KBCS_NATIVE_HANDOFF_V2_MODE == 'verify' || vars.KBCS_NATIVE_HANDOFF_V2_MODE == 'checkpoint') &&
       (vars.KBCS_NATIVE_HANDOFF_V2_MODE != 'checkpoint' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != '') &&
       (github.event_name == 'schedule' ||
@@ -114,7 +114,7 @@ jobs:
     needs: arrival
     # 標準Public実行だけを許可する。有料runnerへの切替は用意しない。
     if: >-
-      !cancelled() && github.repository == 'sinsuirakv0/KBCS' && github.event.repository.private == false && github.ref == 'refs/heads/main' &&
+      !cancelled() && github.repository == 'sinsuirakv0/Kenkou-Battle-Cats-Simulator' && github.event.repository.private == false && github.ref == 'refs/heads/main' &&
       ((needs.arrival.outputs.state == 'ready' && github.run_attempt == '1') ||
       (github.event_name != 'schedule' &&
       (vars.KBCS_NATIVE_HANDOFF_V2_MODE != 'checkpoint' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' ||

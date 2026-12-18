@@ -36,7 +36,7 @@ jobs:
   prepare:
     name: Prepare release version
     needs: checks
-    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.repository == 'sinsuirakv0/KBCS' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/kbcs-v'))
+    if: github.event_name == 'workflow_dispatch' && inputs.publish && github.repository == 'sinsuirakv0/Kenkou-Battle-Cats-Simulator' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/kbcs-v'))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
@@ -68,7 +68,7 @@ jobs:
 
   checks:
     name: Check build mode, UI and release tooling
-    if: github.repository == 'sinsuirakv0/KBCS' || github.event_name == 'workflow_dispatch'
+    if: github.repository == 'sinsuirakv0/Kenkou-Battle-Cats-Simulator' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

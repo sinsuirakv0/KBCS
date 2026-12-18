@@ -76,7 +76,7 @@ def main():
     tag = os.environ.get("KBCS_RELEASE_TAG") or os.environ["GITHUB_REF_NAME"]
     commit = os.environ.get("KBCS_RELEASE_COMMIT") or os.environ["GITHUB_SHA"]
     repository = os.environ["GITHUB_REPOSITORY"]
-    if (repository != "sinsuirakv0/KBCS" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
+    if (repository != "sinsuirakv0/Kenkou-Battle-Cats-Simulator" or os.environ.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
             or os.environ.get("KBCS_PUBLISH") != "true"
             or os.environ.get("GITHUB_REF") not in ("refs/heads/main", "refs/tags/" + tag)):
         raise ValueError("公式mainまたは該当タグで公開を明示した手動実行ではありません")
@@ -104,7 +104,7 @@ def main():
         raise ValueError("既存タグが別のコミットを指しています。タグを変更せず中止します")
     existing = gh("release", "view", tag, "--json", "isDraft,apiUrl", check=False)
     if not_found(existing, release=True):
-        gh("release", "create", tag, "--verify-tag", "--draft", "--prerelease", "--title", "KBCS " + version, "--notes-file", notes)
+        gh("release", "create", tag, "--verify-tag", "--draft", "--prerelease", "--title", "Kenkou Battle Cats Simulator " + version, "--notes-file", notes)
         existing = gh("release", "view", tag, "--json", "isDraft,apiUrl")
     # ドラフトはタグのREST取得では404になるため、CLIで解決したrelease IDを使う。
     info = json.loads(existing.stdout)

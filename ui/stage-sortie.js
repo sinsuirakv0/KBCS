@@ -193,7 +193,7 @@ function renderStage(){
   if(fixedControl.hidden)fixedMode.checked=false;
   if(selectedFixed&&!choiceLoading)refreshMode();
   const fixed=sortieFixedMoney(map,saved.fixedMoney?.[map.key]);moneyControls.hidden=fixed===null;moneyInput.value=fixed??'';moneyInput.setCustomValidity('');
-  node('title').textContent=stage.name;document.title=stage.name+' 出撃準備 | KBCS';node('map').textContent=map.key+'-'+stage.index+' '+map.name;
+  node('title').textContent=stage.name;document.title=stage.name+' 出撃準備 | Kenkou Battle Cats Simulator';node('map').textContent=map.key+'-'+stage.index+' '+map.name;
   node('stages').innerHTML=stages.map(value=>'<button type="button" data-stage="'+value.index+'" aria-current="'+(value.index===stage.index)+'">'+(value.index+1)+'. '+esc(value.name)+'</button>').join('');
   node('crowns').innerHTML=map.stars.map((_,index)=>'<button type="button" data-crown="'+(index+1)+'" aria-label="'+(index+1)+'冠" title="'+(index+1)+'冠" aria-pressed="'+(crown===index+1)+'"><img src="/icons/stages/crown-'+(index<crown?'on':'off')+'.png" alt="" width="25" height="24"></button>').join('');
   const continueStatus=stage.width==null?'未収録':stage.noContinue?'不可':'可';

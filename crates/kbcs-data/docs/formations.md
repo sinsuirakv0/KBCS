@@ -19,7 +19,7 @@ stages::equipment_catalogは原本equipmentlist全IDを既存rewards::decorate�
 
 `equipment::Catalog` が公式DBで採用した `equipmentlist.json`・`equipment_attribute.csv`・`equipmentslot.csv` を読む。`source_file` に原本がなければ `asset_reference` の固定SHAで取得する。編成文書は既存の `orbs: [ID | null, ...]` を維持し、途中の空欄を詰めない。DB・ファイルの形式変更は不要。
 
-原本 `00661b30` / `0063e8b4` に従い、条件コード0は追加のレベル条件なし、1は合計Lv60以上。`0065f258` は玉2〜4で対応能力と属性を確認し、玉17では烈波無効、玉19では正の固有再生産短縮を除外する。KBCSの新規候補は現在の実効形態について判定する。原本では別形態が条件を満たす場合に事前装着できる経路もある。`Member::effective_form` / `active_talent_level` と `Catalog::eligibility` を候補API、保存、出撃で共用する。
+原本 `00661b30` / `0063e8b4` に従い、条件コード0は追加のレベル条件なし、1は合計Lv60以上。`0065f258` は玉2〜4で対応能力と属性を確認し、玉17では烈波無効、玉19では正の固有再生産短縮を除外する。Kenkou Battle Cats Simulatorの新規候補は現在の実効形態について判定する。原本では別形態が条件を満たす場合に事前装着できる経路もある。`Member::effective_form` / `active_talent_level` と `Catalog::eligibility` を候補API、保存、出撃で共用する。
 
 `Store::write` は現版DBの枠数・ID・実効形態を検査し、変更した玉だけに新規装着の条件を要求する。形態・本能・レベルを変えても既存の玉IDは保持する。ファイルと一時枠からの復元は `Store::restore` を通り、既知の休眠玉を復元できる。出撃時はどちらの経路も `Eligibility::active` により再判定する。旧文書にある欠測IDや余剰枠は読み込み時に消去せず、明示的に外す。原本に存在しないID・枠を保存や出撃には渡さない。
 

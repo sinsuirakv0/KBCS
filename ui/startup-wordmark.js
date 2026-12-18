@@ -99,7 +99,7 @@ export function createStartupWordmark(host,{reducedMotion=false}={}){
   const root=document.createElement('div');
   root.className='startup-wordmark'+(reducedMotion?' is-reduced':'');
   root.setAttribute('role','img');
-  root.setAttribute('aria-label','KBCS Kenkou Battle Cats Simulator');
+  root.setAttribute('aria-label','Kenkou Battle Cats Simulator');
   const parts=['logo','title','lower'].map((name,i)=>canvasPart(name,bounds[i]));
   root.append(...parts);
   host.append(root);
@@ -123,7 +123,7 @@ export function createStartupWordmark(host,{reducedMotion=false}={}){
     clearAnimation();
     const original=document.createElement('img');
     original.className='startup-wordmark-original';
-    original.alt='KBCS Kenkou Battle Cats Simulator';
+    original.alt='Kenkou Battle Cats Simulator';
     original.onerror=()=>{if(!disposed)root.textContent=original.alt;};
     original.src='/images/brand/loading-center.png';
     root.replaceChildren(original);

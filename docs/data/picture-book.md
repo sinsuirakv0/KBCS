@@ -1,8 +1,8 @@
 # JP 図鑑の追加特性と画像の対応
 
-KBCSの `crates/kbcs-data/src/picture_book.rs` とWebの生成時の `private/assets/scripts/picture-book.mjs` の契約。新しい効果の掲載、特定のキャラが持つこと、数式・戦闘での再現は別々に判定する。
+Kenkou Battle Cats Simulatorの `crates/kbcs-data/src/picture_book.rs` とWebの生成時の `private/assets/scripts/picture-book.mjs` の契約。新しい効果の掲載、特定のキャラが持つこと、数式・戦闘での再現は別々に判定する。
 
-## KBCS での確認箇所
+## Kenkou Battle Cats Simulator での確認箇所
 
 - 設定 → データ管理 → 「図鑑の追加特性」。対象は図鑑ID 88以降。味方名と敵名、表示素材の有無、対応状況を分けて確認できる。味方・敵の詳細では、未対応の項目がある時だけ、個別の特性表とは別にこの一覧を表示する。
 - 対象が特定できる新しい本能は本能欄に表示し、未知の数値列は元の列番号と値を残す。戦闘条件の未確認な追加特性を検索条件・計算式・戦闘に自動で反映しない。既存の計算と互換性がなくても原本から読み取れる分を表示する。
@@ -11,7 +11,7 @@ KBCSの `crates/kbcs-data/src/picture_book.rs` とWebの生成時の `private/as
 
 ## 同一版の入力
 
-統合データの既存検証を通した単一の `sourceRegion / versionCode / versionName / datasetId / buildId / revision` だけを使う。KBCSは取込済みの `asset_reference` と `source_file`（または同版のローカル原本）をサイズ・SHAで再照合する。図鑑を開いても素材をネットで取りに行かない。日本語の名前はJPだけ。他地域の既存画像表示は同版のアトラスがあれば維持する。Webの変換器は照合・世代切替を行う呼出側から6ファイルをまとめて受け取り、生成時に切り出し情報に変換する。Webの旧戦闘計算の入力は変更しない。
+統合データの既存検証を通した単一の `sourceRegion / versionCode / versionName / datasetId / buildId / revision` だけを使う。Kenkou Battle Cats Simulatorは取込済みの `asset_reference` と `source_file`（または同版のローカル原本）をサイズ・SHAで再照合する。図鑑を開いても素材をネットで取りに行かない。日本語の名前はJPだけ。他地域の既存画像表示は同版のアトラスがあれば維持する。Webの変換器は照合・世代切替を行う呼出側から6ファイルをまとめて受け取り、生成時に切り出し情報に変換する。Webの旧戦闘計算の入力は変更しない。
 
 | 原本 | 基準（行・列・cutは0起算） |
 |---|---|
@@ -26,12 +26,12 @@ KBCSの `crates/kbcs-data/src/picture_book.rs` とWebの生成時の `private/as
 
 [JP16.0.4](https://github.com/sinsuirakv0/KBC-rakv0-assets/releases/tag/integrated-jp-1600040-10-1)（`5565be88…`）→ [JP16.1.0](https://github.com/sinsuirakv0/KBC-rakv0-assets/releases/tag/integrated-jp-1601000-14-1)（`05018de6…`）で図鑑89→90行、PNG 1024×1231→1024×1241、cut 417→419件。既存72行で列1だけが1増えたが、既存89項目の両陣営名と画像対応はいずれも同じ。
 
-- KBCSの対象属性は効果図鑑の分類2（ID 47〜55・66）の列4を参照。無属性55・悪魔66の順は、戦闘情報が使う属性図鑑の悪魔8・無属性9と異なる。種族は属性図鑑のID 10〜15の列2を参照し、味方の同名特効の画像とは区別する。
+- Kenkou Battle Cats Simulatorの対象属性は効果図鑑の分類2（ID 47〜55・66）の列4を参照。無属性55・悪魔66の順は、戦闘情報が使う属性図鑑の悪魔8・無属性9と異なる。種族は属性図鑑のID 10〜15の列2を参照し、味方の同名特効の画像とは区別する。
 - ID 30は味方「古代の呪い無効」、敵「呪い無効」、小アイコン116。ID 42（耐性）の109とは別。
 - ID 84は味方「遅延無効」の小アイコン391。
 - ID 76は味方名なし、敵「ダメージ無効」。列4の−1も列5の999も画像には使わない。JP16.1.0の図鑑フラグ生成 `006c9244` は `00b08730` の判定をID 76に格納。敵先頭 `0x255268`（バリア64、毒撃79、遅延111の各列から照合）から `0x25532c` は列49。敵城の分類とは別にこの列で検索・表示し、戦闘処理は変更しない。種族ID 15は同版の敵図鑑名「怪人」を使う。
 - ID 88は双方 `＠`、本能73と小アイコン415の情報はある。
-- ID 89は両方の行105に「妨害効果アップ」。列4の417は [54,1147,51,51]、列5の418は [1,1200,40,40]。本能IDは0。この行だけからキャラや条件式は導けない。KBCSは別途確認済みのJP16.1.0／16.1.1の列構成・対応する値にだけ実装済み判定を適用。配信データでは2味方形態が所持し、敵は0件。Webの旧戦闘の再現可否は別扱い。
+- ID 89は両方の行105に「妨害効果アップ」。列4の417は [54,1147,51,51]、列5の418は [1,1200,40,40]。本能IDは0。この行だけからキャラや条件式は導けない。Kenkou Battle Cats Simulatorは別途確認済みのJP16.1.0／16.1.1の列構成・対応する値にだけ実装済み判定を適用。配信データでは2味方形態が所持し、敵は0件。Webの旧戦闘の再現可否は別扱い。
 - 未知の新IDは名前やアイコンの一方だけでも根拠のある部分を表示できる。未対応の内部処理を自動で有効化しない。未知の数値列しかない時はキャラ所属や効果名を断定しない。図鑑や属性の軸そのものが変わった場合、別途調査が必要になる。
 
-確認: KBCSで `cargo test --locked -p kbcs-data` と `node --test ui/tests/picture-book.test.mjs`、Webで `node --test tests/picture-book.test.js`。合成テストはゲーム原本を含めない。実版の比較では各版のmanifestとZIPを検証し、図鑑IDの昇順で両出力（ラベル、null、両cut・矩形）を照合する。表示と戦闘の実装状況が異なる時、`support` は各クライアントで判定する。
+確認: Kenkou Battle Cats Simulatorで `cargo test --locked -p kbcs-data` と `node --test ui/tests/picture-book.test.mjs`、Webで `node --test tests/picture-book.test.js`。合成テストはゲーム原本を含めない。実版の比較では各版のmanifestとZIPを検証し、図鑑IDの昇順で両出力（ラベル、null、両cut・矩形）を照合する。表示と戦闘の実装状況が異なる時、`support` は各クライアントで判定する。

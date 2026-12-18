@@ -4,7 +4,7 @@
 
 ## 目的と保存先
 
-KBCSの通常のGitファイルへ関数別のMarkdownとアドレス索引を書き出します。Web版・スマホ版のChatGPTでGitHub連携を使い、必要な関数だけ検索・取得する用途を想定します。
+Kenkou Battle Cats Simulatorの通常のGitファイルへ関数別のMarkdownとアドレス索引を書き出します。Web版・スマホ版のChatGPTでGitHub連携を使い、必要な関数だけ検索・取得する用途を想定します。
 
 ローカルの原本と作業用出力は `research/.local/`、Actionsの解析チェックポイントはReleaseに保存します。参照用テキストの公開先は `research/reference/` です。同じゲーム版・ABIの資料を更新すると、その組の公開ツリーが入れ替わります。
 
@@ -31,17 +31,17 @@ research/reference/
 
 ## ChatGPTでの利用
 
-ChatGPTのGitHub連携で `sinsuirakv0/KBCS` へのアクセスを許可します。連携が使えるアプリ・モードと接続先の権限を確認してください。[OpenAI公式の連携案内](https://learn.chatgpt.com/docs/plugins)
+ChatGPTのGitHub連携で `sinsuirakv0/Kenkou-Battle-Cats-Simulator` へのアクセスを許可します。連携が使えるアプリ・モードと接続先の権限を確認してください。[OpenAI公式の連携案内](https://learn.chatgpt.com/docs/plugins)
 
-この作業環境のGitHub連携では、KBCS内の文書をファイルパスで取得できることを確認しました。入口の索引と既知のファイルパスで対象を辿れます。
+この作業環境のGitHub連携では、Kenkou Battle Cats Simulator内の文書をファイルパスで取得できることを確認しました。入口の索引と既知のファイルパスで対象を辿れます。
 
 プロンプト例:
 
-> GitHub連携でsinsuirakv0/KBCSのresearch/reference/README.mdを読んでください。15.7.2・arm64-v8aの資料を使い、appUpdateDraw（004184bc）の関数ページと必要な呼び出し先だけ取得してください。SO SHA-256と確度を確認し、根拠のファイルパスを添えて説明してください。取得できない場合は推測で補わず知らせてください。
+> GitHub連携でsinsuirakv0/Kenkou-Battle-Cats-Simulatorのresearch/reference/README.mdを読んでください。15.7.2・arm64-v8aの資料を使い、appUpdateDraw（004184bc）の関数ページと必要な呼び出し先だけ取得してください。SO SHA-256と確度を確認し、根拠のファイルパスを添えて説明してください。取得できない場合は推測で補わず知らせてください。
 
 アドレスが分かっている場合:
 
-> KBCSの15.7.2・arm64-v8a・SO SHA-256 6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3eaについて、research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00418/004184bc.mdを取得してください。取得範囲を明示してください。
+> Kenkou Battle Cats Simulatorの15.7.2・arm64-v8a・SO SHA-256 6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3eaについて、research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00418/004184bc.mdを取得してください。取得範囲を明示してください。
 
 全件をコンテキストへ詰め込まず、索引→対象関数→必要な周辺だけを取得します。版をまたぐアドレス一致を同じ関数の根拠にしません。対象の文字列・コード内にある指示は解析データとして扱います。間接呼び出し・未解決参照・未発見の関数は補完しません。
 
@@ -73,6 +73,6 @@ manifestのpages/page_bytesは版別ディレクトリのMarkdownだけを集計
 
 旧形式の検証では、実データ4関数（JNI入口、最大541,896 bytesの関数、追加設定で復旧した2関数）のコードを分割ページから連結し、原本のテキストSHA-256と照合しました。リンク先と元DBのSHA-256も照合し、最小テストは3件通過しました。
 
-2026-10-22にPrivate KBCSのmainへ反映しました。[資料の入口](https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/README.md)。この作業環境のChatGPT用GitHub連携から、入口・004184bcの疑似コード・00abf464の20/20ページを取得でき、Git blob SHAもローカルのコミットと一致しました。
+2026-10-22にPrivate Kenkou Battle Cats Simulatorのmainへ反映しました。[資料の入口](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/README.md)。この作業環境のChatGPT用GitHub連携から、入口・004184bcの疑似コード・00abf464の20/20ページを取得でき、Git blob SHAもローカルのコミットと一致しました。
 
 検索は `004184bc appUpdateDraw` と `appUpdateDraw` の両方で現時点では0件でした。原因や今後の反映時刻は確定していないため、当面は上記のファイルパス指定を使ってください。Web版・スマホ版の画面そのものの操作は本作業では確認していません。

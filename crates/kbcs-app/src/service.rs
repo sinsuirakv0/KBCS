@@ -471,7 +471,10 @@ impl Service {
             return Reply::serialized(&self.events.view(region.as_deref().unwrap_or(&self.region), refresh));
         }
         if path == "/api/phone" {
-            ensure!(self.desktop, "スマホ接続はKBCSデスクトップ版で使えます");
+            ensure!(
+                self.desktop,
+                "スマホ接続はKenkou Battle Cats Simulatorデスクトップ版で使えます"
+            );
             match method {
                 "POST" => self.phone.start(self)?,
                 "DELETE" => self.phone.stop(),
@@ -698,7 +701,7 @@ impl Service {
         if path == "/api/updates/dismiss-restart" {
             ensure!(
                 method == "POST" && self.desktop,
-                "本体の更新確認はKBCSアプリで実行してください"
+                "本体の更新確認はKenkou Battle Cats Simulatorアプリで実行してください"
             );
             self.updates.dismiss_restart();
             return Ok(Reply::json(json!({"accepted":true})));
@@ -719,7 +722,7 @@ impl Service {
         if path == "/api/updates/apply" {
             ensure!(
                 method == "POST" && self.desktop,
-                "本体の再起動はKBCSアプリで実行してください"
+                "本体の再起動はKenkou Battle Cats Simulatorアプリで実行してください"
             );
             self.updates.apply()?;
             return Ok(Reply::json(json!({"restart":true})));
@@ -1827,7 +1830,7 @@ pub fn serve(root: PathBuf, region: String, source: String, bind: &str) -> Resul
     let service = Service::new(root, region, source);
     service.grant_launch_cat_food();
     service.start_updates();
-    println!("KBCS preview: http://{bind}/");
+    println!("{} preview: http://{bind}/", crate::DISPLAY_NAME);
     for mut request in server.incoming_requests() {
         let service = service.clone();
         let path = request.url().to_owned();

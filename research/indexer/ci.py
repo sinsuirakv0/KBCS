@@ -23,7 +23,7 @@ from indexer.network import ATTEMPTS, download_asset, gh, gh_json as api, http_s
 from indexer.run import headless, locked
 from indexer.store import LOCAL, configure_output, digest, import_index, read_json, sync_results, write_json
 
-REPO = 'sinsuirakv0/KBCS'
+REPO = 'sinsuirakv0/Kenkou-Battle-Cats-Simulator'
 RESEARCH = Path(__file__).resolve().parents[1]
 STATE = {'ci-plan.json', 'ci-status.json', 'identity.json', 'index.jsonl', 'results.jsonl',
          'cache.sqlite', 'reference-summary.json', 'analysis-complete.json', 'catalog.tsv',
@@ -40,7 +40,7 @@ def public_only():
     if os.environ.get('GITHUB_ACTIONS') != 'true' or os.environ.get('RUNNER_ENVIRONMENT') != 'github-hosted':
         raise RuntimeError('Only the standard hosted Actions workflow may run this command')
     if os.environ.get('GITHUB_REPOSITORY') != REPO or api(f'repos/{REPO}')['private']:
-        raise RuntimeError('Public KBCS is required; private execution is disabled')
+        raise RuntimeError('Public Kenkou Battle Cats Simulator repository is required; private execution is disabled')
 
 
 def download_runtime(url, target):

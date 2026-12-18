@@ -250,7 +250,7 @@ try{
     equipmentPicker=createUnitDetailEquipment(database,orbHost,orbs,render);
   }
   element('unit-talent-options').hidden=!unit.talents.length;
-  element('unit-title').textContent=selected.name;document.title=selected.name+' | KBCS';
+  element('unit-title').textContent=selected.name;document.title=selected.name+' | Kenkou Battle Cats Simulator';
   element('unit-detail-version').textContent='JP データv'+database.gameVersion;
   const maxLevel=unit.maxLevel+unit.plusLevel||1;
   levelInput.max=Math.min(200,maxLevel);

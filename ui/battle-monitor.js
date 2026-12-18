@@ -31,9 +31,9 @@ export function createBattleMonitor(root,read,{phone=false}={}){
   try{const response=await fetch('/api/runtime',{signal:controller.signal});if(!response.ok)throw Error('計測できません');resource=await response.json();
    show('cpu','CPU '+number(resource.cpuPercent,0)+'%','PC全体。Rust本体のRAM '+number(resource.hostWorkingSet/1048576,0)+'MB（WebView/GPUは別プロセス）');
    show('memory',resource.memoryTotal?'RAM '+number((resource.memoryTotal-resource.memoryAvailable)/1073741824)+' / '+number(resource.memoryTotal/1073741824)+'GB':'RAM —','PC全体の物理メモリ');
-   show('host-memory','KBCS RAM '+number(resource.hostWorkingSet==null?NaN:resource.hostWorkingSet/1048576,0)+'MB','KBCS本体のみ。WebViewやGPUのプロセスは含みません');
+   show('host-memory','本体 RAM '+number(resource.hostWorkingSet==null?NaN:resource.hostWorkingSet/1048576,0)+'MB','Kenkou Battle Cats Simulator 本体のみ。WebViewやGPUのプロセスは含みません');
    const pools=Object.values(resource.workers);show('queue','要求 '+pools.reduce((n,p)=>n+p.active,0)+' / 待機 '+pools.reduce((n,p)=>n+p.queued,0),JSON.stringify(resource.caches));
-  }catch(error){if(error.name!=='AbortError'){show('cpu','CPU —');show('memory','RAM —');show('host-memory','KBCS RAM —');}}finally{polling=false;}
+  }catch(error){if(error.name!=='AbortError'){show('cpu','CPU —');show('memory','RAM —');show('host-memory','本体 RAM —');}}finally{polling=false;}
  }
  const timer=setInterval(tick,1000);
  return {stop:()=>{clearInterval(timer);controller.abort();},snapshot:()=>latest||read()};

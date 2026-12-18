@@ -8,7 +8,7 @@
 
 データはスキーマ8を維持し変換器13へ更新。旧snapshotを変更せず、背景CSV/JSON、画像、分割、モデル、アニメーション、城CSVをsource_fileへ追加する。一度の再取り込み後はアプリ更新だけで再解析しない。
 
-姿勢の期待値はJP 16.0.4 ARM64原本から生成する。手順は[モーション照合](../../research/verify/motion-160004.md)。`node research/verify/render_pose_reference.mjs`は同じ期待値を使ってKBCS解析表示のJavaScriptを検査する。背景演出の旧回帰資料の生成は `node research/verify/render_effect_reference.mjs ASSETS LAB`。
+姿勢の期待値はJP 16.0.4 ARM64原本から生成する。手順は[モーション照合](../../research/verify/motion-160004.md)。`node research/verify/render_pose_reference.mjs`は同じ期待値を使ってKenkou Battle Cats Simulator解析表示のJavaScriptを検査する。背景演出の旧回帰資料の生成は `node research/verify/render_effect_reference.mjs ASSETS LAB`。
 
 単体の味方・敵・その他モーションも/api/motion-poseへ接続。16F単位の先読みで同じC++姿勢を取得し、表示マスクやGPU転送をUIへ残す。描画用のJS評価は呼ばず、旧評価器はパーツの解析表示と回帰基準に限定する。未検証のフレーム補間は無効化する。
 

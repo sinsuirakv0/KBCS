@@ -11,7 +11,7 @@
 | classes.dex（zq0） | 97a83c15ce28c0a7ecd94dd58e680f6a5aa02e9b75399025129c0ee2f4b68c2f |
 | classes4.dex（MyActivity、sp1） | 5bb9a31c7b2bb6eb5319c93790ab36ce63c271f14c4b463eb5c8f3ec8cf6530c |
 
-[取得元リリース](https://github.com/sinsuirakv0/battlecats-apk/releases/tag/source-jp-1600030-3f1fecfdfc1e6ba3) · [16.0.3 ARM64解析資料](https://github.com/sinsuirakv0/KBCS/tree/608e4c881d/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73)
+[取得元リリース](https://github.com/sinsuirakv0/battlecats-apk/releases/tag/source-jp-1600030-3f1fecfdfc1e6ba3) · [16.0.3 ARM64解析資料](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/tree/608e4c881d/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73)
 
 ## DEXで確定したJavaの契約
 
@@ -40,7 +40,7 @@
 | 画面 | 確認できた経路・値 | 残り |
 | --- | --- | --- |
 | 報酬・通知の文字run | 16.0.3の `008b9358` の `008b99a4` / `008b9cc8` → `008b90b4` → `0047ec3c`。サイズ30、揃え指定0→Java 1、wrap 0、塗り。ELF `0xb9bd40` の参照先は `0048a2d0` の太字分岐で使う `0xba6098`。同分岐は通常 `00580108`、タイ語分岐は `00580300`。runのRGB・点滅フラグは画像とは別のフィールド。行幅はrunの画像幅を加算し、 `008b9358` は画像幅800pxを上限として行の倍率を計算する。 | 通常通知と敗北時の全呼び出し条件、各runの最終アンカー・クロップ・色合成、実画面比較 |
-| 戦闘警告・アイテム説明・長押し名 | 15.7.2では警告 `009eadc8`、描画 `006ddfb8`、アイテム説明 `005cf984`、名前生成 `006dd65c`。 | 16.0.3の対応と描画時引数。旧版やKBCSの設定値から補完しない |
+| 戦闘警告・アイテム説明・長押し名 | 15.7.2では警告 `009eadc8`、描画 `006ddfb8`、アイテム説明 `005cf984`、名前生成 `006dd65c`。 | 16.0.3の対応と描画時引数。旧版やKenkou Battle Cats Simulatorの設定値から補完しない |
 | 戦闘開始コンボ | 15.7.2 `005d5afc → 005d63f8`。40pxの名前と26pxの効果の根拠は同版資料。 | 16.0.3での生成・描画、実画面比較 |
 | 編成・にゃんコンボ図鑑 | 15.7.2の候補は編成 `00a72648 → 00a82394`、図鑑 `00895e64`、キャラ名・レア度 `0088ee54`、確認窓 `0088e208`。 | 16.0.3における各style、fit、配置、色と実画面比較 |
 
@@ -55,7 +55,7 @@
 | Roboto | 2048 | 2,797 | wght 100/400/900、wdth 75/100/100、ital 0/0/1（min/default/max） |
 | Noto Sans CJK JP TTC face 0 | 1000 | 44,776 | 静的、weight 400 |
 
-KBCSの日本語太字はブラウザで合成される。Pixel 8の選択結果と原本フォントとの差は下記の実測を参照。言語・文字種ごとの代替書体と絵文字の全構成は未調査。
+Kenkou Battle Cats Simulatorの日本語太字はブラウザで合成される。Pixel 8の選択結果と原本フォントとの差は下記の実測を参照。言語・文字種ごとの代替書体と絵文字の全構成は未調査。
 
 ## Pixel 8での計測
 
@@ -63,11 +63,11 @@ Android 15、API 35、ビルド `BP1A.250505.005.B1`、locale/Paint localeはja-
 
 - 30px、 `default_bold`、 `ALIGN_NORMAL`、wrap 0、strokeなしを通知の比較条件とした。Pixel 8の1行は高さ35px、baseline Y=28。20ケースともARGB_8888、sRGB、premultipliedで、rowBytesは幅×4、densityは420だった。
 - 固定wrap 39.75/40/40.25では1回目のlayout幅40/41/41、Bitmap幅44/45/45、高さ105。空文字は全面透明の5×35、2行は65×70だった。幅80指定の「かな」は85×35で、center/oppositeの行Xは12/25。結合濁点の「か」+濁点と合成済みの「が」は同じraw画素だった。
-- 混在文字の `TextRunShaper` はRobotoとNoto Sans CJKのTTC face 0を選び、通常はweightOverride=400、太字は700を報告。RobotoファイルのSHAはKBCSの変換元と同じ。日本語はSHA-256 `3e7e5afaac2c6d872592d76abedac03a51c6f0fc42d11e311ff2816a6c368afe`、Noto 2.004-H1のCFF2可変faceでwght 400/400/900（min/default/max）。同梱WOFF2の静的faceとはアウトライン形式、hmtx、GSUB、GPOSが異なる。Shaperは単行に対する同じPaintでの書体選択を示す。
+- 混在文字の `TextRunShaper` はRobotoとNoto Sans CJKのTTC face 0を選び、通常はweightOverride=400、太字は700を報告。RobotoファイルのSHAはKenkou Battle Cats Simulatorの変換元と同じ。日本語はSHA-256 `3e7e5afaac2c6d872592d76abedac03a51c6f0fc42d11e311ff2816a6c368afe`、Noto 2.004-H1のCFF2可変faceでwght 400/400/900（min/default/max）。同梱WOFF2の静的faceとはアウトライン形式、hmtx、GSUB、GPOSが異なる。Shaperは単行に対する同じPaintでの書体選択を示す。
 
-KBCS 0.1.63をWindowsのEdge 158.0.4370.33で実行し、 `battle-result-popup.js` が白で生成した文字runのCanvasを取得した。現行はweight 400でbaseline Y=31。比較では両画像の非透明画素の和集合を元に、透明度の絶対差の平均（0〜255）を計算した。baseline合わせはKBCS側を整数3px上へ移動。700の列は実験用にCanvasフォント指定だけを変更したもの。
+Kenkou Battle Cats Simulator 0.1.63をWindowsのEdge 158.0.4370.33で実行し、 `battle-result-popup.js` が白で生成した文字runのCanvasを取得した。現行はweight 400でbaseline Y=31。比較では両画像の非透明画素の和集合を元に、透明度の絶対差の平均（0〜255）を計算した。baseline合わせはKenkou Battle Cats Simulator側を整数3px上へ移動。700の列は実験用にCanvasフォント指定だけを変更したもの。
 
-| 入力 | Pixel 8 | 現行KBCS | 元のα MAE | baseline揃え | baseline揃え＋700 |
+| 入力 | Pixel 8 | 現行Kenkou Battle Cats Simulator | 元のα MAE | baseline揃え | baseline揃え＋700 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `Lv.50＋10　かな` | 228×35 | 223×39 | 139.8 | 87.9 | 47.9 |
 | `Lv.50+10` | 124×35 | 120×39 | 131.0 | 64.3 | 39.1 |
@@ -89,7 +89,7 @@ AOSPの `android-15.0.0_r34` はPixel 8の実測ビルドに対応する。 `not
 | `か`＋結合濁点 | 32.0 → 13.8 | 34 / 35 |
 | `Lv.50+10` | 39.1 → 39.1 | 126 / 124 |
 
-日本語のmask IoUは0.825から0.979へ改善した。欧文だけのサンプルは二つのKBCS条件間で画素が一致した。公開元のファイルと変換物はローカルの計測領域に保存した。
+日本語のmask IoUは0.825から0.979へ改善した。欧文だけのサンプルは二つのKenkou Battle Cats Simulator条件間で画素が一致した。公開元のファイルと変換物はローカルの計測領域に保存した。
 
 ## 端末で参照を収集する
 
@@ -108,7 +108,7 @@ py -c 'from zipfile import ZipFile; import sys; ZipFile(sys.argv[1],"a").write(s
 & "$tools/zipalign.exe" -f 4 "$probe/unsigned.apk" "$probe/aligned.apk"
 $key = "$probe/measurement-key.jks"
 if (-not (Test-Path $key)) {
-    & "$env:JAVA_HOME/bin/keytool.exe" -genkeypair -keyalg RSA -alias probe -keystore $key -storepass textprobe -keypass textprobe -dname 'CN=KBCS local text measurement' -validity 30
+    & "$env:JAVA_HOME/bin/keytool.exe" -genkeypair -keyalg RSA -alias probe -keystore $key -storepass textprobe -keypass textprobe -dname 'CN=Kenkou Battle Cats Simulator local text measurement' -validity 30
 }
 & "$tools/apksigner.bat" sign --ks $key --ks-pass pass:textprobe --key-pass pass:textprobe --out "$probe/probe.apk" "$probe/aligned.apk"
 & $adb -d install "$probe/probe.apk"

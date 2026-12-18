@@ -55,7 +55,7 @@ python -m matcher.logic_detail --db <完成tracking.sqlite> --indexes <旧構造
 
 ## Actionsでの再生成
 
-KBCSのmainへ実装を反映してから実行する。GitHubへの書込とworkflow実行は個別承認を得る。
+Kenkou Battle Cats Simulatorのmainへ実装を反映してから実行する。GitHubへの書込とworkflow実行は個別承認を得る。
 
 - `analyze` は新規解析とチェックポイント・構造保存。
 - `backfill` は不足する現行エクスポーターの構造をReleaseへ保存。

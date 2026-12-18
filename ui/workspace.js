@@ -34,7 +34,7 @@ export function initializeWorkspace(){
   const compactLayout=()=>innerWidth<800||(reserveCenter&&shell.clientWidth<(studio?900:780));
   const detailPanelLimit=()=>Math.min(440,Math.floor((shell.clientWidth-370)/2));
   const titles={'forgery':'偽造','nyanko-club-forgery':'にゃんこクラブ偽造','character-studio':'キャラ作成','stage-studio':'ステージ作成','studio-pack':'作品パック','studio-guide':'素材ガイド','settings':'設定','inventory':'持ち物','stage-sortie':'出撃準備','formation':'キャラクター編成','stage-play':'ステージ Play','unit-motion':'キャラモーション','enemy-motion':'敵モーション','effect-motion':'その他モーション','unit-search':'キャラ検索','unit-detail':'キャラ詳細','tunit-search':'敵検索','tunit-detail':'敵詳細','stage-search':'ステージ検索','stage-detail':'ステージ詳細','display-settings':'DBの表示設定',home:'ホーム'};
-  const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'KBCS';
+  const title=page==='gacha'?'ガチャ一覧':titles[page]||main.querySelector('h1')?.textContent||'Kenkou Battle Cats Simulator';
   let saved={};
   try{saved=JSON.parse(localStorage.getItem('kbcs:workspace')||'{}')||{};}catch{}
   const boundedWidth=(value,fallback)=>Math.max(200,Math.min(440,Number(value)||fallback));
@@ -282,11 +282,11 @@ export function initializeWorkspace(){
   const updateStatus=()=>{
     const count=element('unit-result-count')||element('enemy-count')||element('unit-summary')||element('stage-count')||element('data-state');
     const version=element('unit-data-version')||element('unit-detail-version')||element('enemy-version')||element('stage-version');
-    element('workspace-status').textContent=count?.textContent||document.title.replace(/ \| KBCS?$/,'');
+    element('workspace-status').textContent=count?.textContent||document.title.replace(/ \| Kenkou Battle Cats Simulator$/,'');
     element('workspace-version').textContent=version?.textContent||'';
     const ready=page==='unit-search'?!element('unit-search-form').inert:page==='tunit-search'?!element('enemy-filters').inert:page==='unit-detail'?!element('unit-detail-content').hidden:page==='tunit-detail'?!element('enemy-content').hidden:true;
     left.content.inert=!ready;right.content.inert=!ready;
-    const current=page.endsWith('detail')?document.title.replace(/ \| KBCS?$/,''):title;
+    const current=page.endsWith('detail')?document.title.replace(/ \| Kenkou Battle Cats Simulator$/,''):title;
     viewbar.firstElementChild.textContent=current;
   };
   const observer=new MutationObserver(updateStatus);

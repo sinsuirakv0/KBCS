@@ -6,7 +6,7 @@
 
 ## 現在の描画箇所
 
-| 対象 | KBCSの経路 |
+| 対象 | Kenkou Battle Cats Simulatorの経路 |
 | --- | --- |
 | 戦闘の警告、アイテム、長押し名、開始コンボ | `battle-screen.js` のCanvas。警告の縁と長い名前の縮小もCanvas側。 |
 | コンテニュー、敗北ヒントと通知 | `battle-results.js` のCanvas。報酬と通知は `battle-result-popup.js` のrun別CanvasとRust/C++の窓配置を共用。通知の計測と描画は同じウェイト700を使う。 |

@@ -138,7 +138,8 @@ fn windows_shortcut(executable: &Path, root: &Path, directory: Option<&Path>) ->
             Path::new(&previous)
                 .canonicalize()
                 .is_ok_and(|previous| previous == executable)
-                || description == "KBCS",
+                || description == "KBCS"
+                || description == crate::DISPLAY_NAME,
             "同名の別のショートカットが存在します"
         );
     }
@@ -156,7 +157,7 @@ fn windows_shortcut(executable: &Path, root: &Path, directory: Option<&Path>) ->
         link.SetArguments(&HSTRING::from(arguments))?;
         link.SetWorkingDirectory(&HSTRING::from(shell_path(parent)))?;
         link.SetIconLocation(&HSTRING::from(target), 0)?;
-        link.SetDescription(&HSTRING::from("KBCS"))?;
+        link.SetDescription(&HSTRING::from(crate::DISPLAY_NAME))?;
         link.cast::<IPersistFile>()?
             .Save(&HSTRING::from(shell_path(&path)), true)
             .context("デスクトップに追加できません")?;

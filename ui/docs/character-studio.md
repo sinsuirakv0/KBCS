@@ -33,7 +33,7 @@
 
 ### 設計時に比較した操作
 
-BCU-java-PC の[部位の変形](https://github.com/battlecatsultimate/BCU-java-PC/blob/1070b181eddc6e340ac6e12c539008ef17e18468/src/main/java/page/anim/MaModelEditPage.java#L146-L203)、[キー行](https://github.com/battlecatsultimate/BCU-java-PC/blob/1070b181eddc6e340ac6e12c539008ef17e18468/src/main/java/page/anim/PartEditTable.java#L18-L97)、[ファイルの診断](https://github.com/battlecatsultimate/BCU-java-PC/blob/1070b181eddc6e340ac6e12c539008ef17e18468/src/main/java/page/pack/PackValidationPage.java#L83-L158)を、対象選択と数値の対応、エラーからの修正の参考にした。KBCSでは左右の既存パネルを使い、中央は見た目の確認を優先する。コードや画像は流用せず、他ツールのパック形式との互換性はない。
+BCU-java-PC の[部位の変形](https://github.com/battlecatsultimate/BCU-java-PC/blob/1070b181eddc6e340ac6e12c539008ef17e18468/src/main/java/page/anim/MaModelEditPage.java#L146-L203)、[キー行](https://github.com/battlecatsultimate/BCU-java-PC/blob/1070b181eddc6e340ac6e12c539008ef17e18468/src/main/java/page/anim/PartEditTable.java#L18-L97)、[ファイルの診断](https://github.com/battlecatsultimate/BCU-java-PC/blob/1070b181eddc6e340ac6e12c539008ef17e18468/src/main/java/page/pack/PackValidationPage.java#L83-L158)を、対象選択と数値の対応、エラーからの修正の参考にした。Kenkou Battle Cats Simulatorでは左右の既存パネルを使い、中央は見た目の確認を優先する。コードや画像は流用せず、他ツールのパック形式との互換性はない。
 
 ## 値と計算
 

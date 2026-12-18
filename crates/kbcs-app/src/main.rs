@@ -23,6 +23,8 @@ use anyhow::{Context, Result};
 use kbcs_data::{import, store::Database};
 use std::path::PathBuf;
 
+const DISPLAY_NAME: &str = "Kenkou Battle Cats Simulator";
+
 #[cfg(windows)]
 #[link(name = "kernel32")]
 unsafe extern "system" {
@@ -66,11 +68,11 @@ fn main() -> Result<()> {
                 kind: u32,
             ) -> i32;
         }
-        let message: Vec<u16> = format!("KBCSを起動できませんでした。\n\n{error:#}")
+        let message: Vec<u16> = format!("{DISPLAY_NAME}を起動できませんでした。\n\n{error:#}")
             .encode_utf16()
             .chain([0])
             .collect();
-        let title: Vec<u16> = "KBCS".encode_utf16().chain([0]).collect();
+        let title: Vec<u16> = DISPLAY_NAME.encode_utf16().chain([0]).collect();
         unsafe {
             MessageBoxW(std::ptr::null_mut(), message.as_ptr(), title.as_ptr(), 0x10);
         }

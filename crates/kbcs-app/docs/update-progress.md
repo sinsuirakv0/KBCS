@@ -9,7 +9,7 @@
 | phase | unit | completed / total | name |
 |---|---|---|---|
 | download | bytes | その試行で受信・書込み済みのバイト数 / 対象 ZIP の配布サイズ | ZIP名 |
-| extract | files | 読み出し・書込み・記録済みのファイル数 / ZIP の中央索引でディレクトリを除いた件数 | フォルダ名、または KBCS |
+| extract | files | 読み出し・書込み・記録済みのファイル数 / ZIP の中央索引でディレクトリを除いた件数 | フォルダ名、または Kenkou Battle Cats Simulator |
 | source | files | 内容確認に成功した原本数 / 今回の先読み対象として選んだ件数 | 省略 |
 | unit | units | 全形態の登録を終えたキャラ数 / 今回の取り込み対象キャラ数 | 省略 |
 

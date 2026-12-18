@@ -51,7 +51,7 @@ Windowsの `indexer.memory.enforce_memory` は、起動したJVM直下のdecompi
 tarを丸ごと展開せず、唯一のapp.apkを固定パスへ取り出す。検証済みAPKは毎回SHA-256を再確認して再利用する。
 manifestだけの小さなZIPを既存apktoolへ渡す。apktool.ymlのversionInfoはmanifestから取り出された版属性で、元APKの同一性はSHA-256で保証する。
 workflowは読取のみ。署名検証・Split統合の信頼根拠は既存公開workflowと確定済みmerged hashであり、v1で署名検証器を重複実装しない。
-通常の解析ではAPKや疑似コードを外部へ送らない。今回のユーザー指示によるPrivate KBCSへの資料保存は別途行い、大容量資料をPrivate Releaseへ保存する。認証情報は成果物へ含めない。
+通常の解析ではAPKや疑似コードを外部へ送らない。今回のユーザー指示によるPrivate Kenkou Battle Cats Simulatorへの資料保存は別途行い、大容量資料をPrivate Releaseへ保存する。認証情報は成果物へ含めない。
 
 ## 将来の版差分
 

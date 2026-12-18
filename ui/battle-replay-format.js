@@ -61,7 +61,7 @@ export function verifyReplayIdentity(id, expected=null){
  string(id.region,12,'地域',/^[a-z0-9-]+$/);
  choice(id.surface,surfaces,'戦闘を計算した環境');
  if(expected){
-  if(id.engine!==expected.engine)issue('戦闘エンジン','対応する同じKBCSのビルドを開いてください');
+  if(id.engine!==expected.engine)issue('戦闘エンジン','対応する同じKenkou Battle Cats Simulatorのビルドを開いてください');
   if(id.dataVersion!==expected.dataVersion||id.buildId!==expected.buildId||id.dataRevision!==expected.dataRevision||id.region!==expected.region)
    issue('DB','記録時と同じ地域・ビルドのデータが必要です');
   if(id.surface!==expected.surface)issue('戦闘環境','記録した環境（PC版・スマホ版）で開いてください');

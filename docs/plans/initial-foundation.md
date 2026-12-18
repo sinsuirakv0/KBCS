@@ -6,13 +6,13 @@
 
 |リポジトリ|参照した主要ファイル・状態|
 |---|---|
-|KBCS|旧README/AGENTS、research/README、docs/complete-report、CLI stats。解析資産は既存位置に保全|
+|Kenkou Battle Cats Simulator|旧README/AGENTS、research/README、docs/complete-report、CLI stats。解析資産は既存位置に保全|
 |kbc-web (`c9d762eaa68ce59650c71cbc35a4b2e07cd72726`)|tools/unit-data.js、enemy-data.js、stage-data.js、motion-data.js、features/units/docs、shared/game/unit-stats.js・character-motion.js・motion-project.js、shared/ui/tokens.css、private/data/unit-db/database.json|
 |KBC-rakv0-assets (`db586c92df34ab54f4417a03fa1553a4faeac134`)|metadata/jp/current.json、generated配下のmanifest/indexes/assets/site/characters、原本unitCSV・unitbuy・unitlevel・説明・maanim、overrides、scripts/platform-client.mjs、docs/data-platform.md|
 |battlecats-apk (`9a2ead9b1460f191fef53e67e1465a0ba9e1b5ce`)|README、engine/docs/README、engine/src/generate.rs。署名検証・復号・優先度選択は上流の責務と確認|
 |隣接KBC-rakv0-lab（Git管理外）|unit-db/compile.mjs・source.mjs・overrides.mjs・docs/native-verification、enemy-db/compile、stage-db/compile。Web生成処理の実際の所在を確認|
 
-Webのschema9 DBはassets `ebb11d6ad05b14e84d0ceb0c294bc44547e3a097` / build末尾914471a27bb5c091、今回のKBCSはassets末尾db586c92 / build末尾a1b5a0d5f2842fb8。差を無視せず、Web側commitの採用元索引をgit showで読み、882件すべてのunitCSV SHAが今回の取り込みと一致することを確認してから数値比較した。
+Webのschema9 DBはassets `ebb11d6ad05b14e84d0ceb0c294bc44547e3a097` / build末尾914471a27bb5c091、今回のKenkou Battle Cats Simulatorはassets末尾db586c92 / build末尾a1b5a0d5f2842fb8。差を無視せず、Web側commitの採用元索引をgit showで読み、882件すべてのunitCSV SHAが今回の取り込みと一致することを確認してから数値比較した。
 
 ## Phase 1〜3: 実装
 
@@ -48,7 +48,7 @@ C++の次段階は対象版の解析根拠を付けた独立状態/固定ステ�
 
 ユーザー指定: キャラデータの入口はunit-search、アイコンを多く使う、Webの画面自体を再利用、サイド画面で注釈できるHTMLプレビューを用意する。これを受け、eguiによる別UIとその依存を削除した。再利用元ファイルと差分はui/upstream.json・scripts/sync-ui.py・ui/docs/README.mdで管理する。
 
-初期プレビューは既存Webの実データを使ってサイド画面へ表示し、882キャラの一覧、実アイコンとCSS、ブラウザconsoleエラーなしを確認した。最終プレビューとネイティブ版は共通Serviceを介してKBCSのSQLiteへ接続する。通常版の専用プロトコルと、注釈用のループバックHTTPを分離し、外部ホスティングは利用しない。
+初期プレビューは既存Webの実データを使ってサイド画面へ表示し、882キャラの一覧、実アイコンとCSS、ブラウザconsoleエラーなしを確認した。最終プレビューとネイティブ版は共通Serviceを介してKenkou Battle Cats SimulatorのSQLiteへ接続する。通常版の専用プロトコルと、注釈用のループバックHTTPを分離し、外部ホスティングは利用しない。
 
 スキーマ2では上限Lv・種類・精霊判定、キャラアイコン参照を追加。必要なPNGとアトラスを原本と一緒に保持する。ユーザーが提供した原本と手動補完を混同しない。Web用のschema9はviewアダプタの出力で、正本ではない。
 

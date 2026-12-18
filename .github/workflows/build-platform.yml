@@ -193,7 +193,7 @@ jobs:
   publish:
     name: Publish ${{ inputs.platform }}
     needs: build
-    if: inputs.publish && github.repository == 'sinsuirakv0/KBCS' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == format('refs/tags/{0}', inputs.tag))
+    if: inputs.publish && github.repository == 'sinsuirakv0/Kenkou-Battle-Cats-Simulator' && github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == format('refs/tags/{0}', inputs.tag))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

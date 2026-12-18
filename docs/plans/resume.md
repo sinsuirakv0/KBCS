@@ -60,9 +60,9 @@
 
 記録.local/fix-verification.json、.local/fix-api-verification.json。検証DBは.local/import-performance、原本は.local/integrated-dataを共有参照。ユーザーのAppData/既存GUIは操作していない。詳細はui/docs/formation.md、ui/docs/stage-sortie.md、crates/kbcs-data/docs/releases.md、native/kbcs-core/docs/battle-screen.md。
 
-# 公開完了（2026-10-29 / KBCS 0.1.36）
+# 公開完了（2026-10-29 / Kenkou Battle Cats Simulator 0.1.36）
 
-公開URL: https://github.com/sinsuirakv0/KBCS/releases/tag/kbcs-v0.1.36 。タグは`0d6a50ec3779a0ba424f80f2a492cbc7d577a1ba`。Windows x64・Mac arm64・Mac x64の3ZIPと各SHA/ビルドJSONを公開した。READMEとリリース説明にはOS別の直接リンク、Source code ZIP、導入手順を置いた。MacはmacOS 14以上・開発用署名で、Developer ID/公証は未設定。
+公開URL: https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/releases/tag/kbcs-v0.1.36 。タグは`0d6a50ec3779a0ba424f80f2a492cbc7d577a1ba`。Windows x64・Mac arm64・Mac x64の3ZIPと各SHA/ビルドJSONを公開した。READMEとリリース説明にはOS別の直接リンク、Source code ZIP、導入手順を置いた。MacはmacOS 14以上・開発用署名で、Developer ID/公証は未設定。
 
 - main CI 40815206591は3環境すべて成功。タグCI 40816291677も3ビルドで計算/データ39件＋compile_fail1、JS3本、clippy、配布物の実WebView接続/単独起動/署名/CPUを通過。コードと戦闘をOS別に複製していない。
 - タグCIの公開stepでdraftのRESTタグ取得が404となったため、gh release viewのapiUrlからIDで取得する経路へ修正した。同じタグのCI成果物を再ビルド・タグ上書きせず、修正したpublish-release.pyで版/commit/全SHA・GitHubのサイズ/配布SHAを再検証して公開。修正はmainにも反映する。今後のタグは修正済み公開処理を使う。
@@ -466,7 +466,7 @@ research/verify/battle_controls.pyとbattle-controls-vectors.jsonを追加。ス
 
 battle_screen.cpp→bridge→/api/battle-screenを追加。解放後5回の入力更新で生成要求、長押し14更新で説明表示と解放の抑制、1/2段・ページ拡縮と描画順を実装。速度は経済・充填の論理更新だけを1/2/3回進め、入力待ちを短縮しない。全必要素材のデコード完了まで全面暗転、その後C++頂点で退出する。ステージのサイドバーは戦闘中に非表示・一時閉鎖し、戻ると復元する。
 
-キャラ・敵の実生成、移動、砲撃本体、再生産待機の開始/確定、ニャンピュータ・スニャイパーの実行は未接続。生成成功を仮定して残高を消費しない。一時停止はKBCSの再開/段数/ページ/準備へ戻るメニューで、本家全オプションの配置移植ではない。特別なスロット・スワイプ・可変ズーム・固定編成/施設上書き・連続背景演出/BGMも残る。[原本と境界](../../native/kbcs-core/docs/battle-screen.md)、[UI](../../ui/docs/stage-sortie.md)。
+キャラ・敵の実生成、移動、砲撃本体、再生産待機の開始/確定、ニャンピュータ・スニャイパーの実行は未接続。生成成功を仮定して残高を消費しない。一時停止はKenkou Battle Cats Simulatorの再開/段数/ページ/準備へ戻るメニューで、本家全オプションの配置移植ではない。特別なスロット・スワイプ・可変ズーム・固定編成/施設上書き・連続背景演出/BGMも残る。[原本と境界](../../native/kbcs-core/docs/battle-screen.md)、[UI](../../ui/docs/stage-sortie.md)。
 
 ---
 # 再開メモ（2026-10-25 / 0.1.28 出撃準備と共通計算）
@@ -669,7 +669,7 @@ workspace7テスト、clippy全target、実データ比較、JS構文、BOM、re
 
 ## GitHub保存と再起動後の再開
 
-前回の保存先は既存の非公開リポジトリsinsuirakv0/KBCS。0.1.8のソースはmainの1cbd7d6、動作版と検証結果はRelease `kbcs-v0.1.8`へ送信・ハッシュ照合済み。今回の0.1.9〜0.1.14は未コミット・未送信。既存の大容量ネイティブ資料はRelease `native-v15.7.2`を維持する。実使用DBと旧snapshotはローカルに保全し、必要なら同じassets版から再生成できる。
+前回の保存先は既存の非公開リポジトリsinsuirakv0/Kenkou-Battle-Cats-Simulator。0.1.8のソースはmainの1cbd7d6、動作版と検証結果はRelease `kbcs-v0.1.8`へ送信・ハッシュ照合済み。今回の0.1.9〜0.1.14は未コミット・未送信。既存の大容量ネイティブ資料はRelease `native-v15.7.2`を維持する。実使用DBと旧snapshotはローカルに保全し、必要なら同じassets版から再生成できる。
 
 ```powershell
 ./.local/dist/0.1.14/kbcs.exe preview --bind 127.0.0.1:4817 | Out-Host

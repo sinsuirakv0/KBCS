@@ -9,7 +9,7 @@ import subprocess
 import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
-REPOSITORY = "sinsuirakv0/KBCS"
+REPOSITORY = "sinsuirakv0/Kenkou-Battle-Cats-Simulator"
 VERSION = r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)"
 
 
@@ -101,7 +101,7 @@ def update_files(root, version, previous):
     if not notes.exists():
         tag = "kbcs-v" + version
         base = f"https://github.com/{REPOSITORY}"
-        lines = [f"# KBCS {version}", "", "テスト・ビルド・単独起動検査に成功した環境から順に公開します。", "",
+        lines = [f"# Kenkou Battle Cats Simulator {version}", "", "テスト・ビルド・単独起動検査に成功した環境から順に公開します。", "",
                  "下の **Assets** から使用する端末のZIPを取得してください。", "",
                  "| 端末 | ファイル名の末尾 |", "| --- | --- |",
                  "| Windows | `windows-x64.zip` |", "| Mac・Mシリーズ | `macos-arm64.zip` |",

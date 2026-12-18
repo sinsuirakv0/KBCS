@@ -60,7 +60,7 @@ WKWebViewの初期化スクリプトのdynamic importはdocumentのURLを明示�
 
 起動検査の標準出力/エラーは一時ファイルで受ける。WebView2の子プロセスにpipeが引き継がれても、親の終了を検知した後に出力読取で待ち続けないようにする。タイムアウト時も途中のエラーログを表示する。
 
-`desktop-check`の別窓はMacで親のWKWebView設定を受け取る。0.1.55ではabout:blankからも検査が起動し、別窓でルート相対URLが解決できず先に失敗を送った。検査の開始はアプリのURLに限定し、別窓のDOM・CSS・録画を含む既存の確認項目は親から実行する。[実行ログ](https://github.com/sinsuirakv0/KBCS/actions/runs/44506975199/job/135501422496)
+`desktop-check`の別窓はMacで親のWKWebView設定を受け取る。0.1.55ではabout:blankからも検査が起動し、別窓でルート相対URLが解決できず先に失敗を送った。検査の開始はアプリのURLに限定し、別窓のDOM・CSS・録画を含む既存の確認項目は親から実行する。[実行ログ](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/44506975199/job/135501422496)
 
 実WebViewの検査はpackage.pyでDLL/Info.plist/署名を揃えた後の配布物に対して実行する。ビルドツリーの実行ファイルや、開発用PATH内のWebView2Loaderを前提にしない。検査成功後にZIPを作る。
 
@@ -71,11 +71,11 @@ GitHubのdraftはreleases/tags/TAGで404になる。公開前のSHA検証ではg
 
 ## 2026-11-02: Windowsデスクトップリンク
 
-`desktop::start`→shortcut::ensure_once、設定の明示操作→shortcut::createを共用する。既存実装はmarkerが存在すると再確認せず、同じ対象のリンクが存在してもArguments/WorkingDirectoryを修復しなかった。KBCS管理リンク（Description=KBCS）は現在のexeとdata-dirへ更新する。同名の別アプリのリンクは置換しない。利用者が削除したリンクは自動で復活させない。
+`desktop::start`→shortcut::ensure_once、設定の明示操作→shortcut::createを共用する。既存実装はmarkerが存在すると再確認せず、同じ対象のリンクが存在してもArguments/WorkingDirectoryを修復しなかった。Kenkou Battle Cats Simulator管理リンク（Description=Kenkou Battle Cats Simulator）は現在のexeとdata-dirへ更新する。同名の別アプリのリンクは置換しない。利用者が削除したリンクは自動で復活させない。
 
 Windowsのリンクは`ComApartment`→`IShellLinkW`→`IPersistFile`で作成・読込・更新する。Desktopは`SHGetKnownFolderPath(FOLDERID_Desktop)`で解決し、OneDrive等への移動もOSの設定に従う。パス・引数・作業ディレクトリ・アイコン・説明を全てUTF-16で渡す。COMインターフェイスを先に解放し、この呼出で初期化した分だけCoUninitializeする。既に別方式でCOMが初期化済みの場合は、既存の初期化を解放しない。
 
-[Windows CIの失敗](https://github.com/sinsuirakv0/KBCS/actions/runs/41442051767/job/125266161116)は、コンパイル後のショートカット試験がWScript.ShellのTargetPath設定でArgumentExceptionになったもの。従来のWSH経路へシステム文字コード外の文字を含むパスを渡し、ローカルでも絵文字入りの起動先で同じエラーを再現した。Windowsのシステムロケールに依存するこの経路を廃止した。テストの日本語パスをASCIIへ変えて回避しない。
+[Windows CIの失敗](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/41442051767/job/125266161116)は、コンパイル後のショートカット試験がWScript.ShellのTargetPath設定でArgumentExceptionになったもの。従来のWSH経路へシステム文字コード外の文字を含むパスを渡し、ローカルでも絵文字入りの起動先で同じエラーを再現した。Windowsのシステムロケールに依存するこの経路を廃止した。テストの日本語パスをASCIIへ変えて回避しない。
 
 拡張接頭辞はShell用に正規化する。data-dirの引数はWindows argv規則で引用し、スペース・日本語・末尾の区切り文字を保持する。Macの.appリンクの経路は変更していない。WindowsのGUI開始が失敗した場合は、コンソールがない状態でも原因をMessageBoxへ表示する。
 
@@ -86,6 +86,6 @@ APIの契約: [IShellLinkW](https://learn.microsoft.com/en-us/windows/win32/api/
 
 ### 短縮パスと実体の照合
 
-[続くWindows CIの失敗](https://github.com/sinsuirakv0/KBCS/actions/runs/41447795035/job/125285228866)では、リンク自体の作成は成功していたが、TEMPの`RUNNER~1`とShellが返した`runneradmin`を文字列で比較して試験が停止した。日本語の文字コード問題とは別の原因。存在するexe・Desktop・data-dirはcanonicalizeで実体のパスへ揃え、Shell用の拡張接頭辞の変換は保存直前に行う。まだ存在しない.lnkの保存先はcanonicalizeしない。既存リンクの所有判定も大文字小文字を無視する文字列比較ではなく、起動先をcanonicalizeして照合する。Description=KBCSの管理リンクは旧exeが削除済みでも更新できる。
+[続くWindows CIの失敗](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/actions/runs/41447795035/job/125285228866)では、リンク自体の作成は成功していたが、TEMPの`RUNNER~1`とShellが返した`runneradmin`を文字列で比較して試験が停止した。日本語の文字コード問題とは別の原因。存在するexe・Desktop・data-dirはcanonicalizeで実体のパスへ揃え、Shell用の拡張接頭辞の変換は保存直前に行う。まだ存在しない.lnkの保存先はcanonicalizeしない。既存リンクの所有判定も大文字小文字を無視する文字列比較ではなく、起動先をcanonicalizeして照合する。Description=Kenkou Battle Cats Simulatorの管理リンクは旧exeが削除済みでも更新できる。
 
 回帰試験はGetShortPathNameWで得た保存先と元のUnicode保存先を両方使い、実際の.lnkを作成・読込・修復する。短縮名を生成しないボリュームでもUnicodeの試験は省略しない。Shellが返す起動先と作業ディレクトリはファイルシステム上の保存先を照合し、data-dir引数は引用を含め完全一致を確認する。Descriptionなしの同一実行先も更新する。ローカル成功だけでCI完了とはせず、GitHub上のWindows試験・ビルド・配布物検査・公開を確認する。

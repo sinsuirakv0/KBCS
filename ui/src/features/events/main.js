@@ -308,7 +308,7 @@ function renderStageExtra(body,event){
   if(state==='ready'){
     const info=matchedMaps[0],{rows,conditions,rewards,truncated}=stageDetail.facts;
     body.replaceChildren(
-      node('p','KBCSのJP導入データ v'+info.gameVersion+'。イベント配信元とは別の情報です。','db-meta'),
+      node('p','Kenkou Battle Cats SimulatorのJP導入データ v'+info.gameVersion+'。イベント配信元とは別の情報です。','db-meta'),
       ...(rows.length?[facts(rows)]:[]),
       ...(conditions.length?[facts(conditions)]:[]),
       ...(rewards.length?[node('h4','確認できたステージ報酬'),facts(rewards)]:[node('p','この範囲で確認できるステージ報酬はありません。')]),

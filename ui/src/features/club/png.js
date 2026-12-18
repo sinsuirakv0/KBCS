@@ -8,7 +8,7 @@ export async function markPng(blob){
   if(blob.size<45||sign.join()!=='137,80,78,71,13,10,26,10'||header.join()!=='0,0,0,13,73,72,68,82'||end.join()!=='0,0,0,0,73,69,78,68,174,66,96,130'){
     throw Error('PNGを作れませんでした。出力倍率を下げてください。');
   }
-  const data=new TextEncoder().encode('iTXtComment\0\0\0ja\0コメント\0KBCS 非公式・作成画像。実際の会員情報ではありません。');
+  const data=new TextEncoder().encode('iTXtComment\0\0\0ja\0コメント\0Kenkou Battle Cats Simulator 非公式・作成画像。実際の会員情報ではありません。');
   const chunk=new Uint8Array(data.length+8);
   const view=new DataView(chunk.buffer);
   view.setUint32(0,data.length-4);

@@ -12,7 +12,7 @@
         "index": 0,
         "meaning": "敵城外観番号",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -21,7 +21,7 @@
         "index": 1,
         "meaning": "コンティニュー不可",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -30,7 +30,7 @@
         "index": 2,
         "meaning": "直接EX出現率(%)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -39,7 +39,7 @@
         "index": 3,
         "meaning": "直接EXマップ内部番号",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -48,7 +48,7 @@
         "index": 4,
         "meaning": "EX面index下限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -57,7 +57,7 @@
         "index": 5,
         "meaning": "EX面index上限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       }
     ],
@@ -68,7 +68,7 @@
         "index": 0,
         "meaning": "ステージ幅(raw;内部×4)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -77,7 +77,7 @@
         "index": 1,
         "meaning": "敵城HP",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -86,7 +86,7 @@
         "index": 2,
         "meaning": "敵全体の生産間隔下限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -95,7 +95,7 @@
         "index": 3,
         "meaning": "敵全体の生産間隔上限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -104,7 +104,7 @@
         "index": 4,
         "meaning": "背景ID",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -113,7 +113,7 @@
         "index": 5,
         "meaning": "敵同時存在上限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -122,7 +122,7 @@
         "index": 6,
         "meaning": "敵城ユニットraw ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -131,7 +131,7 @@
         "index": 7,
         "meaning": "時間制限(分;通常×1800F)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -140,7 +140,7 @@
         "index": 8,
         "meaning": "敵城の保護/無敵指定",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/0099f/0099fe4c.md",
         "note": ""
       },
       {
@@ -149,7 +149,7 @@
         "index": 9,
         "meaning": "戦闘設定行の予約・現行ローダー不使用の第10数値列",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/009d6/009d6cf8.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/009d6/009d6cf8.md",
         "note": "当該ローダーでの不使用を確認しただけで、全版・改造データの任意の別ローダーで絶対に使用されないという否定はできない。9列目の原値は維持。"
       }
     ],
@@ -160,7 +160,7 @@
         "index": 0,
         "meaning": "敵raw ID(0終端;表示ID=raw-2)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -169,7 +169,7 @@
         "index": 1,
         "meaning": "出現数(0無限)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -178,7 +178,7 @@
         "index": 2,
         "meaning": "初回待機(raw×2)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -187,7 +187,7 @@
         "index": 3,
         "meaning": "再出現最短待機(raw×2)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -196,7 +196,7 @@
         "index": 4,
         "meaning": "再出現最長待機(raw×2)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -205,7 +205,7 @@
         "index": 5,
         "meaning": "敵城HP%または累積ダメージ絶対値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/006ef/006ef2b0.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/006ef/006ef2b0.md",
         "note": ""
       },
       {
@@ -214,7 +214,7 @@
         "index": 6,
         "meaning": "描画レイヤー最小",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -223,7 +223,7 @@
         "index": 7,
         "meaning": "描画レイヤー最大",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -232,7 +232,7 @@
         "index": 8,
         "meaning": "ボス出現演出コード(0,1,2)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -241,7 +241,7 @@
         "index": 9,
         "meaning": "敵HP倍率(%)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -250,7 +250,7 @@
         "index": 10,
         "meaning": "撃破スコア原値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06ae4.md",
         "note": ""
       },
       {
@@ -259,7 +259,7 @@
         "index": 11,
         "meaning": "敵攻撃倍率(%;0ならHP倍率へ代替)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06cb8.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/00a06/00a06cb8.md",
         "note": ""
       },
       {
@@ -268,7 +268,7 @@
         "index": 12,
         "meaning": "城条件による待機保持フラグ",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/006ef/006ef2b0.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/006ef/006ef2b0.md",
         "note": ""
       },
       {
@@ -277,7 +277,7 @@
         "index": 13,
         "meaning": "敵出現を許可する味方死亡累積数の閾値",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00a65/00a653d0.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00a65/00a653d0.md",
         "note": "本家側の+0x1120への加算命令の発見・追跡は未完了。閾値としての用途はネイティブで確認、増分の発生源はKBCS側実装と外部独立データによるクロスチェック。"
       }
     ],
@@ -288,7 +288,7 @@
         "index": 0,
         "meaning": "画面マップ番号/パターン",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -297,7 +297,7 @@
         "index": 1,
         "meaning": "通常報酬の保存番号(<=399)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -306,7 +306,7 @@
         "index": 2,
         "meaning": "スコア報酬の保存番号(<=199)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -315,7 +315,7 @@
         "index": 3,
         "meaning": "マップ表示条件コード",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -324,7 +324,7 @@
         "index": 4,
         "meaning": "ステージ挑戦条件コード",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -333,7 +333,7 @@
         "index": 5,
         "meaning": "ユーザーランク解放閾値",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/007d3/007d3200.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/007d3/007d3200.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -342,7 +342,7 @@
         "index": 6,
         "meaning": "ステージヘッダー上で指定された出撃時消費資源種別（0=統率力、1=アイテムを示すコード）",
         "confidence": "C",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "本家が実際に統率力/アイテムを差し引く処理の列index6とのデータフローは未追跡。ネコビタン消費は別規則のため、この列名で最終支払通貨まで確定したと解釈しない。"
       }
     ],
@@ -353,7 +353,7 @@
         "index": 0,
         "meaning": "マップパターン番号（REなどは例外）",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009a3/009a3a30.md",
         "note": "Chapter / RE use distinct formats"
       }
     ],
@@ -364,7 +364,7 @@
         "index": 0,
         "meaning": "出撃コスト(raw;統率力または通貨・個数のパック値)",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -373,7 +373,7 @@
         "index": 1,
         "meaning": "基礎XP",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -382,7 +382,7 @@
         "index": 2,
         "meaning": "開始BGM",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -391,7 +391,7 @@
         "index": 3,
         "meaning": "敵城HP%でBGM切替する閾値",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -400,7 +400,7 @@
         "index": 4,
         "meaning": "後半BGM",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -409,7 +409,7 @@
         "index": 5,
         "meaning": "第1報酬比較値または重み",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -418,7 +418,7 @@
         "index": 6,
         "meaning": "第1報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -427,7 +427,7 @@
         "index": 7,
         "meaning": "第1報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -436,7 +436,7 @@
         "index": 8,
         "meaning": "報酬モード(-4,-3,-2,-1,0,1,2)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -445,7 +445,7 @@
         "index": 9,
         "meaning": "第2報酬比較値/重み",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -454,7 +454,7 @@
         "index": 10,
         "meaning": "第2報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -463,7 +463,7 @@
         "index": 11,
         "meaning": "第2報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -472,7 +472,7 @@
         "index": 12,
         "meaning": "第3報酬比較値/重み",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -481,7 +481,7 @@
         "index": 13,
         "meaning": "第3報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -490,7 +490,7 @@
         "index": 14,
         "meaning": "第3報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       },
       {
@@ -499,7 +499,7 @@
         "index": 15,
         "meaning": "スコア報酬フラグ",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "Chapter / RE use distinct formats"
       }
     ],
@@ -510,7 +510,7 @@
         "index": 0,
         "meaning": "global MapID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e4/009e4474.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e4/009e4474.md",
         "note": ""
       },
       {
@@ -519,7 +519,7 @@
         "index": 1,
         "meaning": "冠インデックス(0基準;-1全冠)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e4/009e4474.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e4/009e4474.md",
         "note": ""
       },
       {
@@ -528,7 +528,7 @@
         "index": 2,
         "meaning": "面インデックス(0基準;-1全ステージ)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e4/009e4474.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e4/009e4474.md",
         "note": ""
       },
       {
@@ -537,7 +537,7 @@
         "index": 3,
         "meaning": "許可レア度bitmask",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
         "note": ""
       },
       {
@@ -546,7 +546,7 @@
         "index": 4,
         "meaning": "味方同時出撃数上限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
         "note": ""
       },
       {
@@ -555,7 +555,7 @@
         "index": 5,
         "meaning": "編成スロット制限(1なら先頭5枠)",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
         "note": ""
       },
       {
@@ -564,7 +564,7 @@
         "index": 6,
         "meaning": "キャラ生産コスト下限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
         "note": ""
       },
       {
@@ -573,7 +573,7 @@
         "index": 7,
         "meaning": "キャラ生産コスト上限",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
         "note": ""
       },
       {
@@ -582,7 +582,7 @@
         "index": 8,
         "meaning": "Charagroup ID",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/009e5/009e505c.md",
         "note": ""
       }
     ],
@@ -613,7 +613,7 @@
         "index": 16,
         "meaning": "0番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -622,7 +622,7 @@
         "index": 17,
         "meaning": "0番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -631,7 +631,7 @@
         "index": 18,
         "meaning": "0番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -640,7 +640,7 @@
         "index": 19,
         "meaning": "1番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -649,7 +649,7 @@
         "index": 20,
         "meaning": "1番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -658,7 +658,7 @@
         "index": 21,
         "meaning": "1番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -667,7 +667,7 @@
         "index": 22,
         "meaning": "2番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -676,7 +676,7 @@
         "index": 23,
         "meaning": "2番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -685,7 +685,7 @@
         "index": 24,
         "meaning": "2番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -694,7 +694,7 @@
         "index": 25,
         "meaning": "3番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -703,7 +703,7 @@
         "index": 26,
         "meaning": "3番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -712,7 +712,7 @@
         "index": 27,
         "meaning": "3番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -721,7 +721,7 @@
         "index": 28,
         "meaning": "4番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -730,7 +730,7 @@
         "index": 29,
         "meaning": "4番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -739,7 +739,7 @@
         "index": 30,
         "meaning": "4番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -748,7 +748,7 @@
         "index": 31,
         "meaning": "5番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -757,7 +757,7 @@
         "index": 32,
         "meaning": "5番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -766,7 +766,7 @@
         "index": 33,
         "meaning": "5番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -775,7 +775,7 @@
         "index": 34,
         "meaning": "6番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -784,7 +784,7 @@
         "index": 35,
         "meaning": "6番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -793,7 +793,7 @@
         "index": 36,
         "meaning": "6番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -802,7 +802,7 @@
         "index": 37,
         "meaning": "7番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -811,7 +811,7 @@
         "index": 38,
         "meaning": "7番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -820,7 +820,7 @@
         "index": 39,
         "meaning": "7番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -829,7 +829,7 @@
         "index": 40,
         "meaning": "8番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -838,7 +838,7 @@
         "index": 41,
         "meaning": "8番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -847,7 +847,7 @@
         "index": 42,
         "meaning": "8番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -856,7 +856,7 @@
         "index": 43,
         "meaning": "9番目のスコア報酬閾値",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -865,7 +865,7 @@
         "index": 44,
         "meaning": "9番目のスコア報酬ID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       },
       {
@@ -874,7 +874,7 @@
         "index": 45,
         "meaning": "9番目のスコア報酬数量",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/15.7.2/arm64-v8a/6122e24879d58db6b0beceb43e2a6ee62d008a586fc03b7cb7726214bc86f3ea/functions/005d9/005d996c.md",
         "note": "index15=1 & score save ID etc; threshold -1 is terminator; mode-specific"
       }
     ],
@@ -885,7 +885,7 @@
         "index": 0,
         "meaning": "stageID",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -894,7 +894,7 @@
         "index": 1,
         "meaning": "星解放",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -903,7 +903,7 @@
         "index": 2,
         "meaning": "裏星・追加冠の解放を示すマップ設定",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "「abyss」と完全同義の証明はない。KBCS現行map.abyssへの写像は改名時に再評価し、元CSVが示す裏冠と別の要素を混同しない。"
       },
       {
@@ -912,7 +912,7 @@
         "index": 3,
         "meaning": "星1倍率",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -921,7 +921,7 @@
         "index": 4,
         "meaning": "星2倍率",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -930,7 +930,7 @@
         "index": 5,
         "meaning": "星3倍率",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -939,7 +939,7 @@
         "index": 6,
         "meaning": "星4倍率",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -948,7 +948,7 @@
         "index": 7,
         "meaning": "ゲリラset",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -957,7 +957,7 @@
         "index": 8,
         "meaning": "報酬リセットType",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -966,7 +966,7 @@
         "index": 9,
         "meaning": "1度きり表示",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": ""
       },
       {
@@ -975,7 +975,7 @@
         "index": 10,
         "meaning": "マップ一覧の表示並べ替えキー",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "同順位の安定性や全画面での優先順位上書きまでの全経路は別途確認可能。"
       },
       {
@@ -984,7 +984,7 @@
         "index": 11,
         "meaning": "再挑戦クールダウン時間の分単位指定",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "全マップで常時適用ではない。読み込みでは回数制限列9の条件も介在し、各ゲーム状態でのスキップ条件に従う。"
       },
       {
@@ -993,7 +993,7 @@
         "index": 12,
         "meaning": "特殊挑戦マップの入場履歴登録対象フラグ",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "「挑戦可能」の解禁判定ではない。登録先の全消費側・永続化先は未検証のため「入場履歴登録対象」という読み込み・登録経路までに意味を限定する。"
       },
       {
@@ -1002,7 +1002,7 @@
         "index": 13,
         "meaning": "マップ難易度の表示バッジを選択するビットマスク",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "difficulty_level.tsvの小数評価や戦闘難度算式とは別。各bitに対応する日本語ラベルはUIリソース照合が必要。"
       },
       {
@@ -1011,7 +1011,7 @@
         "index": 14,
         "meaning": "クリア済みマップを一覧から非表示にする設定",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "詳細な「どのクリア済み状態を参照するか」までは全分岐を要件化していない。"
       },
       {
@@ -1020,7 +1020,7 @@
         "index": 15,
         "meaning": "XP獲得量を2倍にする広告導線の対象マップ",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "1は動画視聴成功やXP付与の即時確定を意味しない。広告・回線・報酬状態を別途評価する。"
       },
       {
@@ -1029,7 +1029,7 @@
         "index": 16,
         "meaning": "ユニット生産費用への百分率倍率（0は倍率指定なし）",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "整数除算に伴う丸め順を維持する。0は0%費用ではなく指定なし。"
       },
       {
@@ -1038,7 +1038,7 @@
         "index": 17,
         "meaning": "統率力を消費するマップの設定値（1=通常経路、0=統率力無効側登録）",
         "confidence": "B",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "CSV raw値と内部vectorを混同しないこと（内部集合は0側/非消費側）。ネコビタン等の別通貨判定を1列のBooleanだけで説明しない。"
       },
       {
@@ -1047,7 +1047,7 @@
         "index": 18,
         "meaning": "対象マップのステージ一覧を全件表示する設定",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "「遊べる」状態を全件アンロックする意味ではない（あくまで一覧表示）。"
       },
       {
@@ -1056,7 +1056,7 @@
         "index": 19,
         "meaning": "拡張されたステージ記録格納構造を使用するマップの設定",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "ゲームの敵出現上限・味方出撃上限とは無関係。KBCS importerでSome(19)のためこのフィールドを現状読み捨てている。"
       },
       {
@@ -1065,7 +1065,7 @@
         "index": 20,
         "meaning": "Map_option.csv末尾の人間向けマップ名注釈・原データ表示用文字列",
         "confidence": "A",
-        "evidence": "https://github.com/sinsuirakv0/KBCS/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
+        "evidence": "https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/blob/main/research/reference/16.0.3/arm64-v8a/941278c8d9b42c2598836a75ff173ce3b2fb2215f8067351d5fc1d218ef67c73/functions/00801/00801934.md",
         "note": "ゲーム内部の表示名の正本ではない。最新localeとの表記揺れ・同名・末尾空白は注釈として保持。"
       }
     ]

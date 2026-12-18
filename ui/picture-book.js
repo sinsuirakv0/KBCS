@@ -1,4 +1,4 @@
-// KBC と KBCS で共用。図鑑の掲載と、各キャラの所持・計算対応は別の情報。
+// KBC WebとKenkou Battle Cats Simulatorで共用。図鑑の掲載と、各キャラの所持・計算対応は別の情報。
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const label = text => typeof text === 'string' && !/^[@＠\s]*$/.test(text) ? text.trim() : '';

@@ -95,7 +95,8 @@ pub fn decorate(database: &Database, rewards: &mut BTreeMap<String, Value>) -> R
             reward["name"] = json!(name);
             reward["kindName"] = json!(name);
             reward["gradeName"] = json!(grade.to_string());
-            reward["description"] = json!("この効果は現在のKBCSでは未実装です。");
+            reward["description"] =
+                json!("この効果は現在のKenkou Battle Cats Simulatorでは未実装です。");
             reward["support"] = json!(crate::support::Support::Unsupported);
             reward["equipment"] = item.clone();
             continue;

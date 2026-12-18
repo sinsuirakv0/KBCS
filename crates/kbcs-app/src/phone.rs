@@ -230,7 +230,8 @@ impl DisplaySession {
             let cookie = format!("{}; Path=/; HttpOnly; SameSite=Strict", self.cookie);
             // Androidの外部Intentから来た場合も、Cookieを同一オリジンのページ遷移で送る。
             let page = format!(
-                "<!doctype html><meta charset=utf-8><title>KBCS</title><script>location.replace('{DISPLAY}')</script>"
+                "<!doctype html><meta charset=utf-8><title>{}</title><script>location.replace('{DISPLAY}')</script>",
+                crate::DISPLAY_NAME
             );
             respond(
                 request,
@@ -253,7 +254,12 @@ impl DisplaySession {
         let paired = request_header(&request, "Cookie")
             .is_some_and(|value| value.split(';').any(|part| part.trim() == self.cookie));
         if !paired {
-            respond(request, 403, b"KBCS USB pairing is required.".to_vec(), &[]);
+            respond(
+                request,
+                403,
+                format!("{} USB pairing is required.", crate::DISPLAY_NAME).into_bytes(),
+                &[],
+            );
             return;
         }
         let Ok(url) = Url::parse(&format!("{origin}{target}")) else {

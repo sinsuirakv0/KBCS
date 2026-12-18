@@ -276,7 +276,7 @@ impl Manager {
             };
             ensure!(
                 releases::app_version(&app.tag_name).is_some_and(|v| v > semver_current()),
-                "KBCSは最新です"
+                "Kenkou Battle Cats Simulatorは最新です"
             );
             let directory = prepare_app(&app, &self.root, self)?;
             let mut state = self.state.lock().unwrap();
@@ -513,7 +513,7 @@ pub fn apply_from_plan(path: &Path) -> Result<()> {
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x08000000);
     }
-    command.spawn().context("更新後のKBCSを起動できません")?;
+    command.spawn().context("更新後のアプリを起動できません")?;
     result
 }
 
@@ -539,7 +539,10 @@ fn apply_files(plan: &ApplyPlan) -> Result<()> {
         if !process.is_null() {
             let waited = WaitForSingleObject(process, 120_000);
             windows_sys::Win32::Foundation::CloseHandle(process);
-            ensure!(waited == 0, "KBCSの終了を待てませんでした");
+            ensure!(
+                waited == 0,
+                "Kenkou Battle Cats Simulatorの終了を待てませんでした"
+            );
         }
     }
     let target = plan.target.parent().context("更新先フォルダなし")?;

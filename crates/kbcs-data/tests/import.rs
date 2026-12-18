@@ -1106,7 +1106,7 @@ fn managed_install_holds_update_lock_and_rejects_stale_candidates_before_downloa
         install(&data, false)
             .unwrap_err()
             .to_string()
-            .contains("別のKBCS")
+            .contains("別のKenkou Battle Cats Simulator")
     );
     assert!(!root.join("assets/releases").exists());
     assert!(releases::pin_snapshot(&root).is_err());

@@ -72,7 +72,7 @@ RustのServiceはセッションを排他に保持し、advance→stats/debug→
 - actor_reaction.pyは死亡表示の空きを入力で指定する。死亡プールの実寿命・次Fの空きへつながることは別の検証が必要。
 - actor_cannon.pyの旧「barrier」はword117を設定しており、実際の耐久word130を試していなかった。word130へ修正し、表示中バリア・盾と、雷砲の5..15Fの境界条件を追加した。
 - actor_motion_lengths.pyは渡されたファイルの長さを保証する。どのoffsetがそのファイルを読むかは保証せず、A1の誤登録も長さ計算の比較には通っていた。
-- battle_session.pyのまとめ更新/1F更新一致はKBCS同士の比較。原本の省略分岐や、同じ誤った素材選択を検出する保証にはならない。
+- battle_session.pyのまとめ更新/1F更新一致はKenkou Battle Cats Simulator同士の比較。原本の省略分岐や、同じ誤った素材選択を検出する保証にはならない。
 
 ## 再実行・証拠
 

@@ -23,7 +23,7 @@ export function initializePhoneConnection(button){
  }
  async function refresh(method='GET'){
   clearTimeout(timer);
-  if(!desktop){status.textContent='USB接続はKBCSデスクトップ版で使えます。';connect.disabled=true;return;}
+  if(!desktop){status.textContent='USB接続はKenkou Battle Cats Simulatorデスクトップ版で使えます。';connect.disabled=true;return;}
   if(busy)return;
   busy=connect.disabled=stop.disabled=true;
   if(method!=='GET')status.textContent=method==='POST'?'USB接続を確認中…':'接続を終了しています…';

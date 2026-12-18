@@ -1,6 +1,6 @@
 # 素材ガイド
 
-[ガイド本文](../pages/studio-guide/index.html)は、KBCSの[キャラ作成](character-studio.md)の「素材編集」で使える書式の説明。ゲーム本体や他の作成ツールの全仕様、互換性を保証するものではない。
+[ガイド本文](../pages/studio-guide/index.html)は、Kenkou Battle Cats Simulatorの[キャラ作成](character-studio.md)の「素材編集」で使える書式の説明。ゲーム本体や他の作成ツールの全仕様、互換性を保証するものではない。
 
 ## 入口と表示
 

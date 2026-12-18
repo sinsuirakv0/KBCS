@@ -21,7 +21,7 @@ use progress::{Meter, Phase};
 pub use progress::{Progress, Reporter};
 
 pub const DATA_REPOSITORY: &str = "sinsuirakv0/KBC-rakv0-assets";
-pub const APP_REPOSITORY: &str = "sinsuirakv0/KBCS";
+pub const APP_REPOSITORY: &str = "sinsuirakv0/Kenkou-Battle-Cats-Simulator";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Asset {
@@ -930,7 +930,7 @@ pub fn lock(path: &Path) -> Result<FileLock> {
     let file = open_lock(path)?;
     // ファイルの有無ではなくOSの排他を使う。異常終了後も次回の更新を妨げない。
     file.try_lock()
-        .context("戦闘・素材読み込み中か、別のKBCSが更新中です。終了後に再試行してください")?;
+        .context("戦闘・素材読み込み中か、別のKenkou Battle Cats Simulatorが更新中です。終了後に再試行してください")?;
     Ok(FileLock(file))
 }
 
@@ -1046,6 +1046,24 @@ mod tests {
             }
         });
         Ok((url, worker))
+    }
+
+    #[test]
+    fn renamed_app_repository_accepts_existing_platform_asset_urls() -> Result<()> {
+        let tag = "kbcs-v0.1.75";
+        for (os, arch) in [
+            ("windows", "x86_64"),
+            ("macos", "aarch64"),
+            ("macos", "x86_64"),
+        ] {
+            let name = app_asset_name(tag, os, arch)?;
+            let canonical =
+                format!("https://github.com/{APP_REPOSITORY}/releases/download/{tag}/{name}");
+            asset_url(&canonical, APP_REPOSITORY, tag, &name)?;
+            let foreign = canonical.replace("sinsuirakv0/", "another-owner/");
+            assert!(asset_url(&foreign, APP_REPOSITORY, tag, &name).is_err());
+        }
+        Ok(())
     }
 
     #[test]

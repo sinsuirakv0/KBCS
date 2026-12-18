@@ -4,7 +4,7 @@
 
 初期対象はJP。`KBC-rakv0-assets/metadata/jp/current.json` のschemaVersion=1、status=verifiedからbuildId・datasetId・versionCode・versionNameを読む。manifestのSHA-256、各索引のsize/SHA-256、全ヘッダーの一致を検証し、`indexes/assets.json` の論理名→採用元ファイル対応を使う。パスやID対応をファイル名の印象から推測しない。
 
-上流の `battlecats-apk/engine` は元split APKの署名検証・必要9群の抽出・復号・索引生成を担当する。KBCSは復号やAPK取得を重複実装せず、生成済みデータの消費側となる。APK署名をKBCS自身が再検証したという意味ではない。
+上流の `battlecats-apk/engine` は元split APKの署名検証・必要9群の抽出・復号・索引生成を担当する。Kenkou Battle Cats Simulatorは復号やAPK取得を重複実装せず、生成済みデータの消費側となる。APK署名をKenkou Battle Cats Simulator自身が再検証したという意味ではない。
 
 ローカルのGitフォルダまたは公開GitHubリポジトリから取得する。ローカルはHEADと未コミット追跡ファイルの有無を確認。HTTPはHEADを最初に40桁SHAへ固定して以後すべて同じrevisionから取得する。manifestと採用元hashが保証する範囲を検証し、信用の起点となるcurrent自体の外部署名検証は行わない。
 
@@ -119,7 +119,7 @@ Data/t_unit.csvの先頭2予約行を除き、表示ID0から連番で保持す�
 
 この版では味方の図鑑説明も原本Unit_Explanationの3セルを改行して採用し、原本がない場合のみ生成索引へフォールバックする。
 
-説明原本との照合では、既存WebのCSVパーサーが引用符を落とす箇所と旧データの空説明により37形態の表示差がある。KBCSは原本の引用符とダミーの仮説明も保持する。Webと違うからといって原本の数値や文を上書きしない。呪いアイコンは最新の確認済み切り出し289へ訂正し、本能玉の背景291も対応表へ追加した。
+説明原本との照合では、既存WebのCSVパーサーが引用符を落とす箇所と旧データの空説明により37形態の表示差がある。Kenkou Battle Cats Simulatorは原本の引用符とダミーの仮説明も保持する。Webと違うからといって原本の数値や文を上書きしない。呪いアイコンは最新の確認済み切り出し289へ訂正し、本能玉の背景291も対応表へ追加した。
 
 ## 0.1.6の計算・取り込み補足
 

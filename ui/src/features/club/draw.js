@@ -232,7 +232,7 @@ function drawPlain(ctx,geo,model,layers){
     text((model.showCount?'累積 '+model.goldDays+' 回　':'')+'有効期限 '+displayExpiry(model.expires)+(model.nextPurchased?'　追加購入済':''),125,472,22);
     if(model.stampMatches)text('ログイン '+model.stampDays+' / 20 日　'+'●'.repeat(model.stampDays)+'○'.repeat(20-model.stampDays),125,526,20);
   }
-  text('KBCS 簡易表示',120,590,16);
+  text('Kenkou Battle Cats Simulator 簡易表示',120,590,16);
 }
 
 export function drawCard(canvas,model,art,layers,portrait,scale=1){

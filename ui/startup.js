@@ -1,7 +1,7 @@
 // 描画時計と更新処理は独立。全ての通知は同じ表示へ合流し、07は先頭から一度だけ再生する。
 import {createStartupWordmark} from './startup-wordmark.js';
 
-const jobs={data:'統合データを更新しています',repair:'原本を再取得・修復しています',app:'KBCS本体をダウンロードしています'};
+const jobs={data:'統合データを更新しています',repair:'原本を再取得・修復しています',app:'本体をダウンロードしています'};
 const steps={download:['このファイルの受信','bytes'],extract:['このZIPの展開','files'],source:['原本の準備','files'],unit:['キャラの取り込み','units']};
 const counts=new Intl.NumberFormat('ja-JP');
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
@@ -161,7 +161,7 @@ function latest(view){
 function create(home,from=0,job=''){
   const node=document.createElement('dialog');
   node.className='startup-screen';
-  node.setAttribute('aria-label',home?'KBCSを起動しています':'KBCSの更新');
+  node.setAttribute('aria-label',home?'Kenkou Battle Cats Simulatorを起動しています':'Kenkou Battle Cats Simulatorの更新');
   node.innerHTML='<div class="startup-veil"></div><div class="startup-art" aria-hidden="true"></div>'+
     '<div class="startup-progress" inert><h1 role="status"></h1><p></p>'+
     '<progress aria-label="現在の処理の進み具合"></progress><output aria-live="off"></output>'+

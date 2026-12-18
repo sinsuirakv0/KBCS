@@ -1,4 +1,4 @@
-# KBCS 完全リプレイ
+# Kenkou Battle Cats Simulator 完全リプレイ
 
 ## 使い方
 

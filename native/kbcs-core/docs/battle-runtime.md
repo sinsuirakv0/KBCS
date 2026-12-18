@@ -141,7 +141,7 @@ kbcs_core_battle_actor_refsは本体をコピーせずactiveな個体のポイ�
 
 回帰は属性なしの撃破後強化/生産系、属性別玉のマスク、属性別玉の属性欠損拒否を同じ読み取り関数で検査する。実保存編成を使うheadless replayは`persist_rewards=false`で実行し、画面操作や報酬保存を伴わない。
 
-## フレーム指定の入力と成立履歴（KBCS拡張）
+## フレーム指定の入力と成立履歴（Kenkou Battle Cats Simulator拡張）
 
 [出撃プラン](../../../ui/docs/battle-plan.md)のv2は `kbcs_core_battle_set_plan_orders` で登録する。
 生成時に全件を検査し、最初のadvanceより前に一度だけ所有コピーを取る。v1の

@@ -1,4 +1,4 @@
-use crate::service::Service;
+use crate::{DISPLAY_NAME, service::Service};
 use anyhow::Result;
 use std::{cell::RefCell, path::PathBuf, rc::Rc};
 use tao::{
@@ -107,7 +107,7 @@ fn start(root: PathBuf, region: String, source: String, check: bool) -> Result<(
             256,
         )?))
         .with_visible(!check)
-        .with_title("KBCS")
+        .with_title(DISPLAY_NAME)
         .with_inner_size(tao::dpi::LogicalSize::new(1180.0, 820.0))
         .with_min_inner_size(tao::dpi::LogicalSize::new(760.0, 520.0))
         .build(&event_loop)?;
@@ -279,7 +279,7 @@ fn start(root: PathBuf, region: String, source: String, check: bool) -> Result<(
                     let origin = monitor.position();
                     let scale = monitor.scale_factor();
                     let size = monitor.size().to_logical::<f64>(scale);
-                    let tool_window = WindowBuilder::new().with_visible(false).with_title("KBCS 戦闘操作盤")
+                    let tool_window = WindowBuilder::new().with_visible(false).with_title(format!("{DISPLAY_NAME} 戦闘操作盤"))
                         .with_inner_size(tao::dpi::LogicalSize::new((size.width - 80.0).clamp(400.0, 1050.0), (size.height - 100.0).clamp(360.0, 820.0)))
                         .build(target);
                     let Ok(tool_window) = tool_window else {

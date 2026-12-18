@@ -153,7 +153,7 @@ test('保存PNGの識別情報は描画外のiTXt。画素・圧縮済み画像�
   const out=Buffer.from(await (await markPng(new Blob([source]))).arrayBuffer());
   const n=out.readUInt32BE(33);
   assert.equal(out.subarray(37,41).toString(),'iTXt');
-  assert.match(out.subarray(41,41+n).toString(),/KBCS 非公式・作成画像/);
+  assert.match(out.subarray(41,41+n).toString(),/Kenkou Battle Cats Simulator 非公式・作成画像/);
   assert.equal(out.readUInt32BE(41+n),crc32(out.subarray(37,41+n)));
   assert.deepEqual(Buffer.concat([out.subarray(0,33),out.subarray(45+n)]),source);
   await assert.rejects(()=>markPng(new Blob(['bad'])));

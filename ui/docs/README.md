@@ -1,6 +1,6 @@
 ﻿# Web UIの再利用
 
-新規画面とUI変更の共通規格は[KBCSデザインシステム](design-system/README.md)を参照する。このページの説明は既存実装の構成と変更履歴を扱う。
+新規画面とUI変更の共通規格は[Kenkou Battle Cats Simulatorデザインシステム](design-system/README.md)を参照する。このページの説明は既存実装の構成と変更履歴を扱う。
 
 ユーザー指定により既存kbc-webのHTML/CSS・検索UIをそのまま基準にする。元Webのcheckoutは読取専用。`scripts/sync-ui.py` が必要な依存41ファイルと検索HTMLを同期し、元ファイルのSHAをupstream.jsonへ記録する。UI全体のNode/Viteビルドは不要。
 
@@ -99,7 +99,7 @@ HP/攻撃は各章の最大加算50へ取得率を掛け、章ごとに整数化
 
 ## ステージ閲覧とXP（0.1.7）
 
-ステージDBの検索・詳細ページと表示モデルはKBCS側で保守する。sync-ui.pyは共通依存と冠画像を同期し、上流のSHAをupstream.jsonへ記録する。loaderは/api/stagesからオフラインのDBを読み、未検証の抽選・シーン再生モジュールは読み込まない。元Webの報酬確率推定は使用せず、比較値を元データの折りたたみへ置く。
+ステージDBの検索・詳細ページと表示モデルはKenkou Battle Cats Simulator側で保守する。sync-ui.pyは共通依存と冠画像を同期し、上流のSHAをupstream.jsonへ記録する。loaderは/api/stagesからオフラインのDBを読み、未検証の抽選・シーン再生モジュールは読み込まない。元Webの報酬確率推定は使用せず、比較値を元データの折りたたみへ置く。
 
 stage-detail.jsはマップとステージの選択・冠・時間・詳細列・画像保存を制御し、Webの表とアイコンを再利用する。workspace.jsは検索フィルターを左、詳細の同一マップ内一覧を左、冠/時間/XP条件を右へ移動する。native-state.jsは詳細をmapキーごとに保存し、元の出現行と冠の倍率を敵詳細へ引き継ぐ。通常は全ステージ、左の一覧で1面にも絞れる。
 
