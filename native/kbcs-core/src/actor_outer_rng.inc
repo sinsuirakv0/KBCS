@@ -1,8 +1,11 @@
 // JP16.1.0/1: 00702fd4 → 005e8dd8 before logic, → 005ee88c after logic.
 // Render/readback never changes this state. Only real outer updates advance it.
 #include "actor_bg137.inc"
+#include "actor_shared_background.inc"
 struct KbcsOuterRng {
  KbcsBg137 dust;
+ KbcsWindBackground wind;
+ KbcsBubbleBackground bubbles;
  // JP16.1の単層の雪（005eacf4初期化・005ee88c外周更新）。BG27は別の層を併用する。
  // This geometry belongs to the sortie, not a subsequent paint/physical resize.
  std::array<std::array<int32_t,5>,100> snow{};
@@ -128,6 +131,12 @@ struct KbcsOuterRng {
  }
  void after(uint32_t &seed,int32_t width,int32_t viewport,int32_t rows){
   if(rain_style(classic)){after_rain(seed,std::max(960,viewport),rows);return;}
+  if(KbcsWindBackground::style(classic)){
+   wind.after([&](int32_t n){return draw(seed,n);},classic,width,std::max(960,viewport),rows);return;
+  }
+  if(classic==40){
+   bubbles.after([&](int32_t n){return draw(seed,n);},width,std::max(960,viewport),rows);return;
+  }
   if(snow_style(classic)){
    for(int32_t i=0;i<int32_t(snow.size());++i){
     auto &p=snow[i];

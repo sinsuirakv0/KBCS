@@ -129,7 +129,9 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0,fastMotion},frames=createBattleFrameClient({compress:!phone&&fastMotion});
  const bandCanvas=document.createElement('canvas');
  const context=canvas.getContext('2d'),message=root.querySelector('[data-battle-message]'),menu=root.querySelector('[data-battle-menu]');
- const godMenu=mountBattleGod(canvas.parentElement,key=>{if(key!==400||!playbackPaused)void sendInput({control:key});},playing);
+ const godMenu=mountBattleGod(canvas.parentElement,key=>{if(key!==400||!playbackPaused)void sendInput({control:key});},playing,{
+  version:resources.mediaVersion,redraw:()=>++cameraVersion,contentBox:()=>contentBox(),
+ });
  const messageHome=message.parentElement;
  if(!phone)detailsRoot.querySelector('.battle-status-line').prepend(message);
  message.textContent='';
@@ -440,6 +442,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
    const [x,y,w,h]=view.slots[state.info_slot],blink=Math.floor(state.ui_frame/2)%2;nineSlice('img015',345+blink*2,346+blink*2,x-1,y-1,112,87);
    nineSlice('img015',341,342,screenWidth/2-461,566,128,63);sprite('img015',344,screenWidth/2-453,580,112,34);
   }
+  godMenu.paint(context,screenWidth,number,state);
   paintFade();
  }
  function paintFade(){context.fillStyle='#000';for(let i=0;i<view.fade_count;++i){const points=view.fade[i];context.beginPath();for(let p=0;p<view.fade_sizes[i];++p){if(!p)context.moveTo(points[0],points[1]);else context.lineTo(points[p*2],points[p*2+1]);}context.closePath();context.fill();}}

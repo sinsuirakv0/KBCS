@@ -136,6 +136,8 @@ uint32_t kbcs_core_battle_cheats(KbcsBattle*,uint32_t flags);
 uint32_t kbcs_core_battle_outer_rng(KbcsBattle*,int32_t background);
 /* The caller owns the buffer; count=-1 means private scene effects. Never advances RNG. */
 uint32_t kbcs_core_battle_shake_y(const KbcsBattle*,int32_t *out);
+uint32_t kbcs_core_battle_wind(const KbcsBattle*,int32_t out[100][5],int32_t *count);
+uint32_t kbcs_core_battle_bubbles(const KbcsBattle*,int32_t out[200][6],int32_t *count);
 uint32_t kbcs_core_battle_rain(const KbcsBattle*,int32_t out[200][7],int32_t *count);
 uint32_t kbcs_core_battle_drift(const KbcsBattle*,int32_t out[100][4],int32_t *count);
 uint32_t kbcs_core_battle_snow(const KbcsBattle*,int32_t out[100][5],int32_t *count);

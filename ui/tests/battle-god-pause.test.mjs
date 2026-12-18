@@ -8,7 +8,7 @@ function createElement(tag){
   append(...children){this.children.push(...children);},
   addEventListener(name,callback){events.set(name,callback);},
   click(){if(!this.disabled)events.get('click')?.();},
-  setAttribute(){},close(){this.open=false;},show(){this.open=true;},
+  setAttribute(){},removeAttribute(){},close(){this.open=false;},show(){this.open=true;},
   showModal(){this.open=true;},remove(){},focus(){},
  };
 }

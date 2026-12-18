@@ -516,3 +516,54 @@ fn jp_drift_bounds_are_checked_before_any_snow_draws() {
         }
     }
 }
+
+#[test]
+fn jp_wind_families_preserve_native_start_and_outer_draw_order() {
+    let mut cfg=config();
+    cfg.environment.stage_width=18_000;
+    cfg.state.rows=1;
+    cfg.state.saved_rows=1;
+    cfg.seed=4_159_154_093; // 開幕の生産R1を戻し、背景にシード1572を渡す。
+    for bg in [13,15,72,81,101,123,146,169] {
+        let enhanced=matches!(bg,81|101|123|146|169);
+        let mut sim=Battle::new(&cfg,&[],&[]).unwrap();
+        sim.enable_outer_rng(bg).unwrap();
+        let mut values=[[0;5];100];
+        assert_eq!(sim.wind(&mut values).unwrap(),100);
+        assert_eq!(values[0],if enhanced {[81,-920,63,122,0]}else{[81,-920,63,0,0]});
+        assert_eq!(sim.production().unwrap().1,if enhanced {1_608_749_439}else{2_752_342_516});
+        sim.advance(&input(1,0)).unwrap();
+        let initial=if enhanced {92_847_010}else{1_954_960_650};
+        assert_eq!(sim.production().unwrap().1,initial);
+        sim.wind(&mut values).unwrap();
+        let first=values;
+        for _ in 0..3 {
+            sim.advance(&input(0,0)).unwrap();
+            sim.wind(&mut values).unwrap();
+            assert_eq!(values,first);
+            assert_eq!(sim.production().unwrap().1,initial);
+        }
+        for _ in 1..80 {sim.advance(&input(1,0)).unwrap();}
+        assert_eq!(sim.production().unwrap().1,if enhanced {1_483_104_359}else{2_303_116_117});
+    }
+}
+
+#[test]
+fn jp_bg40_keeps_two_hundred_independent_bubbles_and_delayed_recycle() {
+    let mut cfg=config();
+    cfg.environment.stage_width=17_600;
+    cfg.state.rows=1;
+    cfg.state.saved_rows=1;
+    cfg.seed=4_159_154_093;
+    let mut sim=Battle::new(&cfg,&[],&[]).unwrap();
+    sim.enable_outer_rng(40).unwrap();
+    let mut values=[[0;6];200];
+    assert_eq!(sim.bubbles(&mut values).unwrap(),200);
+    assert_eq!(values[0],[42_200,55_700,63,72,142,73]);
+    for _ in 0..195 {sim.advance(&input(1,0)).unwrap();}
+    assert_eq!(sim.production().unwrap().1,1_436_133_686);
+    sim.advance(&input(1,0)).unwrap();
+    assert_eq!(sim.production().unwrap().1,4_097_023_869);
+    for _ in 196..240 {sim.advance(&input(1,0)).unwrap();}
+    assert_eq!(sim.production().unwrap().1,895_028_793);
+}

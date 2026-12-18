@@ -1088,10 +1088,21 @@ extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t pro
 }
 extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t background){
  if(!battle||battle->failed||battle->advanced||battle->outer_rng.supported||
-    (background!=0&&!KbcsOuterRng::snow_style(background)&&!KbcsOuterRng::drift_style(background)&&background!=33&&!KbcsOuterRng::rain_style(background)&&background!=58&&background!=137))return 1;
+    (background!=0&&!KbcsOuterRng::snow_style(background)&&!KbcsOuterRng::drift_style(background)&&background!=33&&background!=40&&!KbcsWindBackground::style(background)&&!KbcsOuterRng::rain_style(background)&&background!=58&&background!=137))return 1;
  if(background&&battle->config.environment.stage_width<9600)return 1;
  const int32_t drift_view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
  const int32_t drift_width=battle->config.environment.stage_width;
+ const auto draw=[&](int32_t n){return KbcsOuterRng::draw(battle->seed,n);};
+ if(KbcsWindBackground::style(background)){
+  if(!KbcsWindBackground::geometry(drift_width,drift_view))return 1;
+  try{battle->outer_rng.wind.start(draw,background,drift_width,drift_view,battle->config.state.rows);}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
+ if(background==40){
+  if(!KbcsBubbleBackground::geometry(drift_width,drift_view))return 1;
+  try{battle->outer_rng.bubbles.start(draw,drift_width,drift_view);}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
  if(KbcsOuterRng::drift_style(background)&&
      (drift_width<14000||drift_width>24000||drift_view<960||drift_view>3840))return 1;
  if(KbcsOuterRng::snow_style(background)){
@@ -1130,6 +1141,18 @@ extern "C" uint32_t kbcs_core_battle_shared_weather(const KbcsBattle *battle,int
 extern "C" uint32_t kbcs_core_battle_shake_y(const KbcsBattle *battle,int32_t *out){
  if(!battle||!out)return 1;
  *out=battle->outer_rng.shake_y();return 0;
+}
+extern "C" uint32_t kbcs_core_battle_wind(const KbcsBattle *battle,int32_t out[100][5],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ *count=KbcsWindBackground::style(battle->outer_rng.classic)?100:0;
+ for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.wind.particles[i].data(),5,out[i]);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_bubbles(const KbcsBattle *battle,int32_t out[200][6],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ *count=battle->outer_rng.classic==40?200:0;
+ for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.bubbles.particles[i].data(),6,out[i]);
+ return 0;
 }
 extern "C" uint32_t kbcs_core_battle_rain(const KbcsBattle *battle,int32_t out[200][7],int32_t *count){
  if(!battle||!out||!count)return 1;

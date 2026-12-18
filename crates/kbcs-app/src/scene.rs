@@ -140,6 +140,8 @@ pub(crate) struct SharedWeather<'a> {
     pub(crate) snow: &'a [[i32; 5]],
     pub(crate) drift: &'a [[i32; 4]],
     pub(crate) rain: &'a [[i32; 7]],
+    pub(crate) wind: &'a [[i32; 5]],
+    pub(crate) bubbles: &'a [[i32; 6]],
 }
 
 #[derive(Default, Serialize)]
@@ -201,6 +203,10 @@ pub struct Scene {
     shared_snow_plain: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shared_rain: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared_wind: Option<bool>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_bubbles: bool,
     cuts: Vec<Cut>,
     common: Vec<Cut>,
     issues: usize,
@@ -286,7 +292,7 @@ impl Scene {
             Some("Number/nyankoCastle_003_00.png".into()),
             Some("Number/nyankoCastle_002_00.png".into()),
             Some("Number/nyankoCastle_000_00.png".into()),
-            Some("Image/bubble02.png".into()),
+            Some(if input.background == 13 { "Image/bubble.png" } else { "Image/bubble02.png" }.into()),
             Some("Image/bubble03_bg040.png".into()),
             Some("Number/000_a.png".into()),
         ];
@@ -365,6 +371,8 @@ impl Scene {
             shared_drift: false,
             shared_snow_plain: false,
             shared_rain: false,
+            shared_wind: None,
+            shared_bubbles: false,
             cuts,
             common,
             issues: 0,
@@ -565,6 +573,19 @@ impl Scene {
     }
 
     #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn has_retail_wind_or_bubbles(&self, background: i32) -> bool {
+        if self.classic != background || !self.source["files"][format!("Data/bg{background:03}.json")].is_null() {
+            return false;
+        }
+        match background {
+            13 | 15 | 72 => self.textures[5].is_some(),
+            81 | 101 | 123 | 146 | 169 => self.textures[0].is_some() && self.cuts.get(20..22).is_some(),
+            40 => self.textures[6].is_some(),
+            _ => false,
+        }
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
     pub(crate) fn set_shared_weather(&mut self, background: i32) {
         // Leave the JSON/model overlay intact, only disable its old private classic particles.
         self.classic = -1;
@@ -574,6 +595,12 @@ impl Scene {
         self.shared_drift = matches!(background, 3 | 27 | 197);
         self.shared_snow_plain = background == 14;
         self.shared_rain = matches!(background, 46 | 47);
+        self.shared_wind = match background {
+            13 | 15 | 72 => Some(false),
+            81 | 101 | 123 | 146 | 169 => Some(true),
+            _ => None,
+        };
+        self.shared_bubbles = background == 40;
     }
 
     pub(crate) fn uses_shared_weather(&self) -> bool { self.shared_weather }
@@ -581,6 +608,53 @@ impl Scene {
     pub(crate) fn uses_shared_drift(&self) -> bool { self.shared_drift }
     pub(crate) fn uses_shared_snow(&self) -> bool { self.shared_snow }
     pub(crate) fn uses_shared_rain(&self) -> bool { self.shared_rain }
+    pub(crate) fn uses_shared_wind(&self) -> bool { self.shared_wind.is_some() }
+    pub(crate) fn uses_shared_bubbles(&self) -> bool { self.shared_bubbles }
+
+    fn draw_shared_wind_or_bubbles(
+        &self,
+        layout: &render::Layout,
+        wind: &[[i32; 5]],
+        bubbles: &[[i32; 6]],
+        commands: &mut Vec<Command>,
+    ) -> Result<()> {
+        if wind.is_empty() && bubbles.is_empty() {
+            return Ok(());
+        }
+        // 005f0be8: 元の整数カメラへ直してから、原本と同じfloat演算で座標を切り捨てる。
+        let left = layout.center - 480. / layout.zoom;
+        let shift = (left * 10.).round() as i32 / 10 + layout.viewport_width as i32 - 960;
+        let cosine = |degrees: i32| ((f64::from(degrees as f32) * std::f64::consts::PI) / 180.).cos() as f32;
+        let sprite = |x: i32,y: i32,width: i32,height: i32,texture: i32,cut: [i32; 4]| {
+            render::sprite(layout, &render::SpriteInput {
+                rect: [left + f64::from(x),f64::from(y),f64::from(width),f64::from(height)],
+                angle:0.,opacity:1.,texture,layer:3,blend:0,cut,
+            }).map_err(core)
+        };
+        if self.shared_wind == Some(true) {
+            // 100粒の状態を進めるが、拡張演出が表示するのは最初の50粒だけ。
+            for p in wind.iter().take(50) {
+                let cut = &self.cuts[20 + p[4] as usize];
+                let (w,h) = (cut.width * p[3], cut.height * p[3]);
+                let x = cosine(p[2].wrapping_mul(3)).mul_add(10., (p[0]-shift) as f32) - (w/200) as f32;
+                if w/100 > 0 && h/100 > 0 {
+                    commands.push(sprite(x as i32,p[1]-h/200,w/100,h/100,0,[cut.x,cut.y,cut.width,cut.height])?);
+                }
+            }
+        } else {
+            for p in wind {
+                let x = cosine(p[2].wrapping_mul(18)).mul_add(10., (p[0]-shift) as f32);
+                commands.push(sprite(x as i32,p[1],19,19,5,[0,0,self.sizes[5][0],self.sizes[5][1]])?);
+            }
+        }
+        for p in bubbles {
+            let wobble = (cosine(p[2].wrapping_mul(p[4])/100) * (p[3]*4) as f32) / 100.;
+            let x = (wobble + (p[0]/100-shift) as f32) as i32;
+            let size = p[3]/5;
+            commands.push(sprite(x,p[1]/100,size,size,6,[0,0,self.sizes[6][0],self.sizes[6][1]])?);
+        }
+        Ok(())
+    }
 
     pub fn restore_effects(&mut self) -> Result<()> {
         let Some(setup) = self.effect_setup.as_ref().filter(|_| self.runtime.is_none()) else {
@@ -628,6 +702,8 @@ impl Scene {
             snow: shared_snow,
             drift: shared_drift,
             rain: shared_rain,
+            wind: shared_wind,
+            bubbles: shared_bubbles,
         } = shared;
         let started = std::time::Instant::now();
         ensure!(
@@ -820,9 +896,13 @@ impl Scene {
                 }
             }
         }
+        if input.show_effects {
+            self.draw_shared_wind_or_bubbles(&layout, shared_wind, shared_bubbles, &mut commands)?;
+        }
         metrics.effect_commands = commands.len() - metrics.background_commands;
         commands.sort_by_key(|v| v.layer);
-        let animated = self.classic >= 0 || !self.assets.is_empty() || self.actor.is_some();
+        let animated = self.classic >= 0 || !self.assets.is_empty() || self.actor.is_some()
+            || self.uses_shared_wind() || self.uses_shared_bubbles();
         Ok(Frame {
             layout,
             commands,

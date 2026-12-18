@@ -227,7 +227,9 @@ pub struct BattleData {
 struct GodText {
     names: [String; 4],
     explanations: [String; 4],
-    captions: Vec<String>,
+    captions: Vec<[String; 2]>,
+    introduction: [String; 2],
+    explanation_lines: [[String; 2]; 4],
     supported: i32,
     clips: Vec<Clip>,
 }
@@ -1620,6 +1622,12 @@ impl Session {
                     && (14_000..=22_000).contains(&width)
                     && (config.screen.viewport_width == 0
                         || (960..=3840).contains(&config.screen.viewport_width)) => id as i32,
+            Some(id @ (13 | 15 | 72 | 81 | 101 | 123 | 146 | 169 | 40))
+                if start.scene.background == id
+                    && (if id == 40 { 16_000..=19_200 } else { 12_000..=24_800 }).contains(&width)
+                    && (config.screen.viewport_width == 0
+                        || (960..=3840).contains(&config.screen.viewport_width))
+                    && scene.has_retail_wind_or_bubbles(id as i32) => id as i32,
             Some(id @ (33 | 58)) if width >= 9600 => id as i32,
             Some(137) if snapshot["stage"]["map"] == "S238" && snapshot["stage"]["index"] == 0
                 && width == 16_000 && (config.screen.viewport_width == 0
@@ -1645,9 +1653,16 @@ impl Session {
                     .filter(|s|!s.is_empty()).collect::<Vec<_>>().join(" ");
                 let names = read("res/GodItemName_ja.csv")?.into_iter().map(join).take(4)
                     .collect::<Vec<_>>().try_into().map_err(|_|anyhow::anyhow!("神様の名称がありません"))?;
-                let explanations = read("res/GodItemExplanation_ja.csv")?.into_iter().map(join).take(4)
-                    .collect::<Vec<_>>().try_into().map_err(|_|anyhow::anyhow!("神様の説明がありません"))?;
-                let captions: Vec<_> = read("res/God2_ja.csv")?.into_iter().map(join).take(33).collect();
+                let lines = |row: Vec<String>| {
+                    std::array::from_fn(|i| row.get(i).map_or("", |line| line.trim()).to_owned())
+                };
+                let explanation_lines: [[String; 2]; 4] = read("res/GodItemExplanation_ja.csv")?
+                    .into_iter().map(lines).take(4).collect::<Vec<_>>().try_into()
+                    .map_err(|_|anyhow::anyhow!("神様の説明がありません"))?;
+                let explanations = explanation_lines.clone().map(|row| join(Vec::from(row)));
+                let introduction = read("res/God1_ja.csv").ok().and_then(|rows| rows.into_iter().next())
+                    .map(lines).unwrap_or_default();
+                let captions: Vec<_> = read("res/God2_ja.csv")?.into_iter().map(lines).take(33).collect();
                 ensure!(captions.len()==33,"神様の台詞データがありません");
                 kbcs_data::source::asset(&database,root,"Number/000_g.png")?;
                 let texture=scene.texture("Number/000_g.png");
@@ -1659,7 +1674,7 @@ impl Session {
                 }
                 // 実素材時計を照合済みのJP16.1系のみ。有効条件を他版へ拡大しない。
                 let supported=if matches!(metadata.get("version").map(String::as_str),Some("16.1.0"|"16.1.1")) {15}else{0};
-                Ok::<_,anyhow::Error>(GodText {names, explanations, captions, supported, clips})
+                Ok::<_,anyhow::Error>(GodText {names, explanations, captions, introduction, explanation_lines, supported, clips})
             }).transpose().unwrap_or(None);
         if god.is_some(){stage_sounds.extend(35..=40);}
         let data = BattleData {
@@ -1722,6 +1737,14 @@ impl Session {
         let (actors, _) = native(self.core.actors())?;
         let references = native(self.core.active_actors())?;
         let mut weather = [[0; 3]; 90];
+        let mut wind = [[0; 5]; 100];
+        let wind_count = if self.scene.uses_shared_wind() {
+            native(self.core.wind(&mut wind))?
+        } else { 0 };
+        let mut bubbles = [[0; 6]; 200];
+        let bubbles_count = if self.scene.uses_shared_bubbles() {
+            native(self.core.bubbles(&mut bubbles))?
+        } else { 0 };
         let mut rain = [[0; 7]; 200];
         let rain_count = if self.scene.uses_shared_rain() {
             native(self.core.rain(&mut rain))?
@@ -1753,6 +1776,8 @@ impl Session {
                 snow: &snow[..snow_count],
                 drift: &drift[..drift_count],
                 rain: &rain[..rain_count],
+                wind: &wind[..wind_count],
+                bubbles: &bubbles[..bubbles_count],
             },
         )
             .context("戦闘背景の描画")?;
@@ -2315,9 +2340,10 @@ impl Session {
         };
         let god = if let Some(text) = &self.data.god {
             let layout = native(self.core.god_view())?;
-            let caption = text.captions.get(layout.caption as usize);
+            let lines = text.captions.get(layout.caption as usize).unwrap_or(&text.introduction);
             json!({"layout":layout,"balance":self.god_balance,"error":self.god_error,
-                "caption":caption,"names":text.names,"explanations":text.explanations})
+                "caption":lines.join(" "),"captionLines":lines,"names":text.names,"explanations":text.explanations,
+                "explanationLines":text.explanation_lines})
         } else { Value::Null };
         let mut view = json!({
             "god": god,
