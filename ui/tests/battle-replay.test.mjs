@@ -154,3 +154,17 @@ test('戦闘詳細とEX選択の開閉を戦闘処理なしで往復し、未知
   f=>f.calls[1].view.exFocus=3,
  ]){const altered=structuredClone(file);inval(altered);assert.throws(()=>parseBattleReplay(JSON.stringify(altered),identity));}
 });
+
+test('背景なしの出撃許可は完全リプレイにだけ引き継ぎ、画像名は厳密に照合する',async()=>{
+ const backgroundless=replayBoot({snapshot:{...snapshot,omitBackgroundAsset:'Image/bg185.png'},config,state,scene:{...scene,background:185}},view);
+ const record=createBattleReplayRecorder(identity,backgroundless,cp());
+ record.watch('input',key,{replayCheckpoint:cp()},view);
+ const file=parseBattleReplay(await record.file(),identity);
+ assert.equal(file.boot.snapshot.omitBackgroundAsset,'Image/bg185.png');
+ assert.equal(file.boot.scene.background,185);
+ assert.ok(!Object.hasOwn(boot.snapshot,'omitBackgroundAsset'));
+ for(const bad of [true,null,'Image/rc185.png','Image/../../bg185.png','https://example.com/bg185.png','Image/bg185.png?changed=1']){
+  const copy=structuredClone(file);copy.boot.snapshot.omitBackgroundAsset=bad;
+  assert.throws(()=>parseBattleReplay(JSON.stringify(copy),identity),/欠損背景/);
+ }
+});

@@ -307,6 +307,19 @@ async function continueEx({target,previous},signal){
   ...(Object.hasOwn(previous,'screenProfile')?{screenProfile:previous.screenProfile}:{}),
   cheats:previous.cheats,seed:target.seed,limits:applicableLimits(map,stage,crown),castle,deployment,frame:0};
 }
+function confirmBackgroundOmission(path,signal){
+ const dialog=node('background-confirm');
+ node('background-text').textContent=`${path} がありません。背景は表示されませんが、戦闘は続けられます。`;
+ dialog.returnValue='cancel';
+ return new Promise((resolve,reject)=>{
+  const close=()=>{signal.removeEventListener('abort',abort);resolve(dialog.returnValue==='launch');};
+  const abort=()=>{dialog.close('cancel');reject(signal.reason);};
+  signal.throwIfAborted();
+  dialog.addEventListener('close',close,{once:true});
+  signal.addEventListener('abort',abort,{once:true});
+  dialog.showModal();
+ });
+}
 async function depart(assigned,replay,ex){
   if(controller||battle||phoneMirror||(!assigned&&!ex&&(node('launch').disabled||!moneyInput.reportValidity())))return;
   if(phone&&!assigned&&!ex)void enterPhoneFullscreen();
@@ -322,21 +335,32 @@ async function depart(assigned,replay,ex){
     // PC/スマホで必要な側だけを、編成の再照合と並行して読み込む。
     const [current,modules]=await Promise.all([
       ex?continueEx(ex,active.signal):assigned??sortieSnapshot(active.signal,checkSelection),
-      paired?import('./phone-battle.js'):Promise.all([import('./src/features/stages/native-media.js'),import('./battle-screen.js')]),
+      Promise.all([import('./src/features/stages/native-media.js'),paired?import('./phone-battle.js'):import('./battle-screen.js')]),
     ]);
     active.signal.throwIfAborted();
     checkSelection?.();
-    const snapshot=assigned||ex?current:planSetup.apply(current,{phone:phone||paired});
+    let snapshot=assigned||ex?current:planSetup.apply(current,{phone:phone||paired});
+    const [{loadStageScene},battleModule]=modules;
+    if(snapshot.buildId!==database.buildId)throw Error('DBが更新されました。出撃準備を開き直してください');
+    status('ステージを準備中…');
+    const scene=await loadStageScene(snapshot.stage,{frame:0,showEnemy:true,showPlayer:true,showEffects:true},active.signal);
+    checkSelection?.();
+    const missing=(scene.missing??[]).filter(path=>path!==scene.backgroundMissing);
+    if(missing.length)throw Error('ステージ素材が未収録です：'+missing.join(', '));
+    if(snapshot.omitBackgroundAsset!==undefined&&snapshot.omitBackgroundAsset!==scene.backgroundMissing)
+      throw Error('背景なしの出撃条件が一致しません');
+    if(scene.backgroundMissing&&!snapshot.omitBackgroundAsset){
+      if(assigned)throw Error('背景なしの出撃を出撃準備から確認してください');
+      if(!await confirmBackgroundOmission(scene.backgroundMissing,active.signal)){status('');return;}
+      active.signal.throwIfAborted();checkSelection?.();
+      snapshot={...snapshot,omitBackgroundAsset:scene.backgroundMissing};
+    }
     if(paired){
-      const {sendPhoneControl}=modules;
-      await sendPhoneControl({type:'launch',snapshot:{...snapshot,screenProfile:readBattleSettings().fixedScreen}});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
+      await battleModule.sendPhoneControl({type:'launch',snapshot:{...snapshot,screenProfile:readBattleSettings().fixedScreen}});phoneLoading=true;status('スマホで戦闘素材を準備しています…');return;
     }
     entering=true;node('initial').hidden=false;node('setup').hidden=true;battleMode(true);node('blackout').hidden=false;node('load-info').hidden=false;report('ステージを準備中',0,1);
     if(phone)window.top.document.documentElement.classList.add('phone-playing');
-    const [{loadStageScene},{prepareBattleScreen,startBattleScreen}]=modules;
-    if(snapshot.buildId!==database.buildId)throw Error('DBが更新されました。出撃準備を開き直してください');
-    const scene=await loadStageScene(snapshot.stage,{frame:0,showEnemy:true,showPlayer:true,showEffects:true},active.signal);
-    if(scene.missing?.length)throw Error('ステージ素材が未収録です：'+scene.missing.join(', '));
+    const {prepareBattleScreen,startBattleScreen}=battleModule;
     loadedAssets=phone?{images:new Map()}:await prepareBattleAssets(snapshot.stage,snapshot.formation,scene,report,active.signal);
     const screen=await prepareBattleScreen(units,snapshot,loadedAssets,active.signal,report,enemies,battleArtwork,{phone,onFailure:phone?phoneFailure:undefined});active.signal.throwIfAborted();
     prepared=snapshot;

@@ -119,6 +119,8 @@ pub struct Frame<'a> {
     pub textures: &'a [Option<String>],
     pub animated: bool,
     pub missing: &'a [String],
+    #[serde(rename = "backgroundMissing", skip_serializing_if = "Option::is_none")]
+    pub background_missing: Option<&'a str>,
     pub issues: usize,
     pub frame: i32,
     pub core: &'static str,
@@ -203,6 +205,8 @@ pub struct Scene {
     common: Vec<Cut>,
     issues: usize,
     missing: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    background_missing: Option<String>,
 }
 fn paint_buffer() -> Vec<Command> {
     vec![Command::default(); 16384]
@@ -231,6 +235,18 @@ impl Scene {
     pub fn textures(&self) -> &[Option<String>] {
         &self.textures
     }
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn validate_sortie_assets(&self, approval: Option<&str>) -> Result<()> {
+        let other = self.missing.iter().filter(|path| Some(path.as_str()) != self.background_missing.as_deref())
+            .map(String::as_str).collect::<Vec<_>>();
+        ensure!(other.is_empty(), "ステージ素材が未収録です：{}", other.join(", "));
+        match (self.background_missing.as_deref(), approval) {
+            (Some(path), None) => anyhow::bail!("背景なしの出撃を確認してください：{path}"),
+            (actual, approved) => ensure!(actual == approved, "背景なしの出撃条件が一致しません"),
+        }
+        Ok(())
+    }
+
     pub fn castle_geometry(&self) -> [i32; 3] {
         self.castle
     }
@@ -274,25 +290,28 @@ impl Scene {
             Some("Image/bubble03_bg040.png".into()),
             Some("Number/000_a.png".into()),
         ];
+        let paths = source["paths"].as_array().context("背景素材の索引なし")?;
+        let base_image = background["path"].as_str().context("背景画像の指定なし")?;
+        // 原本の索引に存在しない画像だけが対象。破損・破棄済み原本を黙って置き換えない。
+        let background_missing = (!paths.iter().any(|path| path == base_image))
+            .then(|| base_image.to_owned());
         let mut missing = Vec::new();
-        let sizes = textures
-            .iter_mut()
-            .enumerate()
-            .map(|(index, path)| {
-                if let Some(name) = path {
-                    match stage_media::image_size(database, name) {
-                        Ok(size) => return size,
-                        Err(_) => {
-                            if index < 5 {
-                                missing.push(name.clone());
-                            }
-                            *path = None;
-                        }
-                    }
-                }
-                [0; 2]
-            })
-            .collect::<Vec<_>>();
+        let mut sizes = vec![[0; 2]; textures.len()];
+        for (index, path) in textures.iter_mut().enumerate() {
+            let Some(name) = path else { continue; };
+            if index == 0 && background_missing.is_none() {
+                sizes[0] = stage_media::image_size(database, name)?;
+                continue;
+            }
+            if index != 0 && let Ok(size) = stage_media::image_size(database, name) {
+                sizes[index] = size;
+                continue;
+            }
+            if index < 5 {
+                missing.push(name.clone());
+            }
+            *path = None;
+        }
         let settings_path = format!(
             "Data/enemyCastleData{}.csv",
             ["0", "1", "2", "Legend"][input.castle_set as usize]
@@ -350,6 +369,7 @@ impl Scene {
             common,
             issues: 0,
             missing,
+            background_missing,
         };
         if let Some(id) = input.enemy_castle {
             let manifest = kbcs_data::motions::manifest(database, "jp", "enemy", id, 0)?;
@@ -414,6 +434,11 @@ impl Scene {
         for segment in data["data"].as_array().into_iter().flatten() {
             let mut group = Vec::new();
             let resolve = |name: String| -> Result<String> {
+                if let Some(path) = &self.background_missing
+                    && path.strip_prefix("Image/") == Some(name.as_str())
+                {
+                    return Ok(path.clone());
+                }
                 ["ImageData/", "Image/", "Number/"]
                     .into_iter()
                     .map(|p| format!("{p}{name}"))
@@ -464,8 +489,14 @@ impl Scene {
                 )
                 .map_err(anyhow::Error::msg)?;
                 let texture = self.textures.len() as i32;
-                self.sizes.push(stage_media::image_size(database, &image)?);
-                self.textures.push(Some(image));
+                // 同じ欠損シートを使う場合も粒と時計を維持し、画像だけを描かない。
+                if Some(image.as_str()) == self.background_missing.as_deref() {
+                    self.sizes.push([0; 2]);
+                    self.textures.push(None);
+                } else {
+                    self.sizes.push(stage_media::image_size(database, &image)?);
+                    self.textures.push(Some(image));
+                }
                 self.assets.push(Asset { model, texture });
             }
         }
@@ -613,7 +644,7 @@ impl Scene {
             .into_iter()
             .flatten()
             .collect();
-        let overlay = if self.background["overlay"].is_object() {
+        let overlay = if self.background_missing.is_none() && self.background["overlay"].is_object() {
             let value = &self.background["overlay"];
             let start = array::<3>(&value["start"])?;
             let end = array::<3>(&value["end"])?;
@@ -666,6 +697,10 @@ impl Scene {
         .map_err(core)?;
         // 原本の描画上限ぶんは所有者が再利用し、有効な命令だけを返す。
         let mut commands = background_commands.to_vec();
+        // 見た目だけ省く。カメラは原本の分割寸法を使い、城や追加演出はそのまま。
+        if self.background_missing.is_some() {
+            commands.retain(|command| command.layer != 0);
+        }
         shift_enemy_castle(&mut commands, layout.zoom, input.frame, castle_states[1]);
         if input.show_enemy
             && let Some(actor) = &self.actor
@@ -794,6 +829,7 @@ impl Scene {
             textures: &self.textures,
             animated,
             missing: &self.missing,
+            background_missing: self.background_missing.as_deref(),
             issues: self.issues,
             frame: input.frame,
             core: "C++",

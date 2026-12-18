@@ -796,7 +796,22 @@ impl Session {
             screen.present = std::array::from_fn(|i| i32::from(document.slots[i].is_some()));
         }
         set_sortie_items(native_kind, global[4], snapshot, &mut screen, &mut state);
+        let omitted_background = snapshot.get("omitBackgroundAsset").map(|value| {
+            value.as_str().context("背景なしの出撃指定が不正です")
+        }).transpose()?;
+        if omitted_background.is_some() {
+            // 欠損を理由に別の背景・城・地形へ差し替えることはできない。
+            ensure!(
+                stage["background"].as_i64() == Some(start.scene.background)
+                    && stage["width"].as_f64() == Some(start.scene.width)
+                    && stage["castle"].as_i64() == start.scene.castle
+                    && stage["castleSet"].as_i64().unwrap_or(3) == i64::from(start.scene.castle_set)
+                    && stage["enemyCastle"].as_u64() == start.scene.enemy_castle.map(u64::from),
+                "背景なしの出撃条件がステージデータと一致しません"
+            );
+        }
         let mut scene = crate::scene::Scene::new(&database, &start.scene)?;
+        scene.validate_sortie_assets(omitted_background)?;
         let mut sniper_cuts = [Vec::new(), Vec::new()];
         let mut sniper_textures = [-1; 2];
         {
