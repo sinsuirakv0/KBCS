@@ -567,3 +567,52 @@ fn jp_bg40_keeps_two_hundred_independent_bubbles_and_delayed_recycle() {
     for _ in 196..240 {sim.advance(&input(1,0)).unwrap();}
     assert_eq!(sim.production().unwrap().1,895_028_793);
 }
+
+#[test]
+fn jp_twilight_handles_rubble_and_glow_on_the_display_clock() {
+    // Original ARM64 JP16.1.0 and 16.1.1, seed 1572 immediately before weather init.
+    for (background, width, count, initial, final_seed) in [
+        (41, 20_000, 200, 3_317_735_459, 3_441_701_869),
+        (55, 12_800, 100, 3_136_345_465, 1_244_540_380),
+        (75, 24_000, 200, 3_317_735_459, 2_570_120_858),
+        (1008, 24_800, 200, 3_317_735_459, 1_587_214_149),
+    ] {
+        let mut cfg = config();
+        cfg.environment.stage_width = width;
+        cfg.state.rows = 1;
+        cfg.state.saved_rows = 1;
+        cfg.seed = 4_159_154_093;
+        let mut sim = Battle::new(&cfg, &[], &[]).unwrap();
+        sim.enable_outer_rng(background).unwrap();
+        let mut points = [[0; 8]; 200];
+        assert_eq!(sim.production().unwrap().1, initial, "{background}");
+        assert_eq!(sim.twilight(&mut points).unwrap(), count);
+        let start = points;
+        for _ in 0..3 {
+            sim.advance(&input(0, 0)).unwrap();
+            assert_eq!(sim.twilight(&mut points).unwrap(), count);
+            assert_eq!(points, start);
+            assert_eq!(sim.production().unwrap().1, initial);
+        }
+        if background == 41 {
+            assert_eq!(points[0], [122_200, -52_200, 30, 20, 53, 92, 313, 0]);
+        }
+        for _ in 0..240 {
+            sim.advance(&input(1, 0)).unwrap();
+        }
+        assert_eq!(sim.production().unwrap().1, final_seed, "{background}");
+    }
+}
+
+#[test]
+fn jp_twilight_excludes_unverified_geometry_without_rng_draws() {
+    for (background, width) in [(41, 19_999), (55, 12_799), (75, 20_001), (1008, 24_799)] {
+        let mut cfg = config();
+        cfg.environment.stage_width = width;
+        let mut sim = Battle::new(&cfg, &[], &[]).unwrap();
+        let seed = sim.production().unwrap().1;
+        assert_eq!(sim.enable_outer_rng(background), Err(1));
+        assert_eq!(sim.twilight(&mut [[0; 8]; 200]).unwrap(), 0);
+        assert_eq!(sim.production().unwrap().1, seed);
+    }
+}

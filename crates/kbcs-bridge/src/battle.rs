@@ -1158,6 +1158,15 @@ impl Battle {
             _ => Err(code),
         }
     }
+    pub fn twilight(&self, output: &mut [[i32; 8]; 200]) -> Result<usize, u32> {
+        let mut count = 0;
+        let code = unsafe { kbcs_core_battle_twilight(self.0.as_ptr(), output.as_mut_ptr(), &mut count) };
+        match (code, count) {
+            (0, 0 | 100 | 200) => Ok(count as usize),
+            (0, _) => Err(3),
+            _ => Err(code),
+        }
+    }
     pub fn bubbles(&self, output: &mut [[i32; 6]; 200]) -> Result<usize, u32> {
         let mut count = 0;
         let code = unsafe { kbcs_core_battle_bubbles(self.0.as_ptr(), output.as_mut_ptr(), &mut count) };
@@ -1607,6 +1616,7 @@ unsafe extern "C" {
     fn kbcs_core_battle_dust(battle: *const RawBattle, output: *mut Dust, count: *mut i32) -> u32;
     fn kbcs_core_battle_shake_y(battle: *const RawBattle, out: *mut i32) -> u32;
     fn kbcs_core_battle_wind(battle: *const RawBattle, output: *mut [i32; 5], count: *mut i32) -> u32;
+    fn kbcs_core_battle_twilight(battle: *const RawBattle, output: *mut [i32; 8], count: *mut i32) -> u32;
     fn kbcs_core_battle_bubbles(battle: *const RawBattle, output: *mut [i32; 6], count: *mut i32) -> u32;
     fn kbcs_core_battle_rain(battle: *const RawBattle, output: *mut [i32; 7], count: *mut i32) -> u32;
     fn kbcs_core_battle_drift(battle: *const RawBattle, output: *mut [i32; 4], count: *mut i32) -> u32;

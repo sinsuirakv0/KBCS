@@ -53,6 +53,7 @@ KbcsBattleReplayCheckpoint KbcsBattle::replay_checkpoint(const KbcsBattleScreenS
  h.flag(outer_rng.weak_shake);h.fields(outer_rng.castle_shake_hits,outer_rng.castle_shake_age);
  if(KbcsWindBackground::style(outer_rng.classic))h.fields(outer_rng.wind.particles);
  if(outer_rng.classic==40)h.fields(outer_rng.bubbles.particles);
+ if(KbcsTwilightBackground::style(outer_rng.classic))h.fields(outer_rng.twilight.particles);
  if(KbcsOuterRng::rain_style(outer_rng.classic))h.fields(outer_rng.rain_width,outer_rng.rain_zoom_deficit,outer_rng.rain);
  if(KbcsOuterRng::drift_style(outer_rng.classic))h.fields(outer_rng.drift_deficit,outer_rng.drift);
  if(KbcsOuterRng::snow_style(outer_rng.classic))h.fields(outer_rng.snow_span,outer_rng.snow_y,outer_rng.snow_y_offset,outer_rng.snow);

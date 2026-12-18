@@ -1088,7 +1088,7 @@ extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t pro
 }
 extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t background){
  if(!battle||battle->failed||battle->advanced||battle->outer_rng.supported||
-    (background!=0&&!KbcsOuterRng::snow_style(background)&&!KbcsOuterRng::drift_style(background)&&background!=33&&background!=40&&!KbcsWindBackground::style(background)&&!KbcsOuterRng::rain_style(background)&&background!=58&&background!=137))return 1;
+    (background!=0&&!KbcsOuterRng::snow_style(background)&&!KbcsOuterRng::drift_style(background)&&background!=33&&background!=40&&!KbcsWindBackground::style(background)&&!KbcsTwilightBackground::style(background)&&!KbcsOuterRng::rain_style(background)&&background!=58&&background!=137))return 1;
  if(background&&battle->config.environment.stage_width<9600)return 1;
  const int32_t drift_view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
  const int32_t drift_width=battle->config.environment.stage_width;
@@ -1101,6 +1101,11 @@ extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t backgr
  if(background==40){
   if(!KbcsBubbleBackground::geometry(drift_width,drift_view))return 1;
   try{battle->outer_rng.bubbles.start(draw,drift_width,drift_view);}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
+ if(KbcsTwilightBackground::style(background)){
+  if(!KbcsTwilightBackground::geometry(background,drift_width,drift_view))return 1;
+  try{battle->outer_rng.twilight.start(draw,background,drift_width,drift_view);}
   catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
  }
  if(KbcsOuterRng::drift_style(background)&&
@@ -1146,6 +1151,13 @@ extern "C" uint32_t kbcs_core_battle_wind(const KbcsBattle *battle,int32_t out[1
  if(!battle||!out||!count)return 1;
  *count=KbcsWindBackground::style(battle->outer_rng.classic)?100:0;
  for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.wind.particles[i].data(),5,out[i]);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_twilight(const KbcsBattle *battle,int32_t out[200][8],int32_t *count){
+ if(!battle||battle->failed||!out||!count)return 1;
+ const auto bg=battle->outer_rng.classic;
+ *count=KbcsTwilightBackground::style(bg)?KbcsTwilightBackground::count(bg):0;
+ for(int32_t i=0;i<*count;++i)std::copy_n(battle->outer_rng.twilight.particles[i].data(),8,out[i]);
  return 0;
 }
 extern "C" uint32_t kbcs_core_battle_bubbles(const KbcsBattle *battle,int32_t out[200][6],int32_t *count){

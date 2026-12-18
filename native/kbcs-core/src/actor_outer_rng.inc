@@ -2,10 +2,12 @@
 // Render/readback never changes this state. Only real outer updates advance it.
 #include "actor_bg137.inc"
 #include "actor_shared_background.inc"
+#include "actor_twilight_background.inc"
 struct KbcsOuterRng {
  KbcsBg137 dust;
  KbcsWindBackground wind;
  KbcsBubbleBackground bubbles;
+ KbcsTwilightBackground twilight;
  // JP16.1の単層の雪（005eacf4初期化・005ee88c外周更新）。BG27は別の層を併用する。
  // This geometry belongs to the sortie, not a subsequent paint/physical resize.
  std::array<std::array<int32_t,5>,100> snow{};
@@ -136,6 +138,9 @@ struct KbcsOuterRng {
   }
   if(classic==40){
    bubbles.after([&](int32_t n){return draw(seed,n);},width,std::max(960,viewport),rows);return;
+  }
+  if(KbcsTwilightBackground::style(classic)){
+   twilight.after([&](int32_t n){return draw(seed,n);},classic,width,std::max(960,viewport));return;
   }
   if(snow_style(classic)){
    for(int32_t i=0;i<int32_t(snow.size());++i){

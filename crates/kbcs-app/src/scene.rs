@@ -142,6 +142,7 @@ pub(crate) struct SharedWeather<'a> {
     pub(crate) rain: &'a [[i32; 7]],
     pub(crate) wind: &'a [[i32; 5]],
     pub(crate) bubbles: &'a [[i32; 6]],
+    pub(crate) twilight: &'a [[i32; 8]],
 }
 
 #[derive(Default, Serialize)]
@@ -207,6 +208,8 @@ pub struct Scene {
     shared_wind: Option<bool>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shared_bubbles: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    shared_twilight: Option<i32>,
     cuts: Vec<Cut>,
     common: Vec<Cut>,
     issues: usize,
@@ -373,6 +376,7 @@ impl Scene {
             shared_rain: false,
             shared_wind: None,
             shared_bubbles: false,
+            shared_twilight: None,
             cuts,
             common,
             issues: 0,
@@ -586,6 +590,32 @@ impl Scene {
     }
 
     #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn has_retail_twilight(&self, background: i32) -> bool {
+        if self.classic != background {
+            return false;
+        }
+        let overlay = &self.source["files"][format!("Data/bg{background:03}.json")];
+        let cut = |id: usize| self.cuts.get(id).map(|c| [c.x, c.y, c.width, c.height]);
+        match background {
+            41 => overlay.is_null() && self.textures[0].as_deref() == Some("Image/bg041.png")
+                && cut(20) == Some([916, 408, 107, 103]) && cut(21) == Some([772, 387, 45, 124]),
+            55 => overlay.is_null() && self.textures[0].as_deref() == Some("Image/bg055.png")
+                && cut(20) == Some([970, 458, 52, 52]),
+            75 | 1008 => {
+                let expected_overlay = if background == 1008 {
+                    overlay.as_str().is_some_and(|value| kbcs_data::source::hash(value.as_bytes())
+                        == "4335cc73ef366b9f998d0d7fcd42d6c1e3e678123c18801411cfa4dbddb9e6a9")
+                } else {
+                    overlay.is_null()
+                };
+                expected_overlay && self.textures[0].as_deref() == Some("Image/bg075.png")
+                    && cut(21) == Some([916, 408, 107, 103]) && cut(22) == Some([772, 432, 66, 87])
+            }
+            _ => false,
+        }
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
     pub(crate) fn set_shared_weather(&mut self, background: i32) {
         // Leave the JSON/model overlay intact, only disable its old private classic particles.
         self.classic = -1;
@@ -601,6 +631,7 @@ impl Scene {
             _ => None,
         };
         self.shared_bubbles = background == 40;
+        self.shared_twilight = matches!(background, 41 | 55 | 75 | 1008).then_some(background);
     }
 
     pub(crate) fn uses_shared_weather(&self) -> bool { self.shared_weather }
@@ -610,6 +641,7 @@ impl Scene {
     pub(crate) fn uses_shared_rain(&self) -> bool { self.shared_rain }
     pub(crate) fn uses_shared_wind(&self) -> bool { self.shared_wind.is_some() }
     pub(crate) fn uses_shared_bubbles(&self) -> bool { self.shared_bubbles }
+    pub(crate) fn uses_shared_twilight(&self) -> bool { self.shared_twilight.is_some() }
 
     fn draw_shared_wind_or_bubbles(
         &self,
@@ -652,6 +684,61 @@ impl Scene {
             let x = (wobble + (p[0]/100-shift) as f32) as i32;
             let size = p[3]/5;
             commands.push(sprite(x,p[1]/100,size,size,6,[0,0,self.sizes[6][0],self.sizes[6][1]])?);
+        }
+        Ok(())
+    }
+
+    fn draw_shared_twilight(
+        &self,
+        layout: &render::Layout,
+        particles: &[[i32; 8]],
+        commands: &mut Vec<Command>,
+    ) -> Result<()> {
+        let Some(background) = self.shared_twilight else { return Ok(()); };
+        let left = layout.center - 480. / layout.zoom;
+        let shift = (left * 10.).round() as i32 / 10 + layout.viewport_width as i32 - 960;
+        let cut = |id: usize| {
+            let c = &self.cuts[id];
+            [c.x, c.y, c.width, c.height]
+        };
+        if background == 55 {
+            const SCALE: [i32; 11] = [0, 33, 66, 100, 88, 75, 63, 50, 38, 25, 13];
+            // 005f0094: additive flash. Age 0 retains the original zero-area command.
+            let cut = cut(20);
+            for p in particles {
+                if let Some(&scale) = usize::try_from(p[0]).ok().and_then(|age| SCALE.get(age)) {
+                    let size = cut[2] * scale;
+                    commands.push(render::sprite(layout, &render::SpriteInput {
+                        rect: [left + f64::from(p[1] - shift - size / 200),
+                               f64::from(p[2] - size / 200), f64::from(size / 100), f64::from(size / 100)],
+                        angle: 0., opacity: 1., texture: 0, layer: 1, blend: 1, cut,
+                    }).map_err(core)?);
+                }
+            }
+            return Ok(());
+        }
+        // Draw adjacent stored pairs in separate passes. Only the first 30 front
+        // particles appear even though all 100 continue advancing the shared RNG.
+        for (front, limit) in [(0, 100), (1, 30)] {
+            for p in particles.iter().skip(front).step_by(2).take(limit) {
+                let cut = cut(p[3] as usize);
+                let (w, h) = (p[4] * cut[2] / 100, p[4] * cut[3] / 100);
+                let (x, y) = (p[0] / 100 - shift + 4 + front as i32 * (p[2] % 2) * 2, p[1] / 100);
+                let (sin, cos) = ((f64::from(p[6]) * -std::f64::consts::PI / 180.) as f32).sin_cos();
+                let (x0, y0) = (-w / 2, -h / 2);
+                let mut points = [0.; 16];
+                for (i, (dx, dy)) in [(x0, y0), (x0, y0 + h), (x0 + w, y0 + h), (x0 + w, y0)].into_iter().enumerate() {
+                    let (dx, dy) = (dx as f32, dy as f32);
+                    points[2 * i] = f64::from((dx.mul_add(cos, dy * sin) + x as f32) as i32);
+                    points[2 * i + 1] = f64::from(((-dx).mul_add(sin, dy * cos) + y as f32) as i32);
+                }
+                let command = Command {
+                    texture: 0, layer: 1 + 2 * front as i32, count: 4,
+                    opacity: f64::from(p[2].min(30) * 255 / 30) / 255., points, cut,
+                    ..Default::default()
+                };
+                commands.push(render::transform(layout, &command, left, 0., 0.).map_err(core)?);
+            }
         }
         Ok(())
     }
@@ -704,6 +791,7 @@ impl Scene {
             rain: shared_rain,
             wind: shared_wind,
             bubbles: shared_bubbles,
+            twilight: shared_twilight,
         } = shared;
         let started = std::time::Instant::now();
         ensure!(
@@ -898,11 +986,12 @@ impl Scene {
         }
         if input.show_effects {
             self.draw_shared_wind_or_bubbles(&layout, shared_wind, shared_bubbles, &mut commands)?;
+            self.draw_shared_twilight(&layout, shared_twilight, &mut commands)?;
         }
         metrics.effect_commands = commands.len() - metrics.background_commands;
         commands.sort_by_key(|v| v.layer);
         let animated = self.classic >= 0 || !self.assets.is_empty() || self.actor.is_some()
-            || self.uses_shared_wind() || self.uses_shared_bubbles();
+            || self.uses_shared_wind() || self.uses_shared_bubbles() || self.uses_shared_twilight();
         Ok(Frame {
             layout,
             commands,

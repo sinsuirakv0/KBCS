@@ -1628,6 +1628,18 @@ impl Session {
                     && (config.screen.viewport_width == 0
                         || (960..=3840).contains(&config.screen.viewport_width))
                     && scene.has_retail_wind_or_bubbles(id as i32) => id as i32,
+            Some(id @ (41 | 55 | 75 | 1008))
+                if start.scene.background == id
+                    && (match id {
+                        41 => width == 20_000,
+                        55 => (12_800..=22_400).contains(&width),
+                        75 => matches!(width, 20_000 | 24_000),
+                        1008 => matches!(width, 24_000 | 24_800),
+                        _ => false,
+                    })
+                    && (config.screen.viewport_width == 0
+                        || (960..=3840).contains(&config.screen.viewport_width))
+                    && scene.has_retail_twilight(id as i32) => id as i32,
             Some(id @ (33 | 58)) if width >= 9600 => id as i32,
             Some(137) if snapshot["stage"]["map"] == "S238" && snapshot["stage"]["index"] == 0
                 && width == 16_000 && (config.screen.viewport_width == 0
@@ -1741,6 +1753,10 @@ impl Session {
         let wind_count = if self.scene.uses_shared_wind() {
             native(self.core.wind(&mut wind))?
         } else { 0 };
+        let mut twilight = [[0; 8]; 200];
+        let twilight_count = if self.scene.uses_shared_twilight() {
+            native(self.core.twilight(&mut twilight))?
+        } else { 0 };
         let mut bubbles = [[0; 6]; 200];
         let bubbles_count = if self.scene.uses_shared_bubbles() {
             native(self.core.bubbles(&mut bubbles))?
@@ -1778,6 +1794,7 @@ impl Session {
                 rain: &rain[..rain_count],
                 wind: &wind[..wind_count],
                 bubbles: &bubbles[..bubbles_count],
+                twilight: &twilight[..twilight_count],
             },
         )
             .context("戦闘背景の描画")?;
