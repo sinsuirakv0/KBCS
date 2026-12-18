@@ -810,6 +810,9 @@ struct KbcsBattle {
    for(const auto &[active,phase]:{std::pair{bool(words[166]),0x35b8},std::pair{bool(words[173]),0x3628},std::pair{bool(words[219]),0x16480}})if(active){const auto point=hitPoint();transient.push_back(effect(phase,point[0],point[1]/10+77,68));}
    if(critical){const auto point=hitPoint();auto &v=critical_entry?*critical_entry:critical_visuals[0];placeEffect(v,point[0],point[1]/10+77,68);}
    const auto impact=hitPoint();auto &visual=impactAt(side,slot);visual[0]=12;visual[1]=impact[0];visual[2]=impact[1];visual[3]=slot?words[96]:int(words[96]==1);
+   // 00706d48–00706d58: enemy ordinary castle, after its impact placement RNG.
+   // Special-castle slot 0 was excluded above; a shield-only hit has no reservation.
+   if(side==1&&!slot&&words[19])outer_rng.request_castle_shake();
    int deployment= -1,cooldown=0;if(!side&&slot){deployment=profile(side,slot).deployment_slot;if(deployment>=0&&deployment<10)cooldown=production.wait[deployment];}
    const int reserved=words[19];
    diagnostic[1]=14;diagnostic[2]=side;diagnostic[3]=slot;KbcsActorHealth health{deployment,cooldown,preserve_castle};KbcsActorHealthResult result{};check(kbcs_core_actor_health(actors,side,slot,&health,&seed,&result));
@@ -1085,19 +1088,28 @@ extern "C" uint32_t kbcs_core_battle_interference(KbcsBattle *battle,int32_t pro
 }
 extern "C" uint32_t kbcs_core_battle_outer_rng(KbcsBattle *battle,int32_t background){
  if(!battle||battle->failed||battle->advanced||battle->outer_rng.supported||
-    (background!=0&&background!=2&&background!=33&&background!=46&&background!=58&&background!=137))return 1;
+    (background!=0&&!KbcsOuterRng::snow_style(background)&&!KbcsOuterRng::drift_style(background)&&background!=33&&!KbcsOuterRng::rain_style(background)&&background!=58&&background!=137))return 1;
  if(background&&battle->config.environment.stage_width<9600)return 1;
- if(background==2){
+ const int32_t drift_view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
+ const int32_t drift_width=battle->config.environment.stage_width;
+ if(KbcsOuterRng::drift_style(background)&&
+     (drift_width<14000||drift_width>24000||drift_view<960||drift_view>3840))return 1;
+ if(KbcsOuterRng::snow_style(background)){
   const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
   const int32_t width=battle->config.environment.stage_width;
   if(!KbcsOuterRng::snow_geometry(width,view))return 1;
-  try{battle->outer_rng.start_snow(battle->seed,width,view);}
+  try{battle->outer_rng.start_snow(battle->seed,width,view,background);}
   catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
  }
- if(background==46){
+ if(KbcsOuterRng::drift_style(background)){
+  try{battle->outer_rng.start_drift(battle->seed,drift_width,drift_view);}
+  catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
+ }
+ if(KbcsOuterRng::rain_style(background)){
   const int32_t view=battle->config.screen.viewport_width?battle->config.screen.viewport_width:960;
-  if(battle->config.environment.stage_width!=19200||view<960||view>3840)return 1;
-  try{battle->outer_rng.start_rain(battle->seed,19200,view);}
+  const int32_t width=battle->config.environment.stage_width;
+  if(width<14000||width>22000||view<960||view>3840)return 1;
+  try{battle->outer_rng.start_rain(battle->seed,width,view);}
   catch(const AttackFailure &e){return e.code;}catch(...){return 3;}
  }
  if(background==137){
@@ -1115,15 +1127,25 @@ extern "C" uint32_t kbcs_core_battle_shared_weather(const KbcsBattle *battle,int
  for(int i=0;i<*count;++i)std::copy_n(state.weather[i].data(),3,out[i]);
  return 0;
 }
+extern "C" uint32_t kbcs_core_battle_shake_y(const KbcsBattle *battle,int32_t *out){
+ if(!battle||!out)return 1;
+ *out=battle->outer_rng.shake_y();return 0;
+}
 extern "C" uint32_t kbcs_core_battle_rain(const KbcsBattle *battle,int32_t out[200][7],int32_t *count){
  if(!battle||!out||!count)return 1;
- *count=battle->outer_rng.classic==46?200:0;
+ *count=KbcsOuterRng::rain_style(battle->outer_rng.classic)?200:0;
  for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.rain[i].data(),7,out[i]);
+ return 0;
+}
+extern "C" uint32_t kbcs_core_battle_drift(const KbcsBattle *battle,int32_t out[100][4],int32_t *count){
+ if(!battle||!out||!count)return 1;
+ *count=KbcsOuterRng::drift_style(battle->outer_rng.classic)?100:0;
+ for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.drift[i].data(),4,out[i]);
  return 0;
 }
 extern "C" uint32_t kbcs_core_battle_snow(const KbcsBattle *battle,int32_t out[100][5],int32_t *count){
  if(!battle||!out||!count)return 1;
- *count=battle->outer_rng.classic==2?100:0;
+ *count=KbcsOuterRng::snow_style(battle->outer_rng.classic)?100:0;
  for(int i=0;i<*count;++i)std::copy_n(battle->outer_rng.snow[i].data(),5,out[i]);
  return 0;
 }

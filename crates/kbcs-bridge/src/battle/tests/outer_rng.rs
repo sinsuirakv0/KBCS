@@ -95,8 +95,14 @@ fn boss_shake_consumes_nine_rolls_before_logic_and_pausing_discards_pending_requ
                 assert_eq!(b.production().unwrap().1, seed);
             }
             for n in 0..11 {
-                if n < observed_rolls { advance(&mut seed, 1); }
+                let displacement = if n < observed_rolls {
+                    let angle = draw(&mut seed, 360);
+                    let distance = 15 + (2 - 15) * (n + 1) / 10;
+                    let theta = f64::from(angle) * core::f64::consts::PI / 180.;
+                    (theta.sin() as f32 * distance as f32) as i32
+                } else { 0 };
                 b.advance(&input(1, 0)).unwrap();
+                for _ in 0..3 { assert_eq!(b.shake_y().unwrap(), displacement); }
                 let trace = b.replay_trace().unwrap();
                 assert_eq!(trace[0].seed, seed, "shake must precede even the first logical frame");
                 assert_eq!(b.production().unwrap().1, seed);
@@ -265,12 +271,12 @@ fn jp_bg2_snow_initializes_and_resets_on_eligible_outer_updates_only() {
             assert!(resets > 100);
         }
     }
-    for other in [0, 8, 27, 33, 58, 137] {
+    for other in [0, 8, 33, 58, 137] {
         let mut cfg = config();
         cfg.environment.stage_width = 16000;
         let mut battle = Battle::new(&cfg, &[], &[]).unwrap();
         let before = battle.production().unwrap().1;
-        if matches!(other, 8 | 27) {
+        if other == 8 {
             assert_eq!(battle.enable_outer_rng(other), Err(1));
         } else {
             battle.enable_outer_rng(other).unwrap();
@@ -328,4 +334,185 @@ fn jp_s125_rain_uses_shared_rng_and_the_current_rows() {
         }
     }
     assert_ne!(seeds[0], seeds[1]);
+}
+
+#[test]
+fn single_layer_jp_snow_variants_share_the_stage_seed() {
+    let mut cfg = config();
+    cfg.environment.stage_width = 20_800;
+    cfg.screen.viewport_width = 960;
+    let mut base = Battle::new(&cfg, &[], &[]).unwrap();
+    base.enable_outer_rng(2).unwrap();
+    let mut variants: Vec<_> = [14, 26, 34, 1074].into_iter().map(|id| {
+        let mut fight = Battle::new(&cfg, &[], &[]).unwrap();
+        fight.enable_outer_rng(id).unwrap();
+        (id, fight)
+    }).collect();
+    // JP16.1.0/1の初期と再抽選で、Y以外の状態と消費順が同一。
+    for frame in 0..=34 {
+        if frame != 0 {
+            base.advance(&input(1, 0)).unwrap();
+        }
+        let mut expected = [[0; 5]; 100];
+        assert_eq!(base.snow(&mut expected).unwrap(), 100);
+        for (id, test) in &mut variants {
+            if frame != 0 {
+                test.advance(&input(1, 0)).unwrap();
+            }
+            let mut actual = [[0; 5]; 100];
+            assert_eq!(test.snow(&mut actual).unwrap(), 100);
+            let y = match *id { 14 => -60, 34 => -200, _ => 0 };
+            assert_eq!(actual, expected.map(|mut p| {p[1] += y; p}));
+            assert_eq!(test.production().unwrap().1, base.production().unwrap().1);
+        }
+    }
+}
+
+#[test]
+fn jp_rain_variants_have_the_same_draws_at_same_geometry() {
+    for width in [14_000,14_400,16_000,17_600,18_000,18_400,19_200,20_000,20_400,20_800,22_000] {
+        let mut cfg = config();
+        cfg.environment.stage_width = width;
+        cfg.screen.viewport_width = 1200;
+        let mut a = Battle::new(&cfg, &[], &[]).unwrap();
+        let mut b = Battle::new(&cfg, &[], &[]).unwrap();
+        a.enable_outer_rng(46).unwrap();
+        b.enable_outer_rng(47).unwrap();
+        let mut ka = [[0; 7]; 200];
+        let mut kb = [[0; 7]; 200];
+        for frame in 0..=31 {
+            if frame != 0 {
+                a.advance(&input(1, 0)).unwrap();
+                b.advance(&input(1, 0)).unwrap();
+            }
+            assert_eq!(a.rain(&mut ka).unwrap(), 200);
+            assert_eq!(b.rain(&mut kb).unwrap(), 200);
+            assert_eq!(ka, kb);
+            assert_eq!(a.production().unwrap().1, b.production().unwrap().1);
+        }
+    }
+}
+
+#[test]
+fn castle_impact_weak_shake_is_before_logic_without_moving_the_weather_clock() {
+    for speed in 1..=3 {
+        for (special, paused, background, expected_rolls) in [
+            (false, false, 0, 2),
+            (false, true, 0, 0),
+            (true, false, 0, 0),
+            (false, false, 33, 2),
+            (false, false, 58, 2),
+        ] {
+            let mut cfg = config();
+            cfg.environment.stage_width = 16000;
+            cfg.state.intro = 24;
+            cfg.screen.present[0] = 1;
+            cfg.screen.speed = 3;
+            cfg.screen.items = 1;
+            cfg.state.speed_mode = speed - 1;
+            cfg.state.items_on = i32::from(speed > 1);
+            let mut raw = [0; 119];
+            for (index, value) in [
+                (0, 10000), (1, 1), (3, 45), (4, 1), (5, 10000), (9, 10000),
+                (12, 1), (13, 1), (15, 9), (55, -1), (57, -1), (63, 1), (66, -1), (110, -1),
+            ] {
+                raw[index] = value;
+            }
+            let mut profiles = vec![profile(&raw, 0, 2)];
+            let mut rows = Vec::new();
+            if special {
+                cfg.environment.special_castle = 2;
+                cfg.environment.castle_slot = 1;
+                let mut enemy = [0; 113];
+                enemy[0] = 1000000;
+                enemy[1] = 1;
+                enemy[53] = -1;
+                profiles.push(profile(&enemy, 1, 2));
+                rows.push(stage::Row([2, 1, 0, 1, 1, 0, 0, 0, 0, 100, 0, 100, 0, 0]));
+            }
+            let mut b = Battle::new(&cfg, &profiles, &rows).unwrap();
+            b.enable_outer_rng(background).unwrap();
+            b.replay_trace_mode(true).unwrap();
+            b.advance(&input(0, 1000)).unwrap();
+            let castle_slot = usize::from(special);
+            let mut hit = false;
+            for _ in 0..25 {
+                b.advance(&input(1, 0)).unwrap();
+                let hp = b.actors().unwrap().0[1][castle_slot].words[8];
+                if hp > 0 && hp < 1000000 {
+                    hit = true;
+                    break;
+                }
+            }
+            assert!(hit, "test must use real attack HP application");
+            assert_eq!(b.shake_y().unwrap(), 0, "draw must not move on the hit display");
+            let mut after_hit = b.production().unwrap().1;
+            for _ in 0..3 { b.advance(&input(0, 0)).unwrap(); }
+            assert_eq!(b.production().unwrap().1, after_hit);
+            if paused {
+                b.advance(&input(0, 2)).unwrap();
+                b.advance(&input(2, 0)).unwrap();
+                b.advance(&input(0, 1)).unwrap();
+                assert_eq!(b.production().unwrap().1, after_hit);
+            }
+            for n in 0..8 {
+                let dy = if n < expected_rolls {
+                    let angle = draw(&mut after_hit, 360) as f64;
+                    ((angle * core::f64::consts::PI / 180.).sin() as f32 * (4 - n) as f32) as i32
+                } else {
+                    0
+                };
+                b.advance(&input(1, 0)).unwrap();
+                assert_eq!(b.replay_trace().unwrap()[0].seed, after_hit, "{special}/{speed}/{background}/{n}");
+                for _ in 0..3 { assert_eq!(b.shake_y().unwrap(), dy); }
+                if background != 0 {
+                    advance(&mut after_hit, 240);
+                }
+                assert_eq!(b.production().unwrap().1, after_hit);
+            }
+        }
+    }
+}
+
+#[test]
+fn jp_drift_and_snow_layers_run_in_the_original_order() {
+    let mut cfg = config();
+    cfg.environment.stage_width = 16_000;
+    cfg.screen.viewport_width = 960;
+    cfg.seed = 4_159_154_093; // Undo the first production R1: weather sees 1572.
+    for (bg, start, last, p0, p80) in [
+        (3, 1954960650, 1954960650, [2200, -2300, 117, 422], [146841, 27786, 117, 422]),
+        (27, 1182685597, 2113711086, [100, -51500, 130, 795], [119141, -2700, 130, 795]),
+        (197, 1954960650, 1954960650, [2200, -2300, 117, 422], [146841, 27786, 117, 422]),
+    ] {
+        let mut sim = Battle::new(&cfg, &[], &[]).unwrap();
+        sim.enable_outer_rng(bg).unwrap();
+        let mut drift = [[0; 4]; 100];
+        let mut snow = [[0; 5]; 100];
+        assert_eq!(sim.drift(&mut drift).unwrap(), 100);
+        assert_eq!(sim.snow(&mut snow).unwrap(), if bg == 27 { 100 } else { 0 });
+        assert_eq!(sim.production().unwrap().1, start);
+        assert_eq!(drift[0], p0);
+        for _ in 0..80 { sim.advance(&input(1, 0)).unwrap(); }
+        sim.drift(&mut drift).unwrap();
+        assert_eq!(sim.production().unwrap().1, last);
+        assert_eq!(drift[0], p80);
+    }
+}
+
+#[test]
+fn jp_drift_bounds_are_checked_before_any_snow_draws() {
+    for bg in [3, 27, 197] {
+        for (width, view) in [(13_999, 960), (24_001, 960), (16_000, 959)] {
+            let mut cfg = config();
+            cfg.environment.stage_width = width;
+            cfg.screen.viewport_width = view;
+            let mut sim = Battle::new(&cfg, &[], &[]).unwrap();
+            let seed = sim.production().unwrap().1;
+            assert_eq!(sim.enable_outer_rng(bg), Err(1));
+            assert_eq!(sim.production().unwrap().1, seed);
+            assert_eq!(sim.snow(&mut [[0; 5]; 100]).unwrap(), 0);
+            assert_eq!(sim.drift(&mut [[0; 4]; 100]).unwrap(), 0);
+        }
+    }
 }

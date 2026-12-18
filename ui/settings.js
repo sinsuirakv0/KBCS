@@ -154,7 +154,14 @@ function renderKeys(){
  }
 }
 document.addEventListener('keydown',event=>{
- if(!listening)return;event.preventDefault();event.stopPropagation();if(event.repeat||event.isComposing||event.metaKey||event.altKey||event.ctrlKey)return;
+ if(!listening)return;
+ if(event.code==='Tab'){
+  listening=null;
+  element('keyboard-bindings').querySelector('[data-listening="true"]')?.removeAttribute('data-listening');
+  element('keyboard-status').textContent='Tabは画面内の移動用です。キー入力を中止しました。';
+  return;
+ }
+ event.preventDefault();event.stopPropagation();if(event.repeat||event.isComposing||event.metaKey||event.altKey||event.ctrlKey)return;
  if(normalizeBattleKeys({[listening]:event.code})[listening]!==event.code){element('keyboard-status').textContent='このキーは割り当てできません。';return;}
  const conflict=battleKeyActions.find(v=>v.id!==listening&&keys[v.id]===event.code);if(conflict){element('keyboard-status').textContent=conflict.label+' に割り当て済みです。先に解除してください。';return;}
  try{keys=saveBattleKeys({...keys,[listening]:event.code});listening=null;renderKeys();element('keyboard-status').textContent='保存しました';}catch(error){element('keyboard-status').textContent=error.message;}

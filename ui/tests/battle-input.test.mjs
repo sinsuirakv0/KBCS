@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
-import {battleKeyAction,defaultBattleKeys,editableKeyTarget} from '../keyboard.js';
+import {battleKeyAction,defaultBattleKeys,editableKeyTarget,normalizeBattleKeys} from '../keyboard.js';
 import {createResultPopup} from '../battle-result-popup.js';
 import {battleScreenConfiguration} from '../battle-screen.js';
 import {battleCameraView} from '../battle-view.js';
@@ -28,6 +28,11 @@ for(const seen of [false,true]){
 const state={rows:2,page:0,page_frame:0,guard:0,paused:0};
 assert.deepEqual(battleKeyAction('KeyD',defaultBattleKeys,state),{target:0});
 assert.equal(battleKeyAction('Space',defaultBattleKeys,state),null);
+// 古い保存にTabがある場合も、盤面から前後のフォーカス移動を妨げない。
+assert.equal(normalizeBattleKeys({options:'Tab'}).options,'');
+assert.equal(battleKeyAction('Tab',{...defaultBattleKeys,options:'Tab'},state),null);
+assert.equal(editableKeyTarget(null,'Tab'),true);
+assert.equal(battleKeyAction('',{...defaultBattleKeys,options:''},state),null);
 assert.deepEqual(battleKeyAction('KeyC',defaultBattleKeys,{...state,rows:1,page:1}),{target:5});
 const focusedInput=type=>({closest:selector=>selector==='input'?{type}:null});
 assert.equal(editableKeyTarget(focusedInput('checkbox')),false);

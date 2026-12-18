@@ -22,10 +22,10 @@ export function mountBattleGod(parent, send, playing) {
  actions.append(back,buy);dialog.append(heading,balance,caption,powers,description,error,actions);parent.append(open,rush,dialog);
  let chosen;
  return {
-  update(god,state){
+  update(god,state,playbackPaused=false){
    const layout=god?.layout,active=Boolean(layout?.active);
    open.hidden=!layout?.available||active||state.intro<24||state.paused;
-   open.disabled=Boolean(playing||state.guard);
+   open.disabled=Boolean(playing||state.guard||playbackPaused);
    const menuOpen=active&&!layout.effectFrame;
    rush.hidden=!layout?.rush; if(!rush.hidden)rush.textContent='ベビーラッシュ '+Math.ceil(layout.rush/30)+'秒';
    if(menuOpen&&!dialog.open){

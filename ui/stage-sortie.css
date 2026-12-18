@@ -215,3 +215,5 @@ a.sortie-enemy:hover{border-color:var(--color-accent)}
 .battle-god-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
 .battle-god-caption:empty,.battle-god-detail:empty,.battle-god-error:empty{display:none}
 .battle-god-rush{position:absolute;z-index:2;inset:48px 50% auto auto;transform:translateX(50%);padding:4px 8px;background:#000c;color:#fc5;pointer-events:none}
+
+.update-notice-inline{position:static;max-width:none;transform:none;margin-block:var(--space-2)}

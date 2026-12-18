@@ -34,7 +34,13 @@ function notice(message){
   if(battleActive)return;
   if(startupPending()){delayedNotice=message;return;}
   let node=document.getElementById('update-notice');
-  if(!node){node=document.createElement('div');node.id='update-notice';node.className='update-notice';node.setAttribute('role','status');document.body.append(node);}
+  if(!node){
+    node=document.createElement('div');node.id='update-notice';node.className='update-notice';node.setAttribute('role','status');
+    // 出撃準備では、固定通知が「いざ出陣!!」や他の操作を覆わないようにする。
+    const sortieStatus=document.getElementById('sortie-status');
+    if(sortieStatus){node.classList.add('update-notice-inline');sortieStatus.after(node);}
+    else document.body.append(node);
+  }
   node.replaceChildren(document.createTextNode(message+' '));
   const link=document.createElement('a');link.href='/pages/settings/#data';link.textContent='データ管理';node.append(link);
   const close=document.createElement('button');close.type='button';close.textContent='×';close.setAttribute('aria-label','閉じる');close.onclick=()=>node.remove();node.append(close);

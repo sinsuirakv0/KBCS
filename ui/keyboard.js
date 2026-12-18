@@ -15,11 +15,18 @@ export const battleKeyActions=[
  {id:'cameraReset',label:'カメラ初期化',code:'Home',group:'カメラ'},
 ];
 export const defaultBattleKeys=Object.fromEntries(battleKeyActions.map(v=>[v.id,v.code]));
-export function normalizeBattleKeys(value={}){return Object.fromEntries(battleKeyActions.map(v=>[v.id,typeof value[v.id]==='string'&&/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|F([1-9]|1[0-2])|Arrow(Up|Down|Left|Right)|Space|Escape|Tab|Home|Enter|Backspace|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Minus|Equal|Backquote|)$/.test(value[v.id])?value[v.id]:v.code]));}
+export function normalizeBattleKeys(value={}){
+ return Object.fromEntries(battleKeyActions.map(({id,code})=>{
+  const saved=value[id];
+  // 旧設定のTabは、別の機能のキーと衝突する既定値へ戻さず未割当にする。
+  return [id,saved==='Tab'?'':typeof saved==='string'&&/^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|F([1-9]|1[0-2])|Arrow(Up|Down|Left|Right)|Space|Escape|Home|Enter|Backspace|Comma|Period|Slash|Semicolon|Quote|BracketLeft|BracketRight|Backslash|Minus|Equal|Backquote|)$/.test(saved)?saved:code];
+ }));
+}
 export function readBattleKeys(){try{return normalizeBattleKeys(JSON.parse(localStorage.getItem(storageKey)||'{}'));}catch{return {...defaultBattleKeys};}}
 export function saveBattleKeys(value){const keys=normalizeBattleKeys(value);localStorage.setItem(storageKey,JSON.stringify(keys));return keys;}
 export function keyLabel(code){return ({Space:'Space',Escape:'Esc',Comma:',',Period:'.',Slash:'/',Semicolon:';',Quote:"'",BracketLeft:'[',BracketRight:']',Backslash:'\\',Minus:'−',Equal:'=',Backquote:'`',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→'})[code]??(code?code.replace(/^(Key|Digit)/,''):'未割当');}
 export function battleKeyAction(code,keys,state){
+ if(!code||code==='Tab')return null; // 盤面からもフォーカス移動を優先する。
  const action=battleKeyActions.find(v=>keys[v.id]===code);if(!action)return null;
  if(action.id.startsWith('camera'))return {camera:action.id};
  // 切替中は移動する枠と再切替だけを止める。停止・財布・砲・アイテムは独立。
@@ -29,9 +36,10 @@ export function battleKeyAction(code,keys,state){
  return {target:({wallet:102,cannon:101,options:state.paused?(state.info_mode?308:300):100,speed:200,sniper:205,computer:203})[action.id]};
 }
 export function editableKeyTarget(target,code){
+ if(code==='Tab')return true;
  // 操作盤でのキーボード操作のみを優先。マウス操作後の盤面復帰や出撃枠ボタンのSpace割当は変えない。
  if(code&&target?.closest?.('#battle-controls,#battle-details')){
-  if(code==='Tab'||code==='Enter'||target.closest('select'))return true;
+  if(code==='Enter'||target.closest('select'))return true;
   if(code==='Space'&&target.closest('[role="tab"],input,[data-debug="cheats"],#battle-plan-record'))return true;
   if(['ArrowLeft','ArrowRight','Home','End'].includes(code)&&target.closest('[role="tab"]'))return true;
  }

@@ -129,7 +129,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
  const timing={coreMs:0,apiMs:0,computeMs:0,drawMs:0,fastMotion},frames=createBattleFrameClient({compress:!phone&&fastMotion});
  const bandCanvas=document.createElement('canvas');
  const context=canvas.getContext('2d'),message=root.querySelector('[data-battle-message]'),menu=root.querySelector('[data-battle-menu]');
- const godMenu=mountBattleGod(canvas.parentElement,key=>{void sendInput({control:key});},playing);
+ const godMenu=mountBattleGod(canvas.parentElement,key=>{if(key!==400||!playbackPaused)void sendInput({control:key});},playing);
  const messageHome=message.parentElement;
  if(!phone)detailsRoot.querySelector('.battle-status-line').prepend(message);
  message.textContent='';
@@ -297,7 +297,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   if(!playing){localBattle?.publish(loaded,phoneStats());accrueClock(performance.now());}
   // 0tickキーの後に届いた同一Fの古い描画応答で、押下状態を巻き戻さない。
   if(sentKeys===keySerial||next.state.ui_frame>state.ui_frame||next.state.frame>state.frame){state=next.state;view=next.layout;}runtime=next.runtime;
-  godMenu.update(runtime.god,state);
+  godMenu.update(runtime.god,state,playbackPaused);
   if(runtime.precision?.status==='partial'&&precisionWarning.hidden){
    const issues=runtime.precision.issues,details={dataVersion:snapshot.version,calculationVersion:catalog.version,rules:snapshot.map.rules,combos:resources.database.combos};
    for(const reason of battlePrecisionReasons(issues.filter(issue=>issue.domain==='ruleset'),details)){
@@ -504,6 +504,7 @@ export async function startBattleScreen(root,canvas,scene,snapshot,resources,onR
   else if(action==='report'&&monitor){const blob=new Blob([JSON.stringify({gameVersion:snapshot.version,buildId:snapshot.buildId,abi:5,error:failure,textRendering:{...resources.textDiagnostics,notificationRenderer:pixel8TextPreview?'pixel8-canvas-preview':'browser-legacy'},...monitor.snapshot()},null,2)],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');link.href=url;link.download='kbcs-diagnostics.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
   else if(action==='return'||button.dataset.battleControl==='return'){void returnBattle();return;}
   else if(!action)control=Number(button.dataset.battleControl);
+  if(action==='toggle'||action==='step'||action==='ten')godMenu.update(runtime.god,state,playbackPaused);
   captureReplayView();
  }
  controls.addEventListener('click',command);

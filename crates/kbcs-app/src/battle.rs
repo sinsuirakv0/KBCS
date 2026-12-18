@@ -1581,16 +1581,30 @@ impl Session {
         // Both JP16.1 builds were checked. Unknown stages/types retain their legacy effects
         // rather than making a false exactness claim from a shared seed.
         let outer_rng_background = known_interference.then_some(match stage["background"].as_i64() {
-            Some(2) if start.scene.background == 2
+            Some(id @ (2 | 14 | 26 | 34 | 1074)) if start.scene.background == id
                 && (12800..=24800).contains(&width)
                 && (config.screen.viewport_width == 0
                     || (960..=3840).contains(&config.screen.viewport_width))
-                && scene.has_retail_bg2() => 2,
-            Some(46) if snapshot["map"]["key"] == "S125" && snapshot["stage"]["index"] == 1
-                && stage["source"] == "Data/stageRS125_01.csv" && width == 19_200
-                && start.scene.background == 46 && scene.has_retail_bg46()
+                && scene.has_retail_snow(id as i32) => id as i32,
+            Some(id @ (3 | 27 | 197)) if start.scene.background == id
+                && (14_000..=24_000).contains(&width)
                 && (config.screen.viewport_width == 0
-                    || (960..=3840).contains(&config.screen.viewport_width)) => 46,
+                    || (960..=3840).contains(&config.screen.viewport_width))
+                && scene.has_retail_drift(id as i32) => id as i32,
+            Some(id @ (46 | 47))
+                if start.scene.background == id && scene.has_retail_rain(id as i32)
+                    && matches!(stage["source"].as_str(),
+                        Some("Data/stageRA062_09.csv" | "Data/stageRA062_10.csv"
+                            | "Data/stageRNA042_04.csv" | "Data/stageRNA042_05.csv"
+                            | "Data/stageRNA047_03.csv" | "Data/stageRS125_01.csv"
+                            | "Data/stageRS125_02.csv" | "Data/stageRS125_03.csv"
+                            | "Data/stageRS125_04.csv" | "Data/stageRS146_00.csv"
+                            | "Data/stageRS237_03.csv" | "Data/stageRS237_04.csv"
+                            | "Data/stageRS277_01.csv" | "Data/stageRS364_00.csv"
+                            | "Data/stageRS364_01.csv" | "Data/stageRS369_00.csv"))
+                    && (14_000..=22_000).contains(&width)
+                    && (config.screen.viewport_width == 0
+                        || (960..=3840).contains(&config.screen.viewport_width)) => id as i32,
             Some(id @ (33 | 58)) if width >= 9600 => id as i32,
             Some(137) if snapshot["stage"]["map"] == "S238" && snapshot["stage"]["index"] == 0
                 && width == 16_000 && (config.screen.viewport_width == 0
@@ -1697,6 +1711,10 @@ impl Session {
         let rain_count = if self.scene.uses_shared_rain() {
             native(self.core.rain(&mut rain))?
         } else { 0 };
+        let mut drift = [[0; 4]; 100];
+        let drift_count = if self.scene.uses_shared_drift() {
+            native(self.core.drift(&mut drift))?
+        } else { 0 };
         let mut snow = [[0; 5]; 100];
         let snow_count = if self.scene.uses_shared_snow() {
             native(self.core.snow(&mut snow))?
@@ -1718,10 +1736,19 @@ impl Session {
                 classic: shared_weather,
                 dust: &dust[..dust_count],
                 snow: &snow[..snow_count],
+                drift: &drift[..drift_count],
                 rain: &rain[..rain_count],
             },
         )
             .context("戦闘背景の描画")?;
+        let shake_y = native(self.core.shake_y())?;
+        // An actor just outside the unshifted viewport can become visible when
+        // the world transform moves it. Leave the final clipping to the GPU.
+        let mode = if shake_y != 0 && mode == MotionDrawMode::VisibleBatched {
+            MotionDrawMode::Batched
+        } else {
+            mode
+        };
         let projection = BattleProjection::new(&frame.layout);
         let mut order = Vec::new();
         for side in [1, 0] {
@@ -2047,6 +2074,7 @@ impl Session {
         }
         metrics.effect_commands += commands.len() - metrics.actor_commands;
         frame.commands.splice(at..at, commands);
+        shift_shaking_world(&mut frame.commands, shake_y);
         if let Some(clip) = &self.data.fever {
             paint_fever(
                 &mut metrics,
@@ -2060,6 +2088,7 @@ impl Session {
         let before_hud = frame.commands.len();
         // 16.0.3の0070af68〜0070b4b4。城体力をステージ名・上部表示より先に合成する。
         if let Some(hud) = health {
+            let first = frame.commands.len();
             draw_castle_health(
                 &mut frame.commands,
                 hud,
@@ -2068,6 +2097,10 @@ impl Session {
                 &self.data.top_cuts[0],
                 self.data.top_textures[0],
             )?;
+            // The HP digits are attached to the castles, before the screen UI.
+            for command in &mut frame.commands[first..] {
+                shift_command_y(command, shake_y);
+            }
         }
         frame.commands.extend(native(self.core.top_draw(
             &self.data.top_cuts[0],
@@ -2431,6 +2464,32 @@ fn sort_actor_layers(order: &mut [&battle::ActorRef<'_>]) {
 // 0070a408：通常魂の高さだけは敵側の同じ枠。原本にない拡張枠は従来の層を保つ。
 fn soul_layer(actor: &battle::ActorRef<'_>, enemies: &[kbcs_bridge::actor::Actor]) -> i32 {
     enemies.get(actor.slot).unwrap_or(actor.actor).words[5]
+}
+
+// JP16.1 0070a728..0070a7d4 adds shake after scaling the scene. Do not
+// change the input/camera state, the full-screen tint, Fever or fixed HUD.
+fn shift_shaking_world(commands: &mut [render::Command], offset: i32) {
+    if offset == 0 {
+        return;
+    }
+    for command in commands.iter_mut().filter(|command| command.layer <= 3) {
+        // Keep the sky fill against the top edge while moving its seam.
+        // The original background pass also fills the exposed strip.
+        let sky = command.texture == -1 && command.points[1] <= 0.;
+        shift_command_y(command, offset);
+        if sky {
+            command.points[1] = command.points[1].min(0.);
+            command.points[7] = command.points[7].min(0.);
+        }
+    }
+}
+
+fn shift_command_y(command: &mut render::Command, offset: i32) {
+    if offset != 0 {
+        for point in command.points.as_chunks_mut::<2>().0.iter_mut().take(command.count as usize) {
+            point[1] += f64::from(offset);
+        }
+    }
 }
 
 // JP16.1.0 0070cae0..0070cba8: 前景の後、城体力・ステージ名・Ptの前。

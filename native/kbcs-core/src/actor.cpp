@@ -435,11 +435,20 @@ int Context::stat(int index,bool castle) const {
   }
   return int(output.stages[5]);
  }
- if(environment.stage_kind<3&&!environment.zombie)return int32_t((int64_t(base)*(environment.chapter_rate+10)+5)/10);
  const int star=definition.cells[69];int crystal=-1;
  if(definition.cells[18]&&star==0)crystal=0;
  else if(definition.cells[18]&&star==1)crystal=1;
  else if(star>=2&&star<=4)crystal=star;
+ if(environment.stage_kind<3&&!environment.zombie){
+  const int64_t scaled=(int64_t(base)*(int64_t(environment.chapter_rate)+10)+5)/10;
+  // JP 16.1.x 00b02e1c / 00b0403c: 章の倍率で丸めた後も、属性に応じてお宝を適用する。
+  if(crystal<0||environment.crystal_max[crystal]==environment.crystal[crystal])return int32_t(scaled);
+  if(scaled<0||scaled>INT32_MAX)throw std::range_error("enemy chapter stat");
+  const KbcsEnemyStatInput input{int32_t(scaled),100,100,environment.crystal_max[crystal],environment.crystal[crystal],0};
+  KbcsEnemyStatOutput output{};
+  if(kbcs_core_enemy_stat(&input,&output))throw std::range_error("enemy chapter crystal");
+  return int32_t(output.stages[2]);
+ }
  KbcsEnemyStatInput input{base,index&&environment.attack_percent?environment.attack_percent:environment.hp_percent,
      environment.stage_kind==3?environment.crown:100,crystal<0?0:environment.crystal_max[crystal],crystal<0?0:environment.crystal[crystal],int(index&&castle)};
  KbcsEnemyStatOutput output{};

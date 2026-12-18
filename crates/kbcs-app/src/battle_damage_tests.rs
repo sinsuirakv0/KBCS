@@ -337,6 +337,41 @@ fn target_talents_reach_the_detail_table_and_limited_hits_at_the_same_level() {
     }
 }
 
+// JP 16.1.0/16.1.1 00b02e1c / 00b0403c の章補正→クリスタル補正。
+// 通常配信の日本編とは別に、同じ章設定で合成のエイリアン個体を出す。
+#[test]
+fn japan_enemy_crystal_multiplier_follows_chapter_rounding() {
+    let mut raw = [0; 113];
+    raw[0] = 9_001;
+    raw[1] = 1;
+    raw[3] = 101;
+    raw[12] = 5;
+    raw[18] = 1;
+    raw[50] = -1;
+    raw[51] = -1;
+    raw[53] = -1;
+    raw[55] = 105;
+    raw[56] = 109;
+    raw[87] = 99;
+    for (have, expected) in [
+        (0, [94_514, 1_064, 1_106, 1_148]),
+        (350, [47_257, 532, 553, 574]),
+        (600, [13_502, 152, 158, 164]),
+    ] {
+        let mut env = environment();
+        env.stage_kind = 0;
+        env.chapter_rate = 5;
+        env.hp_percent = 1;
+        env.attack_percent = 2;
+        env.crystal[0] = have;
+        env.crystal_max[0] = 600;
+        let words = spawn_enemy(&mut env, 173, &raw);
+        assert_eq!([words[7], words[11], words[119], words[120]], expected);
+        // 盾の章補正にクリスタルは使わない。
+        assert_eq!([words[184], words[190]], [149, 149]);
+    }
+}
+
 // JP 16.1.0 00b0b288: 最大値と残量の両方が同じ入口を通る。大倍率は合成境界例。
 #[test]
 fn aku_shield_matches_row_then_crown_without_crystals() {

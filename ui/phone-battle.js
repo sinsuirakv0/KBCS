@@ -51,7 +51,7 @@ export function startPhoneBattle(id,{snapshot,textures,inspectionAssets},databas
   if(target===fps||target===speed)send({type:'setting',name:target===fps?'fps':'speed',value:Number(target.value)});
   else if(cheats.contains(target))send({type:'setting',name:'cheats',value:readBattleCheats(cheats)});
  },{signal});
- const bindings=new Map(Object.entries(readBattleKeys()).map(([action,code])=>[code,action])),held=new Set();
+ const bindings=new Map(Object.entries(readBattleKeys()).filter(([,code])=>code).map(([action,code])=>[code,action])),held=new Set();
  window.addEventListener('keydown',event=>{
   const action=bindings.get(event.code);
   if(!action||event.repeat||event.ctrlKey||event.metaKey||event.altKey||event.isComposing||editableKeyTarget(event.target,event.code)||document.querySelector('dialog:modal'))return;

@@ -136,6 +136,7 @@ pub(crate) struct SharedWeather<'a> {
     pub(crate) classic: Option<&'a [[i32; 3]]>,
     pub(crate) dust: &'a [kbcs_bridge::battle::Dust],
     pub(crate) snow: &'a [[i32; 5]],
+    pub(crate) drift: &'a [[i32; 4]],
     pub(crate) rain: &'a [[i32; 7]],
 }
 
@@ -192,6 +193,10 @@ pub struct Scene {
     shared_dust: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shared_snow: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_drift: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    shared_snow_plain: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     shared_rain: bool,
     cuts: Vec<Cut>,
@@ -338,6 +343,8 @@ impl Scene {
             shared_weather: false,
             shared_dust: false,
             shared_snow: false,
+            shared_drift: false,
+            shared_snow_plain: false,
             shared_rain: false,
             cuts,
             common,
@@ -488,14 +495,42 @@ impl Scene {
     }
 
     #[cfg(not(target_os = "emscripten"))]
-    pub(crate) fn has_retail_bg2(&self) -> bool {
-        // Retail BG2 is classic-only; an added per-background definition is a different case.
-        self.classic == 2 && self.source["files"]["Data/bg002.json"].is_null()
+    pub(crate) fn has_retail_snow(&self, background: i32) -> bool {
+        if self.classic != background {
+            return false;
+        }
+        let overlay = &self.source["files"][format!("Data/bg{background:03}.json")];
+        match background {
+            2 | 14 | 26 | 34 => overlay.is_null(),
+            // 配信2版で共通のJSON重ね描画を保ち、雪の旧描画だけを無効化する。
+            1074 => overlay.as_str().is_some_and(|value|
+                kbcs_data::source::hash(value.as_bytes())
+                    == "0b43853e8fcc09de6955f158e9495ff8fd1584f57db79d4d81d246113b0a215e"
+            ),
+            _ => false,
+        }
     }
 
     #[cfg(not(target_os = "emscripten"))]
-    pub(crate) fn has_retail_bg46(&self) -> bool {
-        self.classic == 46 && self.source["files"]["Data/bg046.json"].is_null()
+    pub(crate) fn has_retail_drift(&self, background: i32) -> bool {
+        if self.classic != background {
+            return false;
+        }
+        let overlay = &self.source["files"][format!("Data/bg{background:03}.json")];
+        match background {
+            3 | 27 => overlay.is_null(),
+            197 => overlay.as_str().is_some_and(|value|
+                kbcs_data::source::hash(value.as_bytes())
+                    == "1fcbbf3ea1cbc0d68bafa236d42a742da8a12b55d883c4100a5614fdb8c75ac3"
+            ),
+            _ => false,
+        }
+    }
+
+    #[cfg(not(target_os = "emscripten"))]
+    pub(crate) fn has_retail_rain(&self, background: i32) -> bool {
+        matches!(background, 46 | 47) && self.classic == background
+            && self.source["files"][format!("Data/bg{background:03}.json")].is_null()
     }
 
     #[cfg(not(target_os = "emscripten"))]
@@ -504,12 +539,15 @@ impl Scene {
         self.classic = -1;
         self.shared_weather = matches!(background, 33 | 58);
         self.shared_dust = background == 137;
-        self.shared_snow = background == 2;
-        self.shared_rain = background == 46;
+        self.shared_snow = matches!(background, 2 | 14 | 26 | 27 | 34 | 1074);
+        self.shared_drift = matches!(background, 3 | 27 | 197);
+        self.shared_snow_plain = background == 14;
+        self.shared_rain = matches!(background, 46 | 47);
     }
 
     pub(crate) fn uses_shared_weather(&self) -> bool { self.shared_weather }
     pub(crate) fn uses_shared_dust(&self) -> bool { self.shared_dust }
+    pub(crate) fn uses_shared_drift(&self) -> bool { self.shared_drift }
     pub(crate) fn uses_shared_snow(&self) -> bool { self.shared_snow }
     pub(crate) fn uses_shared_rain(&self) -> bool { self.shared_rain }
 
@@ -557,6 +595,7 @@ impl Scene {
             classic: shared_weather,
             dust: shared_dust,
             snow: shared_snow,
+            drift: shared_drift,
             rain: shared_rain,
         } = shared;
         let started = std::time::Instant::now();
@@ -690,8 +729,13 @@ impl Scene {
             let snow = shared_snow.iter().map(|p| render_effects::Particle {
                 asset: -1, kind: 1, x: f64::from(p[0]), y: f64::from(p[1]),
                 alpha: (f64::from(p[2]) * 0.45).to_radians().sin().max(0.) * 255.,
-                sx: 1., sy: 1., scale: 1., color: palette[p[4] as usize],
+                sx: 1., sy: 1., scale: 1., color: if self.shared_snow_plain { palette[0] } else { palette[p[4] as usize] },
                 ..Default::default()
+            });
+            let drift = shared_drift.iter().map(|p| render_effects::Particle {
+                asset: -1, kind: 2, front: 1, x: f64::from(p[0])/100.,
+                y: f64::from(p[1])/100., alpha: 255., sx: 1., sy: 1.,
+                scale: 1., color: [255; 3], ..Default::default()
             });
             let rain = shared_rain.iter().map(|p| render_effects::Particle {
                 asset: -1, kind: 10, front: 1, x: f64::from(p[0])/100.,
@@ -699,7 +743,7 @@ impl Scene {
                 scale: f64::from(p[3])/100., color: [255; 3],
                 ..Default::default()
             });
-            for particle in particles.iter().copied().chain(classic).chain(dust).chain(snow).chain(rain) {
+            for particle in particles.iter().copied().chain(classic).chain(dust).chain(snow).chain(drift).chain(rain) {
                 let particle = &particle;
                 if particle.kind != 0 {
                     let command =
