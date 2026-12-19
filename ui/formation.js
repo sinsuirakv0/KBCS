@@ -43,7 +43,7 @@ function draw(){
   loadTray();const doc=entry.document;
   trayHost.innerHTML='<div class="formation-tray-label">一時枠<button type="button" data-tray-clear>空にする</button></div>'+paintFormation({...doc,slots:[...tray,...Array(5).fill(null)]},{tray:true,selected:selectedTray,deployment:trayDeployment,hiddenSlot:trayDrag?.ghost?trayDrag.index:-1});
   screen.innerHTML=paintFormation(doc,{index,selected:selectedTray<0?selected:-1,deployment,...reorder?.view});fitFormationName(screen,manifest);reorder?.renderFloating();
-  document.title=formationDisplayName(doc,index)+' | Kenkou Battle Cats Simulator';
+  document.title=formationDisplayName(doc,index)+' | KBCS';
   node('formation-position').textContent=index+' / '+count;node('formation-name').value=formationDisplayName(doc,index);
   if(entry.id){const route=new URLSearchParams(location.search);route.set('id',entry.id);history.replaceState(null,'','/pages/formation/?'+route);}
 }

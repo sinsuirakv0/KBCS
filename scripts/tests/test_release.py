@@ -95,7 +95,7 @@ class ReleaseTest(unittest.TestCase):
             self.assertIn("kbcs-v0.1.37/KBCS-0.1.37", (root / "README.md").read_text(encoding="utf-8"))
             self.assertFalse((root / "README.md").read_bytes().startswith(b"\xef\xbb\xbf"))
             self.assertFalse((root / "docs/releases/0.1.37.md").read_bytes().startswith(b"\xef\xbb\xbf"))
-            self.assertTrue((root / "docs/releases/0.1.37.md").read_text(encoding="utf-8").startswith("# Kenkou Battle Cats Simulator 0.1.37\n"))
+            self.assertTrue((root / "docs/releases/0.1.37.md").read_text(encoding="utf-8").startswith("# KBCS 0.1.37\n"))
 
             release.git(root, "checkout", "--detach", source)
             self.assertEqual(release.prepare(root, source=source, publish_branch=True), prepared)

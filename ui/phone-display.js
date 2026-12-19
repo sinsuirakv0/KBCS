@@ -27,7 +27,7 @@ function show(route,message){
   try{viewport.querySelector('iframe')?.contentWindow?.dispatchEvent(new Event('kbcs:phone-leave'));}catch{}
   current=route;viewport.replaceChildren();
   if(route){
-   const frame=document.createElement('iframe');frame.title='Kenkou Battle Cats Simulator 出撃準備・戦闘';
+   const frame=document.createElement('iframe');frame.title='KBCS 出撃準備・戦闘';
    frame.allow='fullscreen; autoplay';frame.src=route;viewport.append(frame);
   }
  }

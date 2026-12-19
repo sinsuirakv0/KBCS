@@ -134,7 +134,7 @@ async function load(){
     const {map,database}=data;stages=data.stages;
     selected=loaded.selected?String(stages.find(stage=>stage.id===loaded.selected).index):'';
     crown=Math.max(1,Math.min(map.stars.length,Math.trunc(Number(params.get('crown')))||1));
-    document.title=map.name+' | Kenkou Battle Cats Simulator';
+    document.title=map.name+' | KBCS';
     element('stage-version').textContent='JP データv'+database.gameVersion;
     const {previous,next}=data.navigation;
     element('stage-navigation').innerHTML='<div class="db-toolbar">'+[[previous,'前','previous'],[next,'次','next']]

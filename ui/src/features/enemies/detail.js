@@ -152,7 +152,7 @@ function initialize() {
   enemy=database.enemies.find(item=>item.id===Number(id));
   if(!enemy)throw Error('ID '+id+'の敵は収録されていません。');
   if(comparison.id!=null&&!database.enemies.some(item=>item.id===comparison.id))comparison={...comparison,id:null,enabled:false};
-  element('enemy-title').textContent=enemy.name+' 敵詳細';document.title=enemy.name+' | Kenkou Battle Cats Simulator';
+  element('enemy-title').textContent=enemy.name+' 敵詳細';document.title=enemy.name+' | KBCS';
   element('enemy-version').textContent='JP データv'+database.gameVersion;
   element('enemy-content').querySelector('.picture-book')?.remove();
   element('enemy-sheet-output').insertAdjacentHTML('afterend',pictureBookHtml(database,{enemy:true,includeSupported:false}));

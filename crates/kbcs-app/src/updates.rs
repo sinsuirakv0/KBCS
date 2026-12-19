@@ -276,7 +276,7 @@ impl Manager {
             };
             ensure!(
                 releases::app_version(&app.tag_name).is_some_and(|v| v > semver_current()),
-                "Kenkou Battle Cats Simulatorは最新です"
+                "KBCSは最新です"
             );
             let directory = prepare_app(&app, &self.root, self)?;
             let mut state = self.state.lock().unwrap();
@@ -541,7 +541,7 @@ fn apply_files(plan: &ApplyPlan) -> Result<()> {
             windows_sys::Win32::Foundation::CloseHandle(process);
             ensure!(
                 waited == 0,
-                "Kenkou Battle Cats Simulatorの終了を待てませんでした"
+                "KBCSの終了を待てませんでした"
             );
         }
     }

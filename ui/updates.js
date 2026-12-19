@@ -24,7 +24,7 @@ export async function downloadUpdate(kind){
 }
 export async function checkUpdates(){await request('/check',{});await refresh();}
 export async function applyUpdate(){
-  if(!window.ipc?.postMessage)throw Error('再起動して更新はKenkou Battle Cats Simulatorアプリで実行してください');
+  if(!window.ipc?.postMessage)throw Error('再起動して更新はKBCSアプリで実行してください');
   if(restarting)return;
   restarting=true;
   try{await request('/apply',{});window.ipc.postMessage('kbcs:restart-for-update');}
@@ -103,15 +103,15 @@ async function offerAppUpdate(){
   while(state.busy&&!battleActive)await new Promise(resolve=>setTimeout(resolve,1000));
   const app=state.app;
   if(!app?.available||battleActive)return false;
-  const accepted=await ask('Kenkou Battle Cats Simulator v'+app.version+' が利用可能です！','ダウンロードしますか？ 現在のバージョンは v'+state.currentVersion+' です。');
+  const accepted=await ask('KBCS v'+app.version+' が利用可能です！','ダウンロードしますか？ 現在のバージョンは v'+state.currentVersion+' です。');
   if(accepted===null)return false;
   if(!accepted){
     if(app.tag)await request('/acknowledge-app',{tag:app.tag});
-    notice('Kenkou Battle Cats Simulator本体はホームの「設定 → データ管理」から更新できます。');
+    notice('KBCS本体はホームの「設定 → データ管理」から更新できます。');
     return false;
   }
   await downloadUpdate('app');
-  if(state.busy&&!startupPending())notice('Kenkou Battle Cats Simulator本体をダウンロードしています。完了後に再起動を案内します。');
+  if(state.busy&&!startupPending())notice('KBCS本体をダウンロードしています。完了後に再起動を案内します。');
   while(state.busy&&!battleActive)await new Promise(resolve=>setTimeout(resolve,1000));
   if(state.job==='app'&&state.error)throw Error(state.error);
   return offerRestart();
@@ -120,7 +120,7 @@ function restartPending(){return state?.desktop&&state.app?.ready&&state.app.res
 async function offerRestart(){
   if(battleActive||!restartPending())return false;
   document.getElementById('update-notice')?.remove();
-  const accepted=await ask('Kenkou Battle Cats Simulatorのダウンロードが完了しました','今すぐ再起動して更新しますか？','再起動して更新','後で');
+  const accepted=await ask('KBCSのダウンロードが完了しました','今すぐ再起動して更新しますか？','再起動して更新','後で');
   if(accepted===null)return false;
   if(!accepted){
     await request('/dismiss-restart',{});

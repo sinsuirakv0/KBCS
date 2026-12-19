@@ -15,7 +15,7 @@ const element=id=>document.getElementById(id),params=readPageParams("stage-searc
 const selectionMode=params.get('play')==='1';
 element('stage-event-filters').hidden=selectionMode;
 const reloaded=performance.getEntriesByType('navigation')[0]?.type==='reload';
-if(selectionMode){document.title='既存ステージを選択 | Kenkou Battle Cats Simulator';const tab=document.querySelector('.workspace-tab');if(tab)tab.textContent='既存ステージを選択';}
+if(selectionMode){document.title='既存ステージを選択 | KBCS';const tab=document.querySelector('.workspace-tab');if(tab)tab.textContent='既存ステージを選択';}
 const textFilters=['query','enemy','reward','background','music','listing'];
 const choiceFilters=['series','attributes','gimmicks'];
 const attributeScopes=[['stage-exclude-attributes','excludeAttributes'],['stage-attributes-only','attributesOnly']];

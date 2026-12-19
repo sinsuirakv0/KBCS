@@ -68,7 +68,7 @@ async function loadCharacter(){
     state.frame=0;state.resource='body';state.hidden.clear();state.solo=false;
     state.selected=body.model.parts.find(part=>part.id>=0&&part.imageIndex>=0)?.index??0;if(!body.motions[state.motion])state.motion=body.motions['02']?'02':Object.keys(body.motions)[0];
     if(state.kind==='effect')updateEffectSequence();
-    el('title').textContent=value.character.name;document.title=value.character.name+' モーション | Kenkou Battle Cats Simulator';
+    el('title').textContent=value.character.name;document.title=value.character.name+' モーション | KBCS';
     el('resource').innerHTML=[...resources.values()].map(p=>'<option value="'+p.key+'">'+(p.key==='body'?(state.kind==='effect'?'素材':'本体'):'共通の魂')+' / '+p.stem+'</option>').join('');
     el('clip').innerHTML=(value.body.animations.length?value.body.animations:[{key:'static',name:'静止モデル'}]).map(m=>'<option value="'+m.key+'">'+esc(m.name)+'</option>').join('')+(soul?'<option value="soul">共通の魂</option>':'')+(body.motions['03']?'<option value="sequence">KB → 魂</option>':'')+(effectSequence?'<option value="effect-sequence">一連の演出</option>':'');
     if(effectSequence)state.motion='effect-sequence';

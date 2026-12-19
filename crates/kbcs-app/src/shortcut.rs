@@ -138,8 +138,8 @@ fn windows_shortcut(executable: &Path, root: &Path, directory: Option<&Path>) ->
             Path::new(&previous)
                 .canonicalize()
                 .is_ok_and(|previous| previous == executable)
-                || description == "KBCS"
-                || description == crate::DISPLAY_NAME,
+                || description == crate::DISPLAY_NAME
+                || description == "Kenkou Battle Cats Simulator",
             "同名の別のショートカットが存在します"
         );
     }

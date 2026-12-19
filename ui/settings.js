@@ -175,8 +175,8 @@ async function refreshSystem(){
  diagnostics=await request('/api/system');
  diagnostics.browser={userAgent:navigator.userAgent,language:navigator.language,logicalProcessors:navigator.hardwareConcurrency,memoryGiB:navigator.deviceMemory,viewport:[innerWidth,innerHeight],pixelRatio:devicePixelRatio,jsHeap:performance.memory?{used:performance.memory.usedJSHeapSize,total:performance.memory.totalJSHeapSize,limit:performance.memory.jsHeapSizeLimit}:null,gpu:gpuInfo};
  const runtime=diagnostics.runtime;
- renderStats(element('system-overview'),[['保存先の空き容量',bytes(diagnostics.data.storage?.available)],['Kenkou Battle Cats Simulator','v'+diagnostics.version],['OS / CPU',diagnostics.platform.os+' / '+diagnostics.platform.architecture],['稼働時間',Math.floor(diagnostics.uptimeSeconds/60)+'分'],['CPU使用率',runtime.cpuPercent==null?'計測中':runtime.cpuPercent.toFixed(1)+'%'],['メモリ使用',bytes((runtime.memoryTotal!=null&&runtime.memoryAvailable!=null)?runtime.memoryTotal-runtime.memoryAvailable:null)+' / '+bytes(runtime.memoryTotal)],['本体メモリ（WebView除外）',bytes(runtime.hostWorkingSet)],['戦闘セッション',diagnostics.activeBattles],['ABI / ルール版',diagnostics.abi+' / '+diagnostics.ruleset]]);
- element('system-details').textContent=JSON.stringify(diagnostics,null,2);element('settings-version').textContent='Kenkou Battle Cats Simulator v'+diagnostics.version;
+ renderStats(element('system-overview'),[['保存先の空き容量',bytes(diagnostics.data.storage?.available)],['KBCS','v'+diagnostics.version],['OS / CPU',diagnostics.platform.os+' / '+diagnostics.platform.architecture],['稼働時間',Math.floor(diagnostics.uptimeSeconds/60)+'分'],['CPU使用率',runtime.cpuPercent==null?'計測中':runtime.cpuPercent.toFixed(1)+'%'],['メモリ使用',bytes((runtime.memoryTotal!=null&&runtime.memoryAvailable!=null)?runtime.memoryTotal-runtime.memoryAvailable:null)+' / '+bytes(runtime.memoryTotal)],['本体メモリ（WebView除外）',bytes(runtime.hostWorkingSet)],['戦闘セッション',diagnostics.activeBattles],['ABI / ルール版',diagnostics.abi+' / '+diagnostics.ruleset]]);
+ element('system-details').textContent=JSON.stringify(diagnostics,null,2);element('settings-version').textContent='KBCS v'+diagnostics.version;
 }
 element('system-copy').onclick=()=>{if(!diagnostics)return;return copyText(JSON.stringify(diagnostics,null,2)).then(()=>element('system-status').textContent='コピーしました').catch(()=>element('system-status').textContent='コピーできませんでした');};
 element('system-export').onclick=()=>{if(!diagnostics)return;const url=URL.createObjectURL(new Blob([JSON.stringify(diagnostics,null,2)],{type:'application/json'})),link=document.createElement('a');link.href=url;link.download='KBCS-system.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
@@ -193,7 +193,7 @@ function renderUpdateCheck(){
 }
 observeUpdates(value=>{
  const completed=updates?.busy&&!value.busy;updates=value;if(value.busy)manual=false;
- element('settings-version').textContent='Kenkou Battle Cats Simulator v'+value.currentVersion;
+ element('settings-version').textContent='KBCS v'+value.currentVersion;
  renderUpdateCheck();
  element('app-update').disabled=value.busy||!value.app?.available;element('app-apply').hidden=!value.app?.ready||!value.desktop;element('app-apply').disabled=value.busy;
  if(completed)void refreshData().catch(showError);else void refreshStatus().catch(showError);

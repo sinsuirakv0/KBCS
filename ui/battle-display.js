@@ -48,7 +48,7 @@ export function createBattleDisplay({controls,details,enemies,allies,setLarge,ke
  }
  function mountTools(popup){
   const target=popup.document;
-  target.title='Kenkou Battle Cats Simulator 戦闘操作盤';target.documentElement.lang='ja';
+  target.title='KBCS 戦闘操作盤';target.documentElement.lang='ja';
   if(document.documentElement.dataset.theme)target.documentElement.dataset.theme=document.documentElement.dataset.theme;
   for(const link of document.querySelectorAll('link[rel=stylesheet]')){
    const stylesheet=target.createElement('link');stylesheet.rel='stylesheet';stylesheet.href=link.href;target.head.append(stylesheet);

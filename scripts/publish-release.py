@@ -104,7 +104,7 @@ def main():
         raise ValueError("既存タグが別のコミットを指しています。タグを変更せず中止します")
     existing = gh("release", "view", tag, "--json", "isDraft,apiUrl", check=False)
     if not_found(existing, release=True):
-        gh("release", "create", tag, "--verify-tag", "--draft", "--prerelease", "--title", "Kenkou Battle Cats Simulator " + version, "--notes-file", notes)
+        gh("release", "create", tag, "--verify-tag", "--draft", "--prerelease", "--title", "KBCS " + version, "--notes-file", notes)
         existing = gh("release", "view", tag, "--json", "isDraft,apiUrl")
     # ドラフトはタグのREST取得では404になるため、CLIで解決したrelease IDを使う。
     info = json.loads(existing.stdout)

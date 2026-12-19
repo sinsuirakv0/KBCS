@@ -1,10 +1,10 @@
-# Kenkou Battle Cats Simulator
+# KBCS
 
-Kenkou Battle Cats Simulatorは、『にゃんこ大戦争』日本版の戦闘を正確に再現することを目指す、Windows・macOS向けのシミュレーターです。
+KBCS（Kenkou Battle Cats Simulator）は、『にゃんこ大戦争』日本版の戦闘を正確に再現することを目指す、Windows・macOS向けのシミュレーターです。
 
 ## ダウンロード
 
-**[Kenkou Battle Cats Simulatorの配布ページを開く](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/releases/tag/kbcs-v0.1.75)** · [インストール手順](#インストール手順)
+**[KBCSの配布ページを開く](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/releases/tag/kbcs-v0.1.75)** · [インストール手順](#インストール手順)
 
 配布ページの **Assets** から、端末に合うZIPを選びます。
 
@@ -14,15 +14,15 @@ Kenkou Battle Cats Simulatorは、『にゃんこ大戦争』日本版の戦闘�
 | Mac・Mシリーズ | `KBCS-<バージョン>-macos-arm64.zip` |
 | Mac・Intel | `KBCS-<バージョン>-macos-x64.zip` |
 
-OSごとにビルドが成功し次第公開します。対応するZIPがまだない場合は、[配布版一覧](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/releases)から一つ前以降のKenkou Battle Cats Simulator版を確認してください。アプリ内の更新も、端末に対応した最新版を案内します。
+OSごとにビルドが成功し次第公開します。対応するZIPがまだない場合は、[配布版一覧](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/releases)から一つ前以降のKBCS版を確認してください。アプリ内の更新も、端末に対応した最新版を案内します。
 
 <p align="center">
-  <img src="docs/images/kbcs-banner.png" width="720" alt="Kenkou Battle Cats Simulatorの起動画面に表示されるロゴ">
+  <img src="docs/images/kbcs-banner.png" width="720" alt="KBCSの起動画面に表示されるロゴ">
 </p>
 
 ## 目次
 
-- [Kenkou Battle Cats Simulatorについて](#kenkou-battle-cats-simulatorについて)
+- [KBCSについて](#kenkou-battle-cats-simulatorについて)
 - [できること](#できること)
   - [編成・戦闘シミュレーション](#編成戦闘シミュレーション)
   - [キャラ・敵キャラのデータ](#キャラ敵キャラのデータ)
@@ -39,7 +39,7 @@ OSごとにビルドが成功し次第公開します。対応するZIPがまだ
 - [開発とクレジット](#開発とクレジット)
 - [ライセンス](#ライセンス)
 
-## Kenkou Battle Cats Simulatorについて
+## KBCSについて
 
 出撃できるタイミング、命中時の処理、波動の進行などをゲーム本編の挙動と照合しながら開発しています。照合条件や結果を記録しています。[戦闘の検証記録](native/kbcs-core/docs/battle-runtime.md)
 
@@ -120,14 +120,14 @@ Windows欄のCPU・メモリ・GPUは、普段の利用で動作を確認して�
 
 ## はじめての使い方
 
-1. Kenkou Battle Cats Simulatorを起動し、初回のデータ取得が完了するまで待ちます。
+1. KBCSを起動し、初回のデータ取得が完了するまで待ちます。
 2. ホームの「ステージ Play」→「編成」でキャラを選びます。編集内容は自動で保存されます。
 3. 「ステージ Play」→「既存マップから」でマップとステージを選びます。出撃準備で編成、冠、アイテムを確認し、「いざ出陣!!」を押します。
 4. 戦闘中はキャラを出撃させて遊べます。動きを詳しく見たいときは、操作盤の「一時停止」や「1F ▶」を使えます。
 
 ## 対応範囲と開発状況
 
-- **対象データ**は『にゃんこ大戦争』の日本版です。導入済みのデータ版はKenkou Battle Cats Simulatorのホームで確認できます。
+- **対象データ**は『にゃんこ大戦争』の日本版です。導入済みのデータ版はKBCSのホームで確認できます。
 - **出撃先**は収録された既存マップです。自作マップの編集や出撃は今後の対応項目です。
 - **開発版を配布中**。一部の特殊ステージの進行や演出は、引き続き実装・照合を進めています。[GitHub Releases](https://github.com/sinsuirakv0/Kenkou-Battle-Cats-Simulator/releases)
 
@@ -154,7 +154,7 @@ Windows欄のCPU・メモリ・GPUは、普段の利用で動作を確認して�
 
 ## ライセンス
 
-Kenkou Battle Cats Simulatorの作者が権利を持つソースコードや、そのコードを含むビルドを再配布する場合は、事前に作者の許可を得てください。改変版の再配布も対象です。
+KBCSの作者が権利を持つソースコードや、そのコードを含むビルドを再配布する場合は、事前に作者の許可を得てください。改変版の再配布も対象です。
 
 公開リポジトリの閲覧とGitHub上でのフォークには、GitHubの利用規約が適用されます。[GitHub利用規約](https://docs.github.com/en/site-policy/github-terms/github-terms-of-service#5-license-grant-to-other-users)
 

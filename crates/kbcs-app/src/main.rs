@@ -23,7 +23,7 @@ use anyhow::{Context, Result};
 use kbcs_data::{import, store::Database};
 use std::path::PathBuf;
 
-const DISPLAY_NAME: &str = "Kenkou Battle Cats Simulator";
+const DISPLAY_NAME: &str = "KBCS";
 
 #[cfg(windows)]
 #[link(name = "kernel32")]

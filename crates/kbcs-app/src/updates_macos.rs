@@ -117,7 +117,7 @@ pub(super) fn apply(plan: &ApplyPlan) -> Result<()> {
         }
         ensure!(
             started.elapsed() < Duration::from_secs(120),
-            "Kenkou Battle Cats Simulatorの終了を待てませんでした"
+            "KBCSの終了を待てませんでした"
         );
         std::thread::sleep(Duration::from_millis(50));
     }

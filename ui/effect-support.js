@@ -2,7 +2,7 @@ import {pictureBookTalentHtml,isUnknownColumn,unknownColumnsHtml} from './pictur
 import {escapeHtml,abilityIconHtml,abilityText} from './src/shared/game/database-view.js';
 
 export const isUnsupported = effect => effect?.support === 'unsupported';
-export const unsupportedEffect = 'この効果は現在のKenkou Battle Cats Simulatorでは未実装です。今後のKenkou Battle Cats Simulatorのアップデートをお待ちください。';
+export const unsupportedEffect = 'この効果は現在のKBCSでは未実装です。今後のKBCSのアップデートをお待ちください。';
 export const partialCalculation = '未実装または未検証の効果が含まれるため、計算結果が本家と異なる可能性があります。';
 export const talentMaximum = talent => Number.isInteger(talent.comboUnlock) ? 1 : talent.maxLevel;
 export const comboAvailable = (combo, slots = []) => !isUnsupported(combo) && (combo.active !== false ||

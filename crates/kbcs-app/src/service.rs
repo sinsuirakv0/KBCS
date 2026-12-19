@@ -473,7 +473,7 @@ impl Service {
         if path == "/api/phone" {
             ensure!(
                 self.desktop,
-                "スマホ接続はKenkou Battle Cats Simulatorデスクトップ版で使えます"
+                "スマホ接続はKBCSデスクトップ版で使えます"
             );
             match method {
                 "POST" => self.phone.start(self)?,
@@ -701,7 +701,7 @@ impl Service {
         if path == "/api/updates/dismiss-restart" {
             ensure!(
                 method == "POST" && self.desktop,
-                "本体の更新確認はKenkou Battle Cats Simulatorアプリで実行してください"
+                "本体の更新確認はKBCSアプリで実行してください"
             );
             self.updates.dismiss_restart();
             return Ok(Reply::json(json!({"accepted":true})));
@@ -722,7 +722,7 @@ impl Service {
         if path == "/api/updates/apply" {
             ensure!(
                 method == "POST" && self.desktop,
-                "本体の再起動はKenkou Battle Cats Simulatorアプリで実行してください"
+                "本体の再起動はKBCSアプリで実行してください"
             );
             self.updates.apply()?;
             return Ok(Reply::json(json!({"restart":true})));

@@ -101,10 +101,10 @@ try{
     const title=()=>document.dialogs[0]?.children[0].textContent;
     const answer=index=>document.dialogs[0].children.at(-1).children[index].onclick();
     await settle(()=>document.dialogs.length===1);
-    assert.match(title(),/^Kenkou Battle Cats Simulator v0\.1\.46/);
+    assert.match(title(),/^KBCS v0\.1\.46/);
     answer(choice==='decline'?0:1);
     if(choice==='later'||choice==='restart'){
-      await settle(()=>title()==='Kenkou Battle Cats Simulatorのダウンロードが完了しました');
+      await settle(()=>title()==='KBCSのダウンロードが完了しました');
       assert.deepEqual(actions,['app']);
       answer(choice==='restart'?1:0);
     }
@@ -141,7 +141,7 @@ try{
     value.busy=false;value.app.ready=value.app.restartPending=true;
     await updates.checkUpdates();
     await new Promise(resolve=>setTimeout(resolve,1050));
-    assert.equal(document.dialogs[0]?.children[0].textContent,'Kenkou Battle Cats Simulatorのダウンロードが完了しました');
+    assert.equal(document.dialogs[0]?.children[0].textContent,'KBCSのダウンロードが完了しました');
     document.dialogs[0].children.at(-1).children[1].onclick();
     await settle(()=>actions.includes('kbcs:restart-for-update'));
     assert.deepEqual(actions,['download','apply','kbcs:restart-for-update']);
@@ -157,7 +157,7 @@ try{
     await tick();assert.equal(document.dialogs.length,0);
     value.busy=false;value.app.ready=value.app.restartPending=true;
     await updates.checkUpdates();
-    assert.equal(document.dialogs[0]?.children[0].textContent,'Kenkou Battle Cats Simulatorのダウンロードが完了しました');
+    assert.equal(document.dialogs[0]?.children[0].textContent,'KBCSのダウンロードが完了しました');
     document.dialogs[0].children.at(-1).children[0].onclick();
     await settle(()=>!value.app.restartPending);
     await updates.checkUpdates();
@@ -183,7 +183,7 @@ try{
     await updates.checkUpdates();assert.equal(document.dialogs.length,0);
     battle(true);show();await updates.checkUpdates();assert.equal(document.dialogs.length,0);
     battle(false);await settle(()=>document.dialogs.length===1);
-    assert.match(document.dialogs[0].children[0].textContent,/^Kenkou Battle Cats Simulator v0\.1\.52/);
+    assert.match(document.dialogs[0].children[0].textContent,/^KBCS v0\.1\.52/);
     battle(true);await settle(()=>document.dialogs.length===0);assert.equal(acknowledged,0);
     battle(false);await settle(()=>document.dialogs.length===1);
     document.dialogs[0].children.at(-1).children[0].onclick();
@@ -224,7 +224,7 @@ try{
   first.busy=false;first.data={missing:false,available:false};await updates.checkUpdates();
   await new Promise(resolve=>setTimeout(resolve,1050));
   assert.equal(document.splash,null);
-  assert.match(document.dialogs[0]?.children[0].textContent,/^Kenkou Battle Cats Simulator v0[.]1[.]46/);
+  assert.match(document.dialogs[0]?.children[0].textContent,/^KBCS v0[.]1[.]46/);
   document.dialogs[0].children.at(-1).children[0].onclick();
   await settle(()=>document.dialogs.length===0);
   assert.equal(downloads,0);

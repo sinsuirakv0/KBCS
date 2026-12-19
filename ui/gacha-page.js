@@ -124,7 +124,7 @@ function showEvent(event,database,units){
 function showDetail(selected,sets,database,units,bannerFor){
   element('gacha-title').textContent=titlePrefix(selected)+' '+selected.title;
   element('gacha-detail').dataset.kind=selected.kind;
-  document.title=selected.title+' | Kenkou Battle Cats Simulator';
+  document.title=selected.title+' | KBCS';
   element('gacha-banner').innerHTML=bannerContent(selected,bannerFor(selected));
   const neighbors=sets.filter(set=>set.kind===selected.kind).sort((a,b)=>a.id-b.id);
   const index=neighbors.indexOf(selected);

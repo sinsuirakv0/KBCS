@@ -161,7 +161,7 @@ function latest(view){
 function create(home,from=0,job=''){
   const node=document.createElement('dialog');
   node.className='startup-screen';
-  node.setAttribute('aria-label',home?'Kenkou Battle Cats Simulatorを起動しています':'Kenkou Battle Cats Simulatorの更新');
+  node.setAttribute('aria-label',home?'KBCSを起動しています':'KBCSの更新');
   node.innerHTML='<div class="startup-veil"></div><div class="startup-art" aria-hidden="true"></div>'+
     '<div class="startup-progress" inert><h1 role="status"></h1><p></p>'+
     '<progress aria-label="現在の処理の進み具合"></progress><output aria-live="off"></output>'+
