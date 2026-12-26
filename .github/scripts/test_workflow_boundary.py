@@ -90,9 +90,9 @@ class WorkflowBoundary(unittest.TestCase):
     def test_artifact_allowlist_and_private_analysis_write_token(self):
         doc=dict(self.docs())
         build=doc['build.yml'];platform=doc['build-platform.yml'];analysis=doc['native-analysis.yml']
-        uploads=[step['with'] for item in (build,platform) for job in item['jobs'].values() for step in job.get('steps',[]) if step.get('uses','').startswith('actions/upload-artifact')]
+        uploads=[step['with'] for item in (build,) for job in item['jobs'].values() for step in job.get('steps',[]) if step.get('uses','').startswith('actions/upload-artifact')]
         self.assertEqual(len(uploads),2)
-        self.assertEqual({a['path'] for a in uploads},{'sealed-phone.bin','sealed-${{ inputs.platform }}.bin'})
+        self.assertEqual({a['path'] for a in uploads},{'sealed-phone.bin','sealed-${{ matrix.platform }}.bin'})
         for a in uploads:
             self.assertNotIn('*',a['path'])
             self.assertEqual(a['include-hidden-files'],'false')
@@ -162,6 +162,44 @@ class WorkflowBoundary(unittest.TestCase):
         for n in ('phone','build','verify','publish'):self.assertIn("needs.prepare.outputs.build_id != ''",build['jobs'][n]['if'])
         stages=[step.get('run','').split()[-1] for step in analysis['jobs']['arrival']['steps'] if step.get('run','').startswith('node .github/scripts/secure-ci.mjs ')]
         self.assertEqual(stages,['analysis-arrival-bootstrap','analysis-arrival','analysis-arrival-revoke'])
+    def test_direct_platform_jobs_keep_protected_environment_and_identical_build_steps(self):
+        docs=dict(self.docs())
+        top=docs['build.yml']
+        legacy=docs['build-platform.yml']['jobs']['build']
+        build=top['jobs']['build']
+        self.assertNotIn('uses',build)
+        self.assertNotIn('secrets',build)
+        self.assertNotIn('with',build)
+        self.assertEqual(build['environment'],'kbcs-build-compile')
+        self.assertEqual(build['runs-on'],'${{ matrix.runner }}')
+        self.assertEqual(build['permissions'],{'contents':'read'})
+        self.assertEqual(build['cache-mode'],'none')
+        self.assertEqual(build['timeout-minutes'],legacy['timeout-minutes'])
+        self.assertEqual(build['env'],{
+            'KBCS_REQUESTED_VERSION':'${{ needs.prepare.outputs.version }}',
+            'KBCS_EXPECTED_BUILD_ID':'${{ needs.prepare.outputs.build_id }}'})
+        self.assertEqual(build['needs'],['prepare','phone'])
+        self.assertEqual(build['strategy']['matrix']['include'],[
+          {'platform':'windows-x64','runner':'windows-2022','target':'x86_64-pc-windows-gnullvm'},
+          {'platform':'macos-arm64','runner':'macos-15','target':'aarch64-apple-darwin'},
+          {'platform':'macos-x64','runner':'macos-15-intel','target':'x86_64-apple-darwin'}])
+        def replace(x):
+            if isinstance(x,str):
+                for a,b in [('inputs.platform','matrix.platform'),('inputs.target','matrix.target'),('inputs.version','needs.prepare.outputs.version')]:
+                    x=x.replace(a,b)
+                return x
+            if isinstance(x,list):return [replace(y) for y in x]
+            if isinstance(x,dict):return {k:replace(v) for k,v in x.items()}
+            return x
+        self.assertEqual(build['steps'],replace(legacy['steps']))
+        bootstrap=next(step for step in build['steps'] if step.get('id')=='bootstrap')
+        self.assertEqual(set(bootstrap['env']),{'KBCS_DEV_SOURCE_SHA','KBCS_READ_APP_ID','KBCS_READ_INSTALLATION_ID',
+          'KBCS_READ_APP_PRIVATE_KEY','KBCS_PUBLIC_READ_TOKEN'})
+        self.assertTrue(all(v.startswith('${{ secrets.') for k,v in bootstrap['env'].items() if k!='KBCS_PUBLIC_READ_TOKEN'))
+        for name in ('prepare','phone','verify'):
+            self.assertEqual(top['jobs'][name]['environment'],build['environment'])
+        self.assertEqual(top['jobs']['publish']['environment'],'kbcs-release-publish')
+
     def test_real_zipfile_layout_and_all_platform_format(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'fixture.zip'
