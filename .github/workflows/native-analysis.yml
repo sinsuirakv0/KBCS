@@ -1,0 +1,222 @@
+name: Native analysis pipeline
+run-name: ${{ github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && !inputs.force_manual && 'Native automatic JP handoff' || 'Native analysis pipeline'
+  }}
+'on':
+  workflow_dispatch:
+    inputs:
+      source_manifest:
+        description: Checked-in research/inputs manifest, optional
+        type: string
+        default: ''
+      assets_commit:
+        description: Verified assets main notification commit
+        type: string
+        default: ''
+      expected_version:
+        description: Detected JP version
+        type: string
+        default: ''
+      checkpoint:
+        description: Private native analysis checkpoint, optional
+        type: string
+        default: ''
+      stage:
+        description: Analyze, replay, private delivery or staging-only reference
+        type: choice
+        options:
+          - all
+          - analyze
+          - references
+          - backfill
+          - match
+          - stage-reference
+        default: all
+      check_only:
+        description: Read-only validation
+        type: boolean
+        default: false
+      revision_label:
+        description: Recorded analysis revision label
+        type: string
+        default: ci-v1
+      publish_reference:
+        description: Write verified material to the private source repository only
+        type: boolean
+        default: false
+      force_manual:
+        description: Owner treats an expected-version/assets notification hint as a manual run
+        type: boolean
+        default: false
+      migration_branch:
+        description: Pinned staging branch (manual migration)
+        type: string
+        default: ''
+      expected_window:
+        description: Pinned migration window
+        type: string
+        default: ''
+      migration_base:
+        description: Use pinned (do not paste a private source SHA into public dispatch)
+        type: string
+        default: ''
+  repository_dispatch:
+    types:
+      - native-analysis-request
+cache-mode: none
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: native-analysis-split
+  queue: max
+env:
+  KBCS_OWNER_ACTOR_ID: ${{ vars.KBCS_OWNER_ACTOR_ID }}
+  KBCS_ASSETS_ACTOR_ID: ${{ vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID }}
+  KBCS_AUTO_MODE: ${{ vars.KBCS_NATIVE_HANDOFF_V2_MODE }}
+  KBCS_AUTO_ACTOR: ${{ github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID }}
+  ANALYSIS_STAGE: ${{ inputs.stage }}
+jobs:
+  arrival:
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && (vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID)
+      && ((github.event_name == 'workflow_dispatch' && ((github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User') || (github.actor_id ==
+      vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))) || (github.event_name == 'repository_dispatch'
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    environment: kbcs-analysis-read
+    outputs:
+      state: ${{ steps.arrival.outputs.state }}
+      assets_commit: ${{ steps.arrival.outputs.assets_commit }}
+      manifest_sha: ${{ steps.arrival.outputs.manifest_sha }}
+      checkpoint_key: ${{ steps.arrival.outputs.checkpoint_key }}
+      build_id: ${{ steps.arrival.outputs.build_id }}
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Verify public orchestration with synthetic fixtures
+        run: node --test .github/scripts/secure-ci.test.mjs
+      - name: Verify fixed read revision and prepare restricted temporary token
+        env:
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+          KBCS_DEV_SOURCE_SHA: ${{ secrets.KBCS_DEV_SOURCE_SHA }}
+          KBCS_READ_APP_ID: ${{ secrets.KBCS_READ_APP_ID }}
+          KBCS_READ_INSTALLATION_ID: ${{ secrets.KBCS_READ_INSTALLATION_ID }}
+          KBCS_READ_APP_PRIVATE_KEY: ${{ secrets.KBCS_READ_APP_PRIVATE_KEY }}
+        run: node .github/scripts/secure-ci.mjs analysis-arrival-bootstrap
+        id: arrival_bootstrap
+        timeout-minutes: 6
+      - name: Read private arrival proof without long-lived App key
+        id: arrival
+        env:
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/secure-ci.mjs analysis-arrival
+        timeout-minutes: 4
+      - name: Revoke temporary read token and remove private checkout
+        if: always() && runner.debug != '1'
+        run: node .github/scripts/secure-ci.mjs analysis-arrival-revoke
+        env:
+          KBCS_ARRIVAL_REVOKE_REQUIRED: ${{ steps.arrival_bootstrap.outcome == 'success' }}
+        timeout-minutes: 2
+  tests:
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && (vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID)
+      && ((github.event_name == 'workflow_dispatch' && ((github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User') || (github.actor_id ==
+      vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))) || (github.event_name == 'repository_dispatch'
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]'))) && (needs.arrival.outputs.state
+      == 'ready' || needs.arrival.outputs.state == 'manual') && needs.arrival.outputs.build_id != ''
+    needs: arrival
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: kbcs-analysis-tests
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Verify fixed private revision and revoke temporary read token
+        id: bootstrap
+        env:
+          KBCS_DEV_SOURCE_SHA: ${{ secrets.KBCS_DEV_SOURCE_SHA }}
+          KBCS_READ_APP_ID: ${{ secrets.KBCS_READ_APP_ID }}
+          KBCS_READ_INSTALLATION_ID: ${{ secrets.KBCS_READ_INSTALLATION_ID }}
+          KBCS_READ_APP_PRIVATE_KEY: ${{ secrets.KBCS_READ_APP_PRIVATE_KEY }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/secure-ci.mjs analysis-bootstrap
+      - name: Private analysis fixture tests without credentials
+        run: node .github/scripts/secure-ci.mjs analysis-tests
+      - name: Remove transient private source and program output
+        if: always() && runner.debug != '1'
+        run: node .github/scripts/secure-ci.mjs analysis-cleanup
+    env:
+      KBCS_EXPECTED_BUILD_ID: ${{ needs.arrival.outputs.build_id }}
+  analyze:
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && (vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID)
+      && ((github.event_name == 'workflow_dispatch' && ((github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User') || (github.actor_id ==
+      vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))) || (github.event_name == 'repository_dispatch'
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]'))) && (needs.arrival.outputs.state
+      == 'ready' || needs.arrival.outputs.state == 'manual') && needs.arrival.outputs.build_id != ''
+    name: ${{ needs.arrival.outputs.state == 'ready' && format('Native automatic checkpoint {0}', needs.arrival.outputs.checkpoint_key) || 'Private native analysis
+      stage' }}
+    needs:
+      - arrival
+      - tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    environment: kbcs-analysis-write
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: 21.0.11+10.0.LTS
+      - name: Execute private checkpoint or reference stage
+        id: analysis
+        env:
+          KBCS_ANALYSIS_WRITE_TOKEN: ${{ secrets.KBCS_ANALYSIS_WRITE_TOKEN }}
+          BATTLECATS_APK_READ_TOKEN: ${{ inputs.stage != 'stage-reference' && secrets.BATTLECATS_APK_READ_TOKEN || '' }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+          ARRIVAL_STATE: ${{ needs.arrival.outputs.state }}
+          ARRIVAL_ASSETS_COMMIT: ${{ needs.arrival.outputs.assets_commit }}
+          ARRIVAL_MANIFEST_SHA: ${{ needs.arrival.outputs.manifest_sha }}
+          ARRIVAL_CHECKPOINT_KEY: ${{ needs.arrival.outputs.checkpoint_key }}
+          KBCS_DEV_SOURCE_SHA: ${{ secrets.KBCS_DEV_SOURCE_SHA }}
+        run: node .github/scripts/secure-ci.mjs analysis-run
+      - name: Confirm automatic checkpoint
+        if: needs.arrival.outputs.state == 'ready' && steps.analysis.outputs.state == 'checkpoint'
+        run: echo "Private checkpoint verified."
+    env:
+      KBCS_EXPECTED_BUILD_ID: ${{ needs.arrival.outputs.build_id }}

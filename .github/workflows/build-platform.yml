@@ -1,0 +1,109 @@
+name: Build and publish one platform
+'on':
+  workflow_call:
+    inputs:
+      platform:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+      target:
+        required: true
+        type: string
+      commit:
+        required: true
+        type: string
+        description: Opaque verified build identity; never the private revision itself
+      version:
+        required: true
+        type: string
+      phone-digest:
+        required: false
+        type: string
+      use-cache:
+        required: false
+        type: boolean
+        default: false
+      tag:
+        required: false
+        type: string
+      publish:
+        required: false
+        type: boolean
+        default: false
+cache-mode: none
+permissions:
+  contents: read
+env:
+  KBCS_OWNER_ACTOR_ID: ${{ vars.KBCS_OWNER_ACTOR_ID }}
+  KBCS_REQUESTED_VERSION: ${{ inputs.version }}
+  KBCS_ASSETS_ACTOR_ID: ${{ vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID }}
+  KBCS_EXPECTED_BUILD_ID: ${{ inputs.commit }}
+jobs:
+  build:
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && (vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID)
+      && github.event_name == 'workflow_dispatch' && github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User' && inputs.commit != '' && ((inputs.platform
+      == 'windows-x64' && inputs.runner == 'windows-2022' && inputs.target == 'x86_64-pc-windows-gnullvm') || (inputs.platform == 'macos-arm64' && inputs.runner ==
+      'macos-15' && inputs.target == 'aarch64-apple-darwin') || (inputs.platform == 'macos-x64' && inputs.runner == 'macos-15-intel' && inputs.target == 'x86_64-apple-darwin'))
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    environment: kbcs-build-compile
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Verify fixed private revision and revoke temporary read token
+        id: bootstrap
+        env:
+          KBCS_DEV_SOURCE_SHA: ${{ secrets.KBCS_DEV_SOURCE_SHA }}
+          KBCS_READ_APP_ID: ${{ secrets.KBCS_READ_APP_ID }}
+          KBCS_READ_INSTALLATION_ID: ${{ secrets.KBCS_READ_INSTALLATION_ID }}
+          KBCS_READ_APP_PRIVATE_KEY: ${{ secrets.KBCS_READ_APP_PRIVATE_KEY }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/secure-ci.mjs bootstrap-build
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: sealed-phone-${{ github.run_attempt }}
+          path: incoming-phone
+      - name: Authenticate compiled phone runtime
+        env:
+          KBCS_DEV_SOURCE_SHA: ${{ secrets.KBCS_DEV_SOURCE_SHA }}
+          KBCS_PHONE_KEY: ${{ secrets.KBCS_PHONE_KEY }}
+        run: node .github/scripts/secure-ci.mjs restore-phone
+      - name: Compile, test and package without credentials
+        env:
+          KBCS_PLATFORM: ${{ inputs.platform }}
+          KBCS_TARGET: ${{ inputs.target }}
+          KBCS_VERSION: ${{ inputs.version }}
+        run: node .github/scripts/secure-ci.mjs platform
+      - name: Seal verified distribution
+        env:
+          KBCS_PLATFORM: ${{ inputs.platform }}
+          KBCS_TARGET: ${{ inputs.target }}
+          KBCS_VERSION: ${{ inputs.version }}
+          KBCS_DEV_SOURCE_SHA: ${{ secrets.KBCS_DEV_SOURCE_SHA }}
+          KBCS_ARTIFACT_KEY: ${{ secrets.KBCS_ARTIFACT_KEY }}
+        run: node .github/scripts/secure-ci.mjs seal-platform
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: sealed-${{ inputs.platform }}-${{ github.run_attempt }}
+          path: sealed-${{ inputs.platform }}.bin
+          retention-days: 1
+          compression-level: 0
+          include-hidden-files: false
+          if-no-files-found: error
+      - name: Remove transient private source and program output
+        if: always() && runner.debug != '1'
+        run: node .github/scripts/secure-ci.mjs cleanup
