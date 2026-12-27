@@ -528,13 +528,27 @@ export const PUBLIC_TREE_FILES=Object.freeze([
   "README.md",
   "licenses/html2canvas.LICENSE",
   "licenses/noto-fonts-NOTICE.txt",
-  "licenses/roboto-fonts-NOTICE.txt"
+  "licenses/roboto-fonts-NOTICE.txt",
+  "readme-assets/kbcs-hero.svg",
+  "readme-assets/kbcs-index.svg",
+  "samples/meeting-notes.md",
+  "samples/project-plan.txt.md",
+  "samples/reference.json.md",
+  "samples/report.csv.md",
+  "samples/workspace-notes.md"
 ]);
 const PUBLIC_DOCUMENT_DIGESTS=Object.freeze({
-  "README.md": "21b4586ad1fc80b3cf9a2159f1a5c13ed761a434ab802ceab978a1cad5cc8af0",
+  "README.md": "3e27ac28790259e68cc248d82ea0cff8551b1e2728b89c69978259e5b1275dd9",
   "licenses/html2canvas.LICENSE": "86200ce4e92d9a22c41c8647a55f7a5fddff304ff89b4d36ecc699ed8c123d2c",
   "licenses/noto-fonts-NOTICE.txt": "6a73f9541c2de74158c0e7cf6b0a58ef774f5a780bf191f2d7ec9cc53efe2bf2",
-  "licenses/roboto-fonts-NOTICE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  "licenses/roboto-fonts-NOTICE.txt": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+  "readme-assets/kbcs-hero.svg": "59ddb5c09076395ae0391419ab3a02834d2fe7251ef2eb3f5388ee3c6e0eacf3",
+  "readme-assets/kbcs-index.svg": "3a5034973e54105c1a4de2942abe10124f63f7f54f083627f90446a7889b6502",
+  "samples/meeting-notes.md": "c5bdd2796b5d18a17088ba8a6a08a2c97af679c8001e13eebeb6b41b602fdf5e",
+  "samples/project-plan.txt.md": "e127c8b1bfb0e853b14d2f51616087b8b2cbedff7e0ca0650dbda105a4ef4a52",
+  "samples/reference.json.md": "aa9623f30059783c704211ef595cd808a9d6fc0b5c253aabf01d22fe3d86f5be",
+  "samples/report.csv.md": "90c488dc2bd1e37e594aa34b6a4e7ba78304127e5c32d301db881ebee240abc2",
+  "samples/workspace-notes.md": "ec71a69c0d7d91973a30f269cb388ad665c4ff00506694fd5d3d00a2800c73f9"
 });
 export function validPublicTree(names){
   return Array.isArray(names)&&names.length===PUBLIC_TREE_FILES.length&&

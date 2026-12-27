@@ -164,11 +164,12 @@ test('verify-only mode has no write credentials and authenticates the complete t
  }finally{if(original===undefined)delete process.env.KBCS_ARTIFACT_KEY;else process.env.KBCS_ARTIFACT_KEY=original;}
 }));
 
-test('exact public distribution root requires all 11 reviewed regular blobs; protects document and secret boundaries',()=>{
+test('exact public distribution root requires all 18 reviewed regular blobs; protects document and secret boundaries',()=>{
  const names=[...PUBLIC_TREE_FILES];
- assert.equal(names.length,11);
+ assert.equal(names.length,18);
+ assert.deepEqual([...names].sort(),[".github/scripts/audit-zip.py",".github/scripts/secure-ci.mjs",".github/scripts/secure-ci.test.mjs",".github/scripts/test_workflow_boundary.py",".github/workflows/build-platform.yml",".github/workflows/build.yml",".github/workflows/native-analysis.yml","README.md","licenses/html2canvas.LICENSE","licenses/noto-fonts-NOTICE.txt","licenses/roboto-fonts-NOTICE.txt","readme-assets/kbcs-hero.svg","readme-assets/kbcs-index.svg","samples/meeting-notes.md","samples/project-plan.txt.md","samples/reference.json.md","samples/report.csv.md","samples/workspace-notes.md"]);
  assert(validPublicTree(names));
- for(const bad of ['src/core.rs','research/reference/secret.md','.github/scripts/source.patch','README.md ','ui/tests/canary.js','docs/releases/0.1.76.md'])assert(!validPublicTree([...names,bad]));
+ for(const bad of ['src/core.rs','research/reference/secret.md','.github/scripts/source.patch','README.md ','ui/tests/canary.js','docs/releases/0.1.76.md','readme-assets/unreviewed.svg','samples/unreviewed.md','samples/source.js.md','samples/../README.md'])assert(!validPublicTree([...names,bad]));
  assert(!validPublicTree(names.slice(1)));assert(!validPublicTree([...names.slice(1),names[1]]));
  const listing=names.map(n=>'100644 blob '+sha+'\t'+n+'\0').join('');
  assert.deepEqual(parsePublicTree(listing),names);
@@ -176,7 +177,11 @@ test('exact public distribution root requires all 11 reviewed regular blobs; pro
  const folder=new URL('../../',import.meta.url);
  const files=Object.fromEntries(names.map(n=>[n,fs.readFileSync(new URL(n,folder))]));
  assert.doesNotThrow(()=>verifyPublicContents(files,dev));
- assert.throws(()=>verifyPublicContents({...files,'README.md':Buffer.from('unexpected changed document')},dev),/PUBLIC_DOCUMENT_CHANGED/);
+ for(const doc of ["README.md","readme-assets/kbcs-hero.svg","readme-assets/kbcs-index.svg","samples/meeting-notes.md","samples/project-plan.txt.md","samples/reference.json.md","samples/report.csv.md","samples/workspace-notes.md"]){
+   const tampered=Buffer.concat([files[doc],Buffer.from('\nchanged document')]);
+   assert.throws(()=>verifyPublicContents({...files,[doc]:tampered},dev),/PUBLIC_DOCUMENT_CHANGED/);
+ }
+ assert.throws(()=>verifyPublicContents({...files,'samples/unreviewed.md':Buffer.from('unreviewed')},dev),/PUBLIC_CONTENT_INPUT/);
  const canaries=[dev,dev.toUpperCase(),['-----BEGIN RSA','PRIVATE KEY-----'].join(' '),'ghp_'+'X'.repeat(40),'github_pat_'+'x'.repeat(50)];
  for(const secret of canaries){
    const bytes=Buffer.concat([files['.github/scripts/secure-ci.test.mjs'],Buffer.from(secret)]);

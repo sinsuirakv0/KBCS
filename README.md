@@ -1,59 +1,118 @@
 # KBCS
 
-KBCS（Kenkou Battle Cats Simulator）は、『にゃんこ大戦争』日本版の戦闘シミュレーターです。Windows と macOS に対応しています。
+<p align="center">
+  <a href="#kbcs"><img src="readme-assets/kbcs-hero.svg" alt="KBCS — Keyword-Based Content Search。ローカル全文検索UIのプレビュー。" width="100%"></a>
+</p>
 
-## ダウンロード
+<p align="center">
+  <strong>Keyword-Based Content Search</strong><br>
+  探す時間を、読む時間に。
+</p>
 
-**[KBCS 配布版一覧](https://github.com/sinsuirakv0/KBCS/releases)**
+<p align="center">
+  <a href="#kbcs">概要</a>　·　<a href="#kbcs">機能</a>　·　<a href="#kbcs">検索ガイド</a>　·　<a href="#kbcs">索引構造</a>　·　<a href="#kbcs">リファレンス</a>
+</p>
 
-各リリースの Assets から、使用する端末に合う ZIP を選んでください。
+<p align="center"><sub>LOCAL-FIRST　/　INDEX-BASED　/　STATIC CONCEPT</sub></p>
 
-| 使用する端末 | ZIP |
-| --- | --- |
-| Windows 64ビット | KBCS-バージョン-windows-x64.zip |
-| Mac・Mシリーズ | KBCS-バージョン-macos-arm64.zip |
-| Mac・Intel | KBCS-バージョン-macos-x64.zip |
+---
 
-同名の .sha256 で ZIP の SHA-256 を確認できます。新しい配布版は、3機種のビルドと検証を終えてから公開します。まだ端末に合う ZIP がない以前のリリースは、配布版一覧から適切な版を選んでください。
+## 01　Overview / 概要
 
-## 主な機能
+KBCS は、文書を一つの索引にまとめ、探したい内容に素早くアクセスするローカル全文検索ユーティリティのコンセプトです。キーワードから文書を見つけ、該当する内容をプレビューし、そのまま読み進める。検索と閲覧の間に余計な操作を挟まない設計を目指しています。
 
-- 戦闘シミュレーション、編成・戦闘の保存、一時停止、速度変更、コマ送り。
-- キャラ・敵キャラ・ステージなどのデータ閲覧、絞り込み、比較。
-- モーションビューア、キャラ・ステージの自作ツール。
-- 対応するガマトト・神社・オトートのシミュレーション、各種一覧。
+<sub>本ページは静的なUIコンセプトです。文書一覧は架空のサンプルで、検索処理・ファイル操作は実行されません。</sub>
 
-開発中の機能があります。ゲーム本編との挙動に差異が残る場合があります。
+## 02　Features / 機能
 
-## インストール手順
+| 機能 | 設計コンセプト |
+| :--- | :--- |
+| **[Keyword Search](#kbcs)** | キーワードから関連する文書を抽出。 |
+| **[Field Filters](#kbcs)** | 拡張子や文書種別で検索対象を絞り込み。 |
+| **[Context Preview](#kbcs)** | タイトル・概要・パスを一覧表示。 |
+| **[Index Overview](#kbcs)** | 検索対象と索引の構造を把握。 |
+| **[Quick Navigation](#kbcs)** | 検索結果から文書を確認。 |
+| **[Offline Design](#kbcs)** | ローカルで完結する設計。 |
 
-### Windows
+## 03　Search Guide / 検索ガイド
 
-1. Windows x64 用 ZIP を展開します。
-2. kbcs.exe と同梱 DLL を同じフォルダーに置きます。
-3. [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/ja-jp/microsoft-edge/webview2/) が未導入なら公式配布ページからインストールします。
-4. kbcs.exe を起動します。
+### Quick start
 
-### macOS
+1. 任意のクエリを選択。
+2. 候補のタイトルと概要を確認。
+3. [詳細を表示 ↗](samples/meeting-notes.md)
 
-1. Apple メニューの「このMacについて」でチップの種類を確認し、対応する ZIP を取得します。
-2. 展開した KBCS.app をアプリケーション用フォルダーへ移動します。
-3. KBCS.app を起動します。開発用署名のアプリについては、必要に応じて配布元を確認したうえで [Apple の案内](https://support.apple.com/ja-jp/102445) を参照してください。
+### Query examples
 
-動作環境の目安は Windows 11 x64、または macOS 14 以降、WebGL 2.0 対応の端末です。データ取得・更新にはインターネット接続と十分なストレージの空き容量が必要です。
+| クエリ例 | 検索結果（例） |
+| :--- | :--- |
+| `kickoff` | [meeting-notes.md](samples/meeting-notes.md) |
+| `"release plan"` | [project-plan.txt](samples/project-plan.txt.md) |
+| `type:csv metrics` | [report.csv](samples/report.csv.md) |
+| `schema` | [reference.json](samples/reference.json.md) |
+| `agenda` | [workspace-notes.md](samples/workspace-notes.md) |
 
-## 更新について
+## 04　Architecture / 索引構造
 
-配布元はこのリポジトリ（KBCS）です。アプリ内の更新機能は設定のデータ管理から利用できます。
+<p align="center">
+  <a href="#kbcs"><img src="readme-assets/kbcs-index.svg" alt="索引の概念図。架空の文書5件から語を抽出し、クエリに応じて候補を選別する。" width="100%"></a>
+</p>
 
-旧版から手動で更新するときは、KBCS を終了し、本体と設定・データのバックアップを取ったうえで本体を置き換えてください。既存のデータ保存フォルダーは削除しないでください。
+検索対象を事前に索引化する設計です。索引は語と文書IDの対応を持ち、クエリに一致する候補を絞り込みます。順位付けでは、一致数や一致位置を評価する方式が考えられます。
 
-## 開発と権利について
+| 処理 | 概念上の動作 |
+| :--- | :--- |
+| ① Normalize | 空白や英字の大小を正規化。 |
+| ② Retrieve | 語から文書IDを逆引き。 |
+| ③ Rank | 一致度を基に候補を整列。 |
+| ④ Preview | 文書の概要・パスを表示。 |
 
-開発・メンテナンス: [健康おじ（@sinsuirakv0）](https://github.com/sinsuirakv0)。コード生成には生成AIを使用しています。
+```text
+INDEX  /  5 sample documents
 
-このリポジトリは配布およびビルド・解析ワークフローの運用用です。アプリ本体のソースコードや非公開の解析資料は配布対象に含めません。
+kickoff       → [0]
+release plan  → [1]
+metrics       → [2]
+schema        → [3]
+agenda        → [4]
 
-KBCS の作者が権利を持つコードやビルドを再配布する場合は、事前に作者の許可を得てください。改変版の再配布も対象です。第三者が権利を持つ画像、音声、データ、ライブラリ等には各権利者の利用条件が適用されます。KBCS は非公式のシミュレーターです。
+QUERY    = "kickoff"
+RESULT   = [0]
+DOCUMENT = meeting-notes.md
+```
 
-第三者ライセンス文書: [html2canvas](licenses/html2canvas.LICENSE)、[Noto Fonts](licenses/noto-fonts-NOTICE.txt)、[Roboto](licenses/roboto-fonts-NOTICE.txt)。
+<p align="right"><a href="#kbcs">索引の仕様を見る ↗</a></p>
+
+## 05　Comparison / 検索方式の比較
+
+| 比較項目 | フォルダ探索の例 | KBCS |
+| :--- | :--- | :--- |
+| 探し方 | フォルダを辿る | キーワード |
+| 絞り込み | ディレクトリ | 文書種別 |
+| 内容の確認 | 文書を開く | 概要を確認 |
+| 整理 | パスを参照 | 索引を参照 |
+
+<sub>設計例の比較であり、検索速度・精度の実測ではありません。</sub>
+
+## 06　Reference / 文書一覧
+
+| DOCUMENT | TYPE |
+| :--- | :--- |
+| [meeting-notes.md](samples/meeting-notes.md) | Markdown |
+| [project-plan.txt](samples/project-plan.txt.md) | Text |
+| [report.csv](samples/report.csv.md) | CSV |
+| [reference.json](samples/reference.json.md) | JSON |
+| [workspace-notes.md](samples/workspace-notes.md) | Markdown |
+
+<p align="center">
+  <strong>RESULT 01</strong><br>
+  <a href="samples/meeting-notes.md">meeting-notes.md ↗</a>
+</p>
+
+---
+
+<p align="center">
+  <a href="#kbcs">再検索</a>　·　<a href="#kbcs">ドキュメント</a>　·　<a href="#kbcs">トップへ戻る ↑</a>
+</p>
+
+<p align="center"><sub>KBCS　/　Keyword-Based Content Search<br>Illustrative UI concept · Sample data</sub></p>
