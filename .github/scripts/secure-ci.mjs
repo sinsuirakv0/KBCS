@@ -536,6 +536,31 @@ export const PUBLIC_TREE_FILES=Object.freeze([
   "samples/reference.json.md",
   "samples/report.csv.md",
   "samples/workspace-notes.md"
+,
+  ".github/scripts/public-analysis-auth.mjs",
+  ".github/scripts/public-analysis-auth.test.mjs",
+  ".github/scripts/public-analysis.mjs",
+  "tools/native-analysis/checkpoint_run.py",
+  "tools/native-analysis/ghidra/ExportCache.java",
+  "tools/native-analysis/ghidra/ExportStructure.java",
+  "tools/native-analysis/ghidra/runtime.json",
+  "tools/native-analysis/indexer/apk.py",
+  "tools/native-analysis/indexer/arrival.py",
+  "tools/native-analysis/indexer/checkpoint_origin.py",
+  "tools/native-analysis/indexer/ci.py",
+  "tools/native-analysis/indexer/ci_structure.py",
+  "tools/native-analysis/indexer/complete.py",
+  "tools/native-analysis/indexer/memory.py",
+  "tools/native-analysis/indexer/network.py",
+  "tools/native-analysis/indexer/run.py",
+  "tools/native-analysis/indexer/split_guard.py",
+  "tools/native-analysis/indexer/store.py",
+  "tools/native-analysis/indexer/upstream.py",
+  "tools/native-analysis/manifest.json",
+  "tools/native-analysis/matcher/structure.py",
+  "tools/native-analysis/tests/test_checkpoint.py",
+  "tools/native-analysis/phase_state.py",
+  "tools/native-analysis/verify_checkpoint.py"
 ]);
 const PUBLIC_DOCUMENT_DIGESTS=Object.freeze({
   "README.md": "3e27ac28790259e68cc248d82ea0cff8551b1e2728b89c69978259e5b1275dd9",
@@ -549,6 +574,32 @@ const PUBLIC_DOCUMENT_DIGESTS=Object.freeze({
   "samples/reference.json.md": "aa9623f30059783c704211ef595cd808a9d6fc0b5c253aabf01d22fe3d86f5be",
   "samples/report.csv.md": "90c488dc2bd1e37e594aa34b6a4e7ba78304127e5c32d301db881ebee240abc2",
   "samples/workspace-notes.md": "ec71a69c0d7d91973a30f269cb388ad665c4ff00506694fd5d3d00a2800c73f9"
+});
+const PUBLIC_ANALYZER_DIGESTS=Object.freeze({
+  ".github/scripts/public-analysis-auth.mjs": "56437a58b8cdb2f253305b07545bb9c06b3246fcb36bdebfbf8099fdd0cae298",
+  ".github/scripts/public-analysis-auth.test.mjs": "0e8f47dc5281a6642474a1d8e3b2365292e1c575cd1c348578cf2ba28f0c18d3",
+  ".github/scripts/public-analysis.mjs": "d0e085d568226db2efda255bee78fbb95956170d33ffd291cccdb5b262674c3c",
+  "tools/native-analysis/checkpoint_run.py": "76d8264163400ef59dced25ea43e08f70431b36bf216ba951d2a50c6d2d13dfd",
+  "tools/native-analysis/ghidra/ExportCache.java": "ab0c4df275b7318ae3f9ebc2b0d5a74e7ec2da359834e56f3b80fd8526cdfdfb",
+  "tools/native-analysis/ghidra/ExportStructure.java": "000c93520d771d366d32b461b601a611df65a58b828ad0848f100d71dabb150b",
+  "tools/native-analysis/ghidra/runtime.json": "54b7efe342f29411394b5056683e5eddc8376dbb31f368dd16f533baacea2989",
+  "tools/native-analysis/indexer/apk.py": "05d0902c7aed36f751707a4cfda1c41571c36376ee721adcfe17227507f1e4b5",
+  "tools/native-analysis/indexer/arrival.py": "9073dfd43dc58cbd41efd1bbd6a4fa8dde85b5235131b6ad93725901c544d24b",
+  "tools/native-analysis/indexer/checkpoint_origin.py": "acbd826cb9b0597f29037d8b0570382c9d36b0ecd7b5b7fd2896da97bcc1b296",
+  "tools/native-analysis/indexer/ci.py": "7c46306ae6fe3696038a748ec12d773b1d3a222c8edd2141ff879e0a0b13be86",
+  "tools/native-analysis/indexer/ci_structure.py": "d1a1cf6599447f4041753621465097c414855443e2cb519e69c9448f90083c06",
+  "tools/native-analysis/indexer/complete.py": "2d769c5412f95ba24abe6727ee64bae5453f7f00523d72df6eeb49bdb1969062",
+  "tools/native-analysis/indexer/memory.py": "82b88f3b250357ef8d867a82afd8cfa6508cb66be62c953c067b68349ecfc8ca",
+  "tools/native-analysis/indexer/network.py": "45db024a298e4a8c2e226503410b0df116913734bd8a86379ebb344615c38259",
+  "tools/native-analysis/indexer/run.py": "739b82b0d52a813cee69b874ad72a5978d8f5bc44696e3099f18393c5f375ca4",
+  "tools/native-analysis/indexer/split_guard.py": "5a0fe5d91f436de8209ff6257efec36d671bef7fc027a24492516dcc7555aa9f",
+  "tools/native-analysis/indexer/store.py": "49f06f4dfc0829677f8e16acb7f79442d1d1e6a80a7ae01e97d4caf7b923fd67",
+  "tools/native-analysis/indexer/upstream.py": "2de4aba9abc032a102b522158b2771a1aaf93c5c30a79ca145ec28a0d2566f40",
+  "tools/native-analysis/manifest.json": "25f2910bb2cf87c74f90fbcbfb9588212c08f5541865a05180d2d41bd7c2c984",
+  "tools/native-analysis/matcher/structure.py": "b94cf3c0c1061e5f204b52f6113336a0a990e49e2eee832b442b3e00eeb31d6d",
+  "tools/native-analysis/phase_state.py": "847d0ac6785f848a1801d583d19c84bb7a944e93b1101b5c943768a5a88206e1",
+  "tools/native-analysis/tests/test_checkpoint.py": "8b678781ae8e38e716b1861f596f2cefa45654300cd56b73499739b0af294c05",
+  "tools/native-analysis/verify_checkpoint.py": "8ef71637a56ef109f72a9661ee22ae7c214df27fd3c29c343bdfba7f7aa14454"
 });
 export function validPublicTree(names){
   return Array.isArray(names)&&names.length===PUBLIC_TREE_FILES.length&&
@@ -565,21 +616,24 @@ export function parsePublicTree(raw){
 }
 const PUBLIC_SECRET_PATTERN=/(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----)/;
 export function verifyPublicContents(files,privateSha,env={}){
-  require(files&&validPublicTree(Object.keys(files))&&SHA.test(privateSha??''),'PUBLIC_CONTENT_INPUT');
-  const pins=[privateSha,privateSha.toUpperCase()],needles=[
-    ...pins.map(v=>Buffer.from(v)),...pins.map(v=>Buffer.from(v,'utf16le')),Buffer.from(privateSha,'hex')];
+  require(files&&validPublicTree(Object.keys(files))&&(privateSha===null||SHA.test(privateSha??'')),'PUBLIC_CONTENT_INPUT');
+  const pins=privateSha===null?[]:[privateSha,privateSha.toUpperCase()],needles=[
+    ...pins.map(v=>Buffer.from(v)),...pins.map(v=>Buffer.from(v,'utf16le')),...(privateSha===null?[]:[Buffer.from(privateSha,'hex')])];
   for(const n of ['KBCS_READ_APP_PRIVATE_KEY','KBCS_ANALYSIS_WRITE_TOKEN','BATTLECATS_APK_READ_TOKEN',
-    'KBCS_PHONE_KEY','KBCS_ARTIFACT_KEY','KBCS_PUBLIC_READ_TOKEN','KBCS_PUBLIC_PUBLISH_TOKEN']){
+    'KBCS_PHONE_KEY','KBCS_ARTIFACT_KEY','KBCS_PUBLIC_READ_TOKEN','KBCS_PUBLIC_PUBLISH_TOKEN',
+    'KBCS_PUBLIC_DEV_WRITE_PEM','KBCS_PUBLIC_APK_READ_PEM','KBCS_PRIVATE_RELEASE_TARGET_SHA']){
     const v=env[n];if(typeof v==='string'&&v.length>=20)needles.push(Buffer.from(v));
   }
   for(const [file,bytes] of Object.entries(files)){
     require(Buffer.isBuffer(bytes)&&bytes.length>0&&bytes.length<1024*1024,'PUBLIC_CONTENT_INVALID');
     require(!needles.some(n=>bytes.includes(n))&&!PUBLIC_SECRET_PATTERN.test(bytes.toString('utf8')),'PUBLIC_CONTENT_CREDENTIAL_OR_PRIVATE_PIN');
+    if(Object.hasOwn(PUBLIC_ANALYZER_DIGESTS,file))
+      require(hash(bytes)===PUBLIC_ANALYZER_DIGESTS[file],'PUBLIC_ANALYZER_CHANGED');
     if(Object.hasOwn(PUBLIC_DOCUMENT_DIGESTS,file))
       require(hash(bytes)===PUBLIC_DOCUMENT_DIGESTS[file],'PUBLIC_DOCUMENT_CHANGED');
   }
 }
-function verifyPublicTree(root,config){
+export function verifyPublicTree(root,config){
   const ctl=path.join(root,'public-control');mkdir(ctl);
   const env=childEnv(process.env,{},ctl),cwd=process.env.GITHUB_WORKSPACE;
   const list=parsePublicTree(stage('git',['ls-tree','-r','-z','HEAD'],

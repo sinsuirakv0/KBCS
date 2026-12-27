@@ -81,7 +81,7 @@ jobs:
       && github.triggering_actor == github.actor && (vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '' || vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID)
       && ((github.event_name == 'workflow_dispatch' && ((github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User') || (github.actor_id ==
       vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))) || (github.event_name == 'repository_dispatch'
-      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]'))) && (github.actor_id != vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID || (vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'verify' && vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'checkpoint'))
     runs-on: ubuntu-24.04
     timeout-minutes: 16
     environment: kbcs-analysis-read
@@ -135,7 +135,7 @@ jobs:
       && ((github.event_name == 'workflow_dispatch' && ((github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User') || (github.actor_id ==
       vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))) || (github.event_name == 'repository_dispatch'
       && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]'))) && (needs.arrival.outputs.state
-      == 'ready' || needs.arrival.outputs.state == 'manual') && needs.arrival.outputs.build_id != ''
+      == 'ready' || needs.arrival.outputs.state == 'manual') && needs.arrival.outputs.build_id != '' && (github.actor_id != vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID || (vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'verify' && vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'checkpoint'))
     needs: arrival
     runs-on: ubuntu-24.04
     timeout-minutes: 25
@@ -176,7 +176,7 @@ jobs:
       && ((github.event_name == 'workflow_dispatch' && ((github.actor_id == vars.KBCS_OWNER_ACTOR_ID && github.event.sender.type == 'User') || (github.actor_id ==
       vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')))) || (github.event_name == 'repository_dispatch'
       && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]'))) && (needs.arrival.outputs.state
-      == 'ready' || needs.arrival.outputs.state == 'manual') && needs.arrival.outputs.build_id != ''
+      == 'ready' || needs.arrival.outputs.state == 'manual') && needs.arrival.outputs.build_id != '' && (github.actor_id != vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID || (vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'verify' && vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'checkpoint'))
     name: ${{ needs.arrival.outputs.state == 'ready' && format('Native automatic checkpoint {0}', needs.arrival.outputs.checkpoint_key) || 'Private native analysis
       stage' }}
     needs:
@@ -220,3 +220,409 @@ jobs:
         run: echo "Private checkpoint verified."
     env:
       KBCS_EXPECTED_BUILD_ID: ${{ needs.arrival.outputs.build_id }}
+
+  # Owner-reviewed commissioning candidate. A missing mode or policy leaves
+  # the existing workflow unchanged. This is not an unattended production lane.
+  public-arrival:
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && vars.KBCS_OWNER_ACTOR_ID == '239111721' && vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '374177187'
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')
+      && github.run_attempt == '1' && (github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch')
+      && (vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'verify' || vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'checkpoint')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 16
+    environment: kbcs-analysis-read
+    outputs:
+      state: ${{ steps.arrival.outputs.state }}
+      assets_commit: ${{ steps.arrival.outputs.assets_commit }}
+      manifest_sha: ${{ steps.arrival.outputs.manifest_sha }}
+      checkpoint_key: ${{ steps.arrival.outputs.checkpoint_key }}
+      build_id: ${{ steps.arrival.outputs.build_id }}
+    env:
+      KBCS_PUBLIC_ANALYSIS_TOOL_MODE: ${{ vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE }}
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Verify public generation without fetching private source
+        id: arrival
+        env:
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs arrival
+  public-tests:
+    cache-mode: write
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && vars.KBCS_OWNER_ACTOR_ID == '239111721' && vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '374177187'
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')
+      && github.run_attempt == '1' && (github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch')
+      && (vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'verify' || vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'checkpoint') && needs.public-arrival.outputs.state == 'ready' && needs.public-arrival.outputs.build_id != ''
+      && vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'checkpoint'
+    needs: public-arrival
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    environment: kbcs-analysis-tests
+    env:
+      KBCS_PUBLIC_ANALYSIS_TOOL_MODE: ${{ vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE }}
+      KBCS_EXPECTED_BUILD_ID: ${{ needs.public-arrival.outputs.build_id }}
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - name: Synthetic public boundary and publisher fixtures
+        run: node --test .github/scripts/secure-ci.test.mjs .github/scripts/public-analysis-auth.test.mjs
+      - name: Synthetic checkpoint fixtures without credentials
+        run: node .github/scripts/public-analysis.mjs tests
+      - name: Restore only official public runtime archive bytes
+        id: runtime-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          key: ${{ runner.os }}-kbcs-native-runtime-v2-${{ hashFiles('tools/native-analysis/ghidra/runtime.json') }}
+          path: |
+            ${{ runner.temp }}/kbcs-public-tool-cache-v2/ghidra.zip
+            ${{ runner.temp }}/kbcs-public-tool-cache-v2/apktool.jar
+      - name: Verify public runtime archive digests before secrets
+        run: node .github/scripts/public-analysis.mjs cache
+      - name: Save only verified official runtime archives
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          key: ${{ steps.runtime-cache.outputs.cache-primary-key }}
+          path: |
+            ${{ runner.temp }}/kbcs-public-tool-cache-v2/ghidra.zip
+            ${{ runner.temp }}/kbcs-public-tool-cache-v2/apktool.jar
+  public-analyze:
+    cache-mode: read
+    if: github.repository == 'sinsuirakv0/KBCS' && github.repository_id == '1426264492' && github.event.repository.private == false && github.ref == 'refs/heads/main'
+      && github.triggering_actor == github.actor && vars.KBCS_OWNER_ACTOR_ID == '239111721' && vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID == '374177187'
+      && github.actor_id == vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID && github.event.sender.type == 'Bot' && endsWith(github.actor, '[bot]')
+      && github.run_attempt == '1' && (github.event_name == 'workflow_dispatch' || github.event_name == 'repository_dispatch')
+      && (vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'verify' || vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'checkpoint') && needs.public-arrival.outputs.state == 'ready' && needs.public-arrival.outputs.build_id != ''
+      && vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'checkpoint' && vars.KBCS_NATIVE_HANDOFF_V2_MODE == 'checkpoint' && vars.KBCS_PUBLIC_ANALYSIS_POLICY == 'owner-reviewed-sliced-nonproduction-v2'
+    name: ${{ format('Native automatic checkpoint {0}', needs.public-arrival.outputs.checkpoint_key) }}
+    needs:
+      - public-arrival
+      - public-tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    environment: kbcs-analysis-write
+    env:
+      KBCS_PUBLIC_ANALYSIS_TOOL_MODE: ${{ vars.KBCS_PUBLIC_ANALYSIS_TOOL_MODE }}
+      KBCS_PUBLIC_ANALYSIS_POLICY: ${{ vars.KBCS_PUBLIC_ANALYSIS_POLICY }}
+      KBCS_EXPECTED_BUILD_ID: ${{ needs.public-arrival.outputs.build_id }}
+      ARRIVAL_ASSETS_COMMIT: ${{ needs.public-arrival.outputs.assets_commit }}
+      ARRIVAL_MANIFEST_SHA: ${{ needs.public-arrival.outputs.manifest_sha }}
+      ARRIVAL_CHECKPOINT_KEY: ${{ needs.public-arrival.outputs.checkpoint_key }}
+    steps:
+      - name: Reject diagnostic execution
+        if: runner.debug == '1'
+        run: exit 1
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3
+        with:
+          distribution: temurin
+          java-version: 21.0.11+10.0.LTS
+      - name: Restore only official public runtime archive bytes
+        id: runtime-cache
+        uses: actions/cache/restore@5a3ec84eff668545956fd18022155c47e93e2684
+        with:
+          key: ${{ runner.os }}-kbcs-native-runtime-v2-${{ hashFiles('tools/native-analysis/ghidra/runtime.json') }}
+          path: |
+            ${{ runner.temp }}/kbcs-public-tool-cache-v2/ghidra.zip
+            ${{ runner.temp }}/kbcs-public-tool-cache-v2/apktool.jar
+      - name: Verify public runtime archive digests before secrets
+        run: node .github/scripts/public-analysis.mjs cache
+      - name: Prove local network isolation before secrets
+        run: node .github/scripts/public-analysis.mjs network-preflight
+      - name: Prepare private ephemeral work
+        id: prepare
+        timeout-minutes: 17
+        env:
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs prepare
+      - name: Scoped APK acquisition
+        if: steps.prepare.outputs.state == 'prepared'
+        id: acquire
+        timeout-minutes: 33
+        env:
+          KBCS_PUBLIC_APK_READ_PEM: ${{ secrets.KBCS_PUBLIC_APK_READ_PEM }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs acquire
+      - name: Keyless plan
+        if: steps.acquire.outputs.state == 'acquired'
+        id: plan
+        timeout-minutes: 7
+        run: node .github/scripts/public-analysis.mjs plan
+      - name: Scoped prior checkpoint restore
+        if: steps.plan.outputs.state == 'planned'
+        id: restore
+        timeout-minutes: 43
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs restore
+      - name: Keyless compute slice 01
+        if: steps.restore.outputs.state == 'ready'
+        id: compute01
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 01
+        if: steps.compute01.outputs.state == 'pending'
+        id: publish01
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 02
+        if: steps.publish01.outputs.state == 'ready'
+        id: compute02
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 02
+        if: steps.compute02.outputs.state == 'pending'
+        id: publish02
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 03
+        if: steps.publish02.outputs.state == 'ready'
+        id: compute03
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 03
+        if: steps.compute03.outputs.state == 'pending'
+        id: publish03
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 04
+        if: steps.publish03.outputs.state == 'ready'
+        id: compute04
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 04
+        if: steps.compute04.outputs.state == 'pending'
+        id: publish04
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 05
+        if: steps.publish04.outputs.state == 'ready'
+        id: compute05
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 05
+        if: steps.compute05.outputs.state == 'pending'
+        id: publish05
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 06
+        if: steps.publish05.outputs.state == 'ready'
+        id: compute06
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 06
+        if: steps.compute06.outputs.state == 'pending'
+        id: publish06
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 07
+        if: steps.publish06.outputs.state == 'ready'
+        id: compute07
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 07
+        if: steps.compute07.outputs.state == 'pending'
+        id: publish07
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 08
+        if: steps.publish07.outputs.state == 'ready'
+        id: compute08
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 08
+        if: steps.compute08.outputs.state == 'pending'
+        id: publish08
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 09
+        if: steps.publish08.outputs.state == 'ready'
+        id: compute09
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 09
+        if: steps.compute09.outputs.state == 'pending'
+        id: publish09
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 10
+        if: steps.publish09.outputs.state == 'ready'
+        id: compute10
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 10
+        if: steps.compute10.outputs.state == 'pending'
+        id: publish10
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 11
+        if: steps.publish10.outputs.state == 'ready'
+        id: compute11
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 11
+        if: steps.compute11.outputs.state == 'pending'
+        id: publish11
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 12
+        if: steps.publish11.outputs.state == 'ready'
+        id: compute12
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 12
+        if: steps.compute12.outputs.state == 'pending'
+        id: publish12
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 13
+        if: steps.publish12.outputs.state == 'ready'
+        id: compute13
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 13
+        if: steps.compute13.outputs.state == 'pending'
+        id: publish13
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 14
+        if: steps.publish13.outputs.state == 'ready'
+        id: compute14
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 14
+        if: steps.compute14.outputs.state == 'pending'
+        id: publish14
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 15
+        if: steps.publish14.outputs.state == 'ready'
+        id: compute15
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 15
+        if: steps.compute15.outputs.state == 'pending'
+        id: publish15
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Keyless compute slice 16
+        if: steps.publish15.outputs.state == 'ready'
+        id: compute16
+        timeout-minutes: 72
+        run: node .github/scripts/public-analysis.mjs compute
+      - name: Scoped checkpoint publish 16
+        if: steps.compute16.outputs.state == 'pending'
+        id: publish16
+        timeout-minutes: 28
+        env:
+          KBCS_PUBLIC_DEV_WRITE_PEM: ${{ secrets.KBCS_PUBLIC_DEV_WRITE_PEM }}
+          KBCS_PRIVATE_RELEASE_TARGET_SHA: ${{ secrets.KBCS_PRIVATE_RELEASE_TARGET_SHA }}
+          KBCS_PUBLIC_READ_TOKEN: ${{ github.token }}
+        run: node .github/scripts/public-analysis.mjs publish
+      - name: Require verified complete checkpoint
+        if: steps.prepare.outputs.state == 'prepared'
+        id: finish
+        timeout-minutes: 7
+        run: node .github/scripts/public-analysis.mjs finish
+      - name: Confirm automatic checkpoint
+        if: steps.finish.outputs.state == 'checkpoint'
+        run: echo "Private checkpoint verified."
+      - name: Delete private ephemeral work
+        if: always() && runner.debug != '1'
+        timeout-minutes: 3
+        run: node .github/scripts/public-analysis.mjs cleanup

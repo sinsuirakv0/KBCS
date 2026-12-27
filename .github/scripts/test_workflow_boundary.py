@@ -63,15 +63,21 @@ class WorkflowBoundary(unittest.TestCase):
             self.assertNotIn('write',doc['permissions'].values())
             self.assertNotIn('KBCS_DEV_SOURCE_SHA',doc['env'])
             for job_id,job in doc['jobs'].items():
-                self.assertIn(job.get('cache-mode'),(None,'none'))
+                if job_id=='public-tests':self.assertEqual(job.get('cache-mode'),'write')
+                elif job_id=='public-analyze':self.assertEqual(job.get('cache-mode'),'read')
+                else:self.assertIn(job.get('cache-mode'),(None,'none'))
                 if 'uses' in job: self.assertEqual(job['cache-mode'],'none')
                 cond=job['if']
                 for check in ("github.repository == 'sinsuirakv0/KBCS'","github.repository_id == '1426264492'",
                               "github.event.repository.private == false","github.ref == 'refs/heads/main'","github.triggering_actor == github.actor",
                               "vars.KBCS_NATIVE_HANDOFF_V2_ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID",
-                              "github.event.sender.type == 'User'"):
-                    self.assertIn(check,cond)
-                self.assertIn('github.actor_id == vars.KBCS_OWNER_ACTOR_ID',cond)
+                              ):
+                    if not job_id.startswith("public-") or "ASSETS_ACTOR_ID != vars.KBCS_OWNER_ACTOR_ID" not in check:self.assertIn(check,cond)
+                if job_id.startswith('public-'):
+                    self.assertIn("vars.KBCS_OWNER_ACTOR_ID == '239111721'",cond)
+                else:
+                    self.assertIn('github.actor_id == vars.KBCS_OWNER_ACTOR_ID',cond)
+                    self.assertIn("github.event.sender.type == 'User'",cond)
                 if name=='native-analysis.yml':
                     self.assertIn("github.event.sender.type == 'Bot'",cond)
                     self.assertIn("endsWith(github.actor, '[bot]')",cond)
@@ -84,7 +90,12 @@ class WorkflowBoundary(unittest.TestCase):
                     if uses.startswith('actions/checkout'):
                         self.assertIn(step.get('with',{}).get('repository'),(None,'emscripten-core/emsdk'))
                         self.assertEqual(step['with']['persist-credentials'],'false')
-                    self.assertNotIn('actions/cache',uses)
+                    if 'actions/cache' in uses:
+                        self.assertEqual(name,'native-analysis.yml')
+                        self.assertIn(job_id,('public-tests','public-analyze'))
+                        if job_id=='public-analyze':self.assertTrue(uses.startswith('actions/cache/restore'))
+                        self.assertIn(uses.split('@')[0],('actions/cache/restore','actions/cache/save'))
+                        self.assertEqual(set(step['with']['path'].splitlines()),{'${{ runner.temp }}/kbcs-public-tool-cache-v2/ghidra.zip','${{ runner.temp }}/kbcs-public-tool-cache-v2/apktool.jar'})
                     self.assertNotIn('KBCS_DEV_READ_TOKEN',str(step))
                     self.assertNotIn('vars.KBCS_DEV_SOURCE_SHA',str(step))
     def test_artifact_allowlist_and_private_analysis_write_token(self):
@@ -129,7 +140,7 @@ class WorkflowBoundary(unittest.TestCase):
             'kbcs-release-publish':{'KBCS_DEV_SOURCE_SHA','KBCS_ARTIFACT_KEY'},
             'kbcs-analysis-read':{'KBCS_READ_APP_ID','KBCS_READ_INSTALLATION_ID','KBCS_READ_APP_PRIVATE_KEY','KBCS_DEV_SOURCE_SHA'},
             'kbcs-analysis-tests':{'KBCS_READ_APP_ID','KBCS_READ_INSTALLATION_ID','KBCS_READ_APP_PRIVATE_KEY','KBCS_DEV_SOURCE_SHA'},
-            'kbcs-analysis-write':{'KBCS_DEV_SOURCE_SHA','KBCS_ANALYSIS_WRITE_TOKEN','BATTLECATS_APK_READ_TOKEN'}}
+            'kbcs-analysis-write':{'KBCS_DEV_SOURCE_SHA','KBCS_ANALYSIS_WRITE_TOKEN','BATTLECATS_APK_READ_TOKEN','KBCS_PUBLIC_DEV_WRITE_PEM','KBCS_PUBLIC_APK_READ_PEM','KBCS_PRIVATE_RELEASE_TARGET_SHA'}}
         actual={}
         import re
         for item in doc.values():
@@ -162,6 +173,48 @@ class WorkflowBoundary(unittest.TestCase):
         for n in ('phone','build','verify','publish'):self.assertIn("needs.prepare.outputs.build_id != ''",build['jobs'][n]['if'])
         stages=[step.get('run','').split()[-1] for step in analysis['jobs']['arrival']['steps'] if step.get('run','').startswith('node .github/scripts/secure-ci.mjs ')]
         self.assertEqual(stages,['analysis-arrival-bootstrap','analysis-arrival','analysis-arrival-revoke'])
+    def test_public_analyzer_lane_default_off_and_no_private_source_bootstrap(self):
+        analysis=dict(self.docs())['native-analysis.yml']
+        for name in ('arrival','tests','analyze'):
+            cond=analysis['jobs'][name]['if']
+            self.assertIn("KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'verify'",cond)
+            self.assertIn("KBCS_PUBLIC_ANALYSIS_TOOL_MODE != 'checkpoint'",cond)
+        for name in ('public-arrival','public-tests','public-analyze'):
+            job=analysis['jobs'][name];cond=job['if']
+            self.assertIn("KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'verify'",cond)
+            self.assertIn("KBCS_PUBLIC_ANALYSIS_TOOL_MODE == 'checkpoint'",cond)
+            body=str(job)
+            self.assertNotIn('KBCS_READ_APP_PRIVATE_KEY',body)
+            self.assertNotIn('KBCS_DEV_SOURCE_SHA',body)
+            self.assertNotIn('KBCS_ANALYSIS_WRITE_TOKEN',body)
+            self.assertNotIn('actions/upload-artifact',body)
+            self.assertNotIn('analysis-arrival-bootstrap',body)
+            for step in job['steps']:
+                env=step.get('env',{});action=(step.get('run','').split() or [''])[-1]
+                keys={k for k in env if k in ('KBCS_PUBLIC_DEV_WRITE_PEM','KBCS_PUBLIC_APK_READ_PEM')}
+                if action=='acquire':self.assertEqual(keys,{'KBCS_PUBLIC_APK_READ_PEM'})
+                elif action in ('restore','publish'):self.assertEqual(keys,{'KBCS_PUBLIC_DEV_WRITE_PEM'})
+                else:self.assertFalse(keys)
+                if action in ('plan','compute','finish','cleanup'):
+                    self.assertFalse(any('secrets.' in v or 'github.token' in v for v in env.values()))
+        job=analysis['jobs']['public-analyze']
+        self.assertIn("KBCS_PUBLIC_ANALYSIS_POLICY == 'owner-reviewed-sliced-nonproduction-v2'",job['if'])
+        self.assertFalse(any('secrets.' in v or 'github.token' in v for v in job['env'].values()))
+        phases=[s for s in job['steps'] if s.get('run','').startswith('node .github/scripts/public-analysis.mjs ')]
+        commands=[s['run'].split()[-1] for s in phases]
+        self.assertEqual(commands,['cache','network-preflight','prepare','acquire','plan','restore']+['compute','publish']*16+['finish','cleanup'])
+        for n in range(1,17):
+            idx=f'{n:02d}';prev='restore' if n==1 else f'publish{n-1:02d}'
+            compute=next(s for s in phases if s.get('id')=='compute'+idx)
+            publish=next(s for s in phases if s.get('id')=='publish'+idx)
+            self.assertEqual(compute['if'],f"steps.{prev}.outputs.state == 'ready'")
+            self.assertEqual(publish['if'],f"steps.compute{idx}.outputs.state == 'pending'")
+            self.assertEqual(set(publish['env']),{'KBCS_PUBLIC_DEV_WRITE_PEM','KBCS_PRIVATE_RELEASE_TARGET_SHA','KBCS_PUBLIC_READ_TOKEN'})
+        self.assertEqual(analysis['jobs']['public-tests']['cache-mode'],'write')
+        self.assertEqual(analysis['jobs']['public-analyze']['cache-mode'],'read')
+        self.assertEqual(analysis['jobs']['public-analyze']['environment'],'kbcs-analysis-write')
+        self.assertIn('public-tests',analysis['jobs']['public-analyze']['needs'])
+
     def test_direct_platform_jobs_keep_protected_environment_and_identical_build_steps(self):
         docs=dict(self.docs())
         top=docs['build.yml']

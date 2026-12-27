@@ -164,12 +164,12 @@ test('verify-only mode has no write credentials and authenticates the complete t
  }finally{if(original===undefined)delete process.env.KBCS_ARTIFACT_KEY;else process.env.KBCS_ARTIFACT_KEY=original;}
 }));
 
-test('exact public distribution root requires all 18 reviewed regular blobs; protects document and secret boundaries',()=>{
+test('exact public distribution root requires all reviewed regular blobs; protects document and secret boundaries',()=>{
  const names=[...PUBLIC_TREE_FILES];
- assert.equal(names.length,18);
- assert.deepEqual([...names].sort(),[".github/scripts/audit-zip.py",".github/scripts/secure-ci.mjs",".github/scripts/secure-ci.test.mjs",".github/scripts/test_workflow_boundary.py",".github/workflows/build-platform.yml",".github/workflows/build.yml",".github/workflows/native-analysis.yml","README.md","licenses/html2canvas.LICENSE","licenses/noto-fonts-NOTICE.txt","licenses/roboto-fonts-NOTICE.txt","readme-assets/kbcs-hero.svg","readme-assets/kbcs-index.svg","samples/meeting-notes.md","samples/project-plan.txt.md","samples/reference.json.md","samples/report.csv.md","samples/workspace-notes.md"]);
+ assert.equal(names.length,42);
+ assert.deepEqual([...names].sort(),[".github/scripts/audit-zip.py", ".github/scripts/public-analysis-auth.mjs", ".github/scripts/public-analysis-auth.test.mjs", ".github/scripts/public-analysis.mjs", ".github/scripts/secure-ci.mjs", ".github/scripts/secure-ci.test.mjs", ".github/scripts/test_workflow_boundary.py", ".github/workflows/build-platform.yml", ".github/workflows/build.yml", ".github/workflows/native-analysis.yml", "README.md", "licenses/html2canvas.LICENSE", "licenses/noto-fonts-NOTICE.txt", "licenses/roboto-fonts-NOTICE.txt", "readme-assets/kbcs-hero.svg", "readme-assets/kbcs-index.svg", "samples/meeting-notes.md", "samples/project-plan.txt.md", "samples/reference.json.md", "samples/report.csv.md", "samples/workspace-notes.md", "tools/native-analysis/checkpoint_run.py", "tools/native-analysis/ghidra/ExportCache.java", "tools/native-analysis/ghidra/ExportStructure.java", "tools/native-analysis/ghidra/runtime.json", "tools/native-analysis/indexer/apk.py", "tools/native-analysis/indexer/arrival.py", "tools/native-analysis/indexer/checkpoint_origin.py", "tools/native-analysis/indexer/ci.py", "tools/native-analysis/indexer/ci_structure.py", "tools/native-analysis/indexer/complete.py", "tools/native-analysis/indexer/memory.py", "tools/native-analysis/indexer/network.py", "tools/native-analysis/indexer/run.py", "tools/native-analysis/indexer/split_guard.py", "tools/native-analysis/indexer/store.py", "tools/native-analysis/indexer/upstream.py", "tools/native-analysis/manifest.json", "tools/native-analysis/matcher/structure.py", "tools/native-analysis/phase_state.py", "tools/native-analysis/tests/test_checkpoint.py", "tools/native-analysis/verify_checkpoint.py"]);
  assert(validPublicTree(names));
- for(const bad of ['src/core.rs','research/reference/secret.md','.github/scripts/source.patch','README.md ','ui/tests/canary.js','docs/releases/0.1.76.md','readme-assets/unreviewed.svg','samples/unreviewed.md','samples/source.js.md','samples/../README.md'])assert(!validPublicTree([...names,bad]));
+ for(const bad of ['src/core.rs','research/reference/secret.md','.github/scripts/source.patch','README.md ','ui/tests/canary.js','docs/releases/0.1.76.md','readme-assets/unreviewed.svg','samples/unreviewed.md','samples/source.js.md','samples/../README.md','tools/native-analysis/research/cli/export_actor.py','tools/native-analysis/private-material.tar','tools/native-analysis/indexer/unreviewed.py'])assert(!validPublicTree([...names,bad]));
  assert(!validPublicTree(names.slice(1)));assert(!validPublicTree([...names.slice(1),names[1]]));
  const listing=names.map(n=>'100644 blob '+sha+'\t'+n+'\0').join('');
  assert.deepEqual(parsePublicTree(listing),names);
@@ -181,6 +181,8 @@ test('exact public distribution root requires all 18 reviewed regular blobs; pro
    const tampered=Buffer.concat([files[doc],Buffer.from('\nchanged document')]);
    assert.throws(()=>verifyPublicContents({...files,[doc]:tampered},dev),/PUBLIC_DOCUMENT_CHANGED/);
  }
+ assert.throws(()=>verifyPublicContents({...files,'tools/native-analysis/indexer/ci.py':Buffer.from('changed analyzer')},dev),/PUBLIC_ANALYZER_CHANGED/);
+ assert.doesNotThrow(()=>verifyPublicContents(files,null));
  assert.throws(()=>verifyPublicContents({...files,'samples/unreviewed.md':Buffer.from('unreviewed')},dev),/PUBLIC_CONTENT_INPUT/);
  const canaries=[dev,dev.toUpperCase(),['-----BEGIN RSA','PRIVATE KEY-----'].join(' '),'ghp_'+'X'.repeat(40),'github_pat_'+'x'.repeat(50)];
  for(const secret of canaries){
